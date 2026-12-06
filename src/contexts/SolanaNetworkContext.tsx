@@ -48,9 +48,13 @@ export const SolanaNetworkProvider: React.FC<{ children: React.ReactNode }> = ({
     if (network === 'devnet') {
       return 'https://api.devnet.solana.com';
     }
-    return (
-      import.meta.env.VITE_SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com'
-    );
+    if (import.meta.env.VITE_SOLANA_RPC_URL) {
+      return import.meta.env.VITE_SOLANA_RPC_URL;
+    }
+    if (typeof window !== 'undefined') {
+      return `${window.location.origin}/api/solana-rpc`;
+    }
+    return 'https://solana-rpc.publicnode.com';
   }, [network]);
 
   return (

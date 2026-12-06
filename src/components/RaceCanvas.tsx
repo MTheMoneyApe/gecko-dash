@@ -1832,14 +1832,14 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         className={
           isMobileFocus
             ? 'relative w-full flex-1 min-h-0 my-1 overflow-hidden border-2 border-slate-700 bg-[#090d16] flex items-center justify-center'
-            : 'relative w-full h-[42vh] min-h-[240px] max-h-[340px] md:h-auto md:max-h-none overflow-hidden border-2 border-slate-700 bg-[#090d16]'
+            : 'relative w-full h-[42vh] min-h-[240px] max-h-[340px] md:h-auto md:max-h-[52vh] overflow-hidden border-2 border-slate-700 bg-[#090d16]'
         }
       >
         <canvas
           ref={canvasRef}
           width={activeViewW}
           height={CANVAS_H}
-          className="w-full h-full object-contain md:h-auto block"
+          className="w-full h-full object-contain md:max-h-[52vh] block"
         />
 
         {bulletTimeActive && heldItem && (

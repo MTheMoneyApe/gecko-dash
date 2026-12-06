@@ -79,9 +79,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   ];
 
   return (
-    <header className="relative overflow-hidden border-b-2 border-[#22c55e]/50 bg-[#090d16]">
+    <header className="relative overflow-x-hidden border-b-2 border-[#22c55e]/50 bg-[#090d16]">
       {/* Banner background with /banner.png + fallback */}
-      <div className="relative min-h-[9rem] sm:min-h-[10rem] w-full overflow-hidden flex flex-col justify-between gap-3 p-3 sm:p-4">
+      <div className="relative min-h-[7.5rem] sm:min-h-[8.5rem] w-full overflow-hidden flex flex-col justify-between gap-2 p-2.5 sm:p-3.5">
         <div className="absolute inset-0 pointer-events-none">
           {!bannerError ? (
             <img

@@ -599,7 +599,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-100 pb-24">
+    <div className="min-h-screen bg-[#090d16] text-slate-100 pb-24 overflow-x-hidden">
       <HeaderBar
         sandboxMode={sandboxMode}
         onToggleSandbox={handleToggleSandbox}

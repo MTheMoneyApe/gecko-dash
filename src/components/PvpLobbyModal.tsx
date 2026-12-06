@@ -282,8 +282,9 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
         `Saldo verificado: ${bal.toFixed(4)} ${targetToken.symbol} disponibles.`
       );
       return true;
-    } catch {
-      setErrorMsg('Error consultando RPC de Solana.');
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      setErrorMsg(`Error RPC Solana: ${detail}`);
       return false;
     } finally {
       setCheckingBalance(false);
@@ -657,8 +658,8 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   const selectedLand = TRACKS.find((t) => t.id === landId) ?? TRACKS[0];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 overflow-y-auto">
-      <div className="w-full max-w-2xl pixel-box-purple bg-[#0f172a] p-4 sm:p-5 relative my-6">
+    <div className="fixed inset-0 z-50 bg-black/80 overflow-y-auto p-3 sm:p-4 flex items-start sm:items-center justify-center">
+      <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto my-auto pixel-box-purple bg-[#0f172a] p-4 sm:p-5 relative space-y-3">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
           <div className="flex items-center gap-2">
@@ -905,133 +906,137 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
 
                 {/* Wager Token Search & Balance Check */}
                 {wagerMode === 'wager' && (
-                  <div className="p-3 border-2 border-amber-400/50 bg-[#090d16] space-y-2.5">
-                    {/* Quick Token Buttons */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[10px] text-slate-400 mr-1">Rápidos:</span>
-                      {QUICK_WAGER_TOKENS.map((qt) => {
-                        const active = wagerToken.symbol === qt.symbol;
-                        return (
-                          <button
-                            key={qt.symbol}
-                            type="button"
-                            disabled={hostRoomActive}
-                            onClick={() => {
-                              setWagerToken(qt);
-                              setWalletBalance(null);
-                              setErrorMsg(null);
-                            }}
-                            className={`px-2 py-1 text-[10px] font-bold border cursor-pointer flex items-center gap-1 ${
-                              active
-                                ? 'bg-amber-400 border-amber-200 text-[#090d16]'
-                                : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-amber-400'
-                            }`}
-                          >
-                            <span>{qt.symbol}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <form onSubmit={handleSearchWagerToken} className="flex gap-2">
-                      <div className="relative flex-1">
-                        <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          value={tokenQuery}
-                          onChange={(e) => setTokenQuery(e.target.value)}
-                          placeholder="Cualquier token SPL (SOL, USDC, BONK o Mint Address)..."
-                          className="w-full bg-slate-900 border border-slate-700 pl-8 pr-2 py-1.5 text-xs text-white"
-                        />
+                  <div className="p-3 border-2 border-amber-400/50 bg-[#090d16] grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {/* Left Column: Quick Tokens, Search, Amount & Balance */}
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="text-[10px] text-slate-400 mr-0.5">Rápidos:</span>
+                        {QUICK_WAGER_TOKENS.map((qt) => {
+                          const active = wagerToken.symbol === qt.symbol;
+                          return (
+                            <button
+                              key={qt.symbol}
+                              type="button"
+                              disabled={hostRoomActive}
+                              onClick={() => {
+                                setWagerToken(qt);
+                                setWalletBalance(null);
+                                setErrorMsg(null);
+                              }}
+                              className={`px-1.5 py-0.5 text-[10px] font-bold border cursor-pointer ${
+                                active
+                                  ? 'bg-amber-400 border-amber-200 text-[#090d16]'
+                                  : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-amber-400'
+                              }`}
+                            >
+                              {qt.symbol}
+                            </button>
+                          );
+                        })}
                       </div>
-                      <button
-                        type="submit"
-                        className="pixel-btn bg-[#9333ea] border border-purple-400 px-3 py-1.5 font-bold text-white cursor-pointer"
-                      >
-                        Validar
-                      </button>
-                    </form>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        {wagerToken.image && (
-                          <img
-                            src={wagerToken.image}
-                            alt={wagerToken.symbol}
-                            className="w-6 h-6 border border-slate-700"
+                      <form onSubmit={handleSearchWagerToken} className="flex gap-1.5">
+                        <div className="relative flex-1 min-w-0">
+                          <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={tokenQuery}
+                            onChange={(e) => setTokenQuery(e.target.value)}
+                            placeholder="Token SPL o Mint Address..."
+                            className="w-full bg-slate-900 border border-slate-700 pl-7 pr-2 py-1 text-[11px] text-white"
                           />
-                        )}
-                        <div>
-                          <span className="font-bold text-white">{wagerToken.symbol}</span>{' '}
-                          <span className="text-slate-400">
-                            ({wagerToken.priceUsd > 0 ? formatUsdPrice(wagerToken.priceUsd) : `${wagerToken.decimals ?? 6} dec`})
+                        </div>
+                        <button
+                          type="submit"
+                          className="pixel-btn bg-[#9333ea] border border-purple-400 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer shrink-0"
+                        >
+                          Validar
+                        </button>
+                      </form>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {wagerToken.image && (
+                            <img
+                              src={wagerToken.image}
+                              alt={wagerToken.symbol}
+                              className="w-5 h-5 border border-slate-700 shrink-0"
+                            />
+                          )}
+                          <div className="truncate text-[11px]">
+                            <span className="font-bold text-white">{wagerToken.symbol}</span>{' '}
+                            <span className="text-slate-400">
+                              ({wagerToken.priceUsd > 0 ? formatUsdPrice(wagerToken.priceUsd) : `${wagerToken.decimals ?? 6} dec`})
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={0.001}
+                            step={0.01}
+                            value={wagerAmount}
+                            onChange={(e) => setWagerAmount(Math.max(0, parseFloat(e.target.value) || 0))}
+                            className="w-20 bg-slate-900 border border-slate-700 px-1.5 py-1 text-white font-bold text-right text-[11px]"
+                          />
+                          <span className="text-[#22c55e] font-bold text-[10px]">
+                            ≈ ${(wagerAmount * wagerToken.priceUsd).toFixed(2)}
                           </span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="number"
-                          min={0.001}
-                          step={0.01}
-                          value={wagerAmount}
-                          onChange={(e) => setWagerAmount(Math.max(0, parseFloat(e.target.value) || 0))}
-                          className="w-24 bg-slate-900 border border-slate-700 px-2 py-1 text-white font-bold text-right"
-                        />
-                        <span className="text-[#22c55e] font-bold">
-                          ≈ ${(wagerAmount * wagerToken.priceUsd).toFixed(2)} USD
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="text-slate-400 truncate">
+                          {walletBalance !== null
+                            ? `Saldo: ${walletBalance.toFixed(4)} ${wagerToken.symbol}`
+                            : 'Verifica tu saldo onchain'}
                         </span>
+                        <button
+                          type="button"
+                          disabled={checkingBalance}
+                          onClick={() => void handleVerifyBalance(wagerToken, wagerAmount)}
+                          className="text-cyan-300 underline cursor-pointer shrink-0 ml-2"
+                        >
+                          {checkingBalance ? 'Verificando...' : 'Verificar Saldo'}
+                        </button>
                       </div>
                     </div>
 
-                    {/* Transparent 95% / 5% Pot Breakdown */}
-                    <div className="p-2 border border-amber-400/30 bg-amber-950/15 text-[11px] space-y-0.5">
-                      <div className="flex justify-between text-slate-300">
-                        <span>Apuesta por jugador:</span>
-                        <strong className="text-white">
-                          {wagerAmount} {wagerToken.symbol}
-                        </strong>
-                      </div>
-                      <div className="flex justify-between text-amber-300">
-                        <span>Comisión de plataforma (5%):</span>
-                        <strong>
-                          {(wagerAmount * 0.05).toFixed(4)} {wagerToken.symbol}
-                        </strong>
-                      </div>
-                      <div className="flex justify-between text-[#22c55e]">
-                        <span>Premio neto al ganador (95%):</span>
-                        <strong>
-                          {(wagerAmount * 0.95).toFixed(4)} {wagerToken.symbol}
-                        </strong>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400">
-                        {walletBalance !== null
-                          ? `Saldo: ${walletBalance.toFixed(4)} ${wagerToken.symbol}`
-                          : 'Verifica tu saldo onchain antes de abrir sala'}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={checkingBalance}
-                        onClick={() => void handleVerifyBalance(wagerToken, wagerAmount)}
-                        className="text-cyan-300 underline cursor-pointer"
-                      >
-                        {checkingBalance ? 'Verificando...' : 'Verificar Saldo'}
-                      </button>
-                    </div>
-
-                    <div className="p-2 border border-cyan-500/40 bg-cyan-950/25 text-[10px] text-cyan-200 leading-relaxed space-y-1">
-                      <div>
-                        <ShieldCheck className="h-3.5 w-3.5 inline mr-1 text-cyan-300" />
-                        {t.network.nonCustodialNote}
-                      </div>
-                      {network === 'mainnet-beta' && (
-                        <div className="text-amber-300 font-semibold">
-                          ⚠️ Mainnet P2P usa liquidación atómica directa (95% ganador / 5% Treasury) sin contrato escrow: requiere que ambos jugadores aprueben el envío al finalizar.
+                    {/* Right Column: 95%/5% Breakdown & Non-Custodial / Mainnet Notice */}
+                    <div className="flex flex-col justify-between gap-2">
+                      <div className="p-2 border border-amber-400/30 bg-amber-950/15 text-[11px] space-y-0.5">
+                        <div className="flex justify-between text-slate-300">
+                          <span>Apuesta por jugador:</span>
+                          <strong className="text-white">
+                            {wagerAmount} {wagerToken.symbol}
+                          </strong>
                         </div>
-                      )}
+                        <div className="flex justify-between text-amber-300">
+                          <span>Comisión de plataforma (5%):</span>
+                          <strong>
+                            {(wagerAmount * 0.05).toFixed(4)} {wagerToken.symbol}
+                          </strong>
+                        </div>
+                        <div className="flex justify-between text-[#22c55e]">
+                          <span>Premio neto al ganador (95%):</span>
+                          <strong>
+                            {(wagerAmount * 0.95).toFixed(4)} {wagerToken.symbol}
+                          </strong>
+                        </div>
+                      </div>
+
+                      <div className="p-2 border border-cyan-500/40 bg-cyan-950/25 text-[10px] text-cyan-200 leading-snug space-y-1">
+                        <div>
+                          <ShieldCheck className="h-3.5 w-3.5 inline mr-1 text-cyan-300" />
+                          {t.network.nonCustodialNote}
+                        </div>
+                        {network === 'mainnet-beta' && (
+                          <div className="text-amber-300 font-semibold">
+                            ⚠️ Mainnet P2P usa liquidación atómica directa (95% ganador / 5% Treasury) sin contrato escrow: requiere que ambos jugadores aprueben el envío al finalizar.
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}

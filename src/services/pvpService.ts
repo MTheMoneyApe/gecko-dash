@@ -106,18 +106,18 @@ export async function fetchSplTokenDecimals(
   return 6;
 }
 
-export async function checkSolanaTokenBalance(
-  connection: Connection,
+async function queryBalanceOnConnection(
+  conn: Connection,
   publicKey: PublicKey,
   mintAddress?: string
 ): Promise<number> {
   if (!mintAddress || mintAddress === 'SOL' || mintAddress === NATIVE_SOL_MINT) {
-    const lamports = await connection.getBalance(publicKey);
+    const lamports = await conn.getBalance(publicKey);
     return lamports / LAMPORTS_PER_SOL;
   }
 
   const mintPubkey = new PublicKey(mintAddress);
-  const accounts = await connection.getParsedTokenAccountsByOwner(publicKey, {
+  const accounts = await conn.getParsedTokenAccountsByOwner(publicKey, {
     mint: mintPubkey,
   });
 
@@ -130,6 +130,29 @@ export async function checkSolanaTokenBalance(
     }
   }
   return total;
+}
+
+export async function checkSolanaTokenBalance(
+  connection: Connection,
+  publicKey: PublicKey,
+  mintAddress?: string
+): Promise<number> {
+  try {
+    return await queryBalanceOnConnection(connection, publicKey, mintAddress);
+  } catch (primaryErr) {
+    try {
+      const fallbackConn = new Connection('https://solana-rpc.publicnode.com', 'confirmed');
+      return await queryBalanceOnConnection(fallbackConn, publicKey, mintAddress);
+    } catch (fallbackErr) {
+      const msg =
+        fallbackErr instanceof Error
+          ? fallbackErr.message
+          : primaryErr instanceof Error
+          ? primaryErr.message
+          : String(primaryErr);
+      throw new Error(msg);
+    }
+  }
 }
 
 export function buildPvpAgreementMessage(
