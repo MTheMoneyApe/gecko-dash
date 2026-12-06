@@ -133,8 +133,20 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
           <h2 className="font-pixel text-xs sm:text-sm text-white">
             TOKEN FUEL (COINGECKO LIVE)
           </h2>
-          <span className="text-[9px] font-bold px-1.5 py-0.5 bg-[#22c55e]/20 border border-[#22c55e] text-[#22c55e]">
-            LIVE COINGECKO
+          <span
+            className={`text-[9px] font-bold px-1.5 py-0.5 border ${
+              activeToken?.source === 'coingecko-onchain'
+                ? 'bg-[#9333ea]/25 border-[#9333ea] text-purple-300'
+                : activeToken?.source === 'coingecko-analyst'
+                ? 'bg-[#22c55e]/20 border-[#22c55e] text-[#22c55e]'
+                : 'bg-slate-800 border-slate-600 text-slate-300'
+            }`}
+          >
+            {activeToken?.source === 'coingecko-onchain'
+              ? 'ONCHAIN LIVE'
+              : activeToken?.source === 'coingecko-analyst'
+              ? 'ANALYST LIVE'
+              : 'LIVE COINGECKO'}
           </span>
         </div>
 

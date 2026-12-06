@@ -299,8 +299,22 @@ export async function fetchLiveSolanaToken(
 
   let result: LiveTokenData | null = null;
 
-  // 1. Try Pro API if VITE_COINGECKO_API_KEY is configured
-  if (apiKey) {
+  // 0. In production, use the Vercel serverless proxy /api/token?q=
+  if (import.meta.env.PROD) {
+    try {
+      const proxyData = await fetchJsonWithTimeout(
+        `/api/token?q=${encodeURIComponent(clean)}`
+      );
+      if (proxyData && typeof proxyData.priceUsd === 'number') {
+        result = proxyData as LiveTokenData;
+      }
+    } catch {
+      result = null;
+    }
+  }
+
+  // 1. In dev (or if proxy unavailable), try Pro API if VITE_COINGECKO_API_KEY is configured
+  if (!result && apiKey) {
     try {
       if (isMint) {
         result = await fetchOnchainByAddress(clean, true, apiKey);
