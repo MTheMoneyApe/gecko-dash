@@ -68,7 +68,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   const { connected, publicKey, signMessage } = useWallet();
 
   const [tab, setTab] = useState<'HOST' | 'JOIN'>(initialRoomCode ? 'JOIN' : 'HOST');
-  const [roomCode, setRoomCode] = useState<string>(() => generateRoomCode());
+  const [roomCode] = useState<string>(() => generateRoomCode());
   const [landId, setLandId] = useState<TrackId>('candy_street');
   const [durationSeconds, setDurationSeconds] = useState<PvpDuration>(60);
   const [allowNitro, setAllowNitro] = useState<boolean>(true);

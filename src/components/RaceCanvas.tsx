@@ -1291,7 +1291,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               : 'TRAINING LAND (LIBRE)'}
           </h2>
           <span className="text-[11px] bg-[#090d16] border border-slate-700 px-2 py-0.5 text-slate-300">
-            {gecko.name} • {activeTrack.name} • {modifiers.trackNote}
+            {gecko.name} (LV.{trainingProgress.level}) • {activeTrack.name} • {modifiers.trackNote}
           </span>
           {pvpMatch && (
             <span className="text-[10px] font-bold px-2 py-0.5 bg-[#9333ea]/30 border border-purple-400 text-purple-200 flex items-center gap-1">
