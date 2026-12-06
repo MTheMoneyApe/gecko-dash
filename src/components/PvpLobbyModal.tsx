@@ -110,6 +110,11 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   const [guestConfirmed, setGuestConfirmed] = useState(false);
   const [assignedSpectator, setAssignedSpectator] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [connectProgress, setConnectProgress] = useState<{
+    step: 1 | 2 | 3;
+    message: string;
+  } | null>(null);
 
   const peerSessionRef = React.useRef<PvpPeerSession | null>(null);
   const racersRef = React.useRef<PvpRoomParticipant[]>([]);
@@ -346,19 +351,30 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     setErrorMsg(null);
     setAssignedSpectator(false);
     setGuestConfirmed(false);
+    setJoinedRules(null);
+    setIsConnecting(true);
+    setConnectProgress({ step: 1, message: '1/3 Conectando señal P2P...' });
     setStatusMsg(`Conectando a sala ${code}...`);
     peerSessionRef.current?.close();
 
     const session = connectGuestPeer({
       roomCode: code,
+      onProgress: (step, message) => {
+        setConnectProgress({ step, message });
+        setStatusMsg(message);
+      },
       onConnected: () => {
-        setStatusMsg('Conectado al Host. Sincronizando sala...');
+        setStatusMsg('3/3 Canal abierto. Sincronizando reglas de la sala...');
       },
       onPacket: (packet: PvpPacket) => {
         if (packet.type === 'RULES_SYNC') {
+          setIsConnecting(false);
+          setConnectProgress(null);
           setJoinedRules(packet.rules);
           setStatusMsg('Reglas recibidas. Revisa las condiciones y confirma tu cupo.');
         } else if (packet.type === 'ROOM_ROSTER') {
+          setIsConnecting(false);
+          setConnectProgress(null);
           setRacers(packet.racers);
           setSpectatorCount(packet.spectatorCount);
           if (packet.rules) {
@@ -396,7 +412,12 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
           });
         }
       },
-      onError: (err) => setErrorMsg(err),
+      onError: (err) => {
+        setIsConnecting(false);
+        setConnectProgress(null);
+        setStatusMsg(null);
+        setErrorMsg(err);
+      },
     });
 
     peerSessionRef.current = session;
@@ -926,12 +947,34 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                   />
                   <button
                     type="button"
+                    disabled={isConnecting}
                     onClick={handleConnectAsGuest}
-                    className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-4 py-2 font-bold cursor-pointer"
+                    className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-4 py-2 font-bold cursor-pointer disabled:opacity-50"
                   >
-                    Conectar
+                    {isConnecting ? 'Conectando...' : 'Conectar'}
                   </button>
                 </div>
+
+                {isConnecting && connectProgress && (
+                  <div className="p-2.5 border border-[#9333ea]/60 bg-[#090d16] space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-purple-200">
+                      <span>{connectProgress.message}</span>
+                      <span className="text-[#22c55e]">{connectProgress.step}/3</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {[1, 2, 3].map((s) => (
+                        <div
+                          key={s}
+                          className={`h-1.5 ${
+                            s <= connectProgress.step
+                              ? 'bg-[#22c55e]'
+                              : 'bg-slate-800'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {joinedRules && (
                   <div className="p-3 border-2 border-[#22c55e] bg-[#090d16] space-y-2.5">
@@ -1031,8 +1074,17 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
               </div>
             )}
             {errorMsg && (
-              <div className="mt-2 px-3 py-1.5 border border-rose-500/50 bg-rose-500/10 text-rose-300 text-xs">
-                {errorMsg}
+              <div className="mt-2 px-3 py-2 border border-rose-500/60 bg-rose-500/10 text-rose-300 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span>{errorMsg}</span>
+                {tab === 'JOIN' && (
+                  <button
+                    type="button"
+                    onClick={handleConnectAsGuest}
+                    className="pixel-btn bg-rose-500 border border-rose-300 text-white px-3 py-1 text-[10px] font-bold cursor-pointer shrink-0"
+                  >
+                    REINTENTAR CONEXIÓN
+                  </button>
+                )}
               </div>
             )}
           </>

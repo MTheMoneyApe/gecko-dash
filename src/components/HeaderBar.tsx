@@ -66,39 +66,41 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   return (
     <header className="relative overflow-hidden border-b-2 border-[#22c55e]/50 bg-[#090d16]">
       {/* Banner background with /banner.png + fallback */}
-      <div className="relative h-36 sm:h-40 w-full overflow-hidden">
-        {!bannerError ? (
-          <img
-            src="/banner.png"
-            alt="Gecko Dash Banner"
-            onError={() => setBannerError(true)}
-            className="h-full w-full object-cover opacity-55"
-          />
-        ) : (
-          <div
-            className="h-full w-full"
-            style={{
-              background:
-                'linear-gradient(135deg, #090d16 0%, #1e1b4b 45%, #14532d 100%)',
-            }}
-          >
-            <div
-              className="h-full w-full opacity-25"
-              style={{
-                backgroundImage:
-                  'linear-gradient(#22c55e 1px, transparent 1px), linear-gradient(90deg, #9333ea 1px, transparent 1px)',
-                backgroundSize: '24px 24px',
-              }}
+      <div className="relative min-h-[9rem] sm:min-h-[10rem] w-full overflow-hidden flex flex-col justify-between gap-3 p-3 sm:p-4">
+        <div className="absolute inset-0 pointer-events-none">
+          {!bannerError ? (
+            <img
+              src="/banner.png"
+              alt="Gecko Dash Banner"
+              onError={() => setBannerError(true)}
+              className="h-full w-full object-cover opacity-55"
             />
-          </div>
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#090d16] via-[#090d16]/60 to-transparent" />
-        <div className="crt-scanlines pointer-events-none absolute inset-0" />
+          ) : (
+            <div
+              className="h-full w-full"
+              style={{
+                background:
+                  'linear-gradient(135deg, #090d16 0%, #1e1b4b 45%, #14532d 100%)',
+              }}
+            >
+              <div
+                className="h-full w-full opacity-25"
+                style={{
+                  backgroundImage:
+                    'linear-gradient(#22c55e 1px, transparent 1px), linear-gradient(90deg, #9333ea 1px, transparent 1px)',
+                  backgroundSize: '24px 24px',
+                }}
+              />
+            </div>
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#090d16] via-[#090d16]/60 to-transparent" />
+          <div className="crt-scanlines pointer-events-none absolute inset-0" />
+        </div>
 
-        {/* Top controls: Sandbox Switcher, Language EN|ES|中文, X, Wallet */}
-        <div className="absolute top-3 right-3 left-3 flex flex-wrap items-center justify-between gap-2">
+        {/* Top controls: Sandbox Switcher, Network, Language EN|ES|中文, Audio, X, Wallet */}
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 bg-[#090d16]/90 px-2.5 py-1.5 pixel-box border-[#9333ea]">
-            <Gamepad2 className="h-4 w-4 text-[#22c55e]" />
+            <Gamepad2 className="h-4 w-4 text-[#22c55e] shrink-0" />
             <span className="font-pixel text-[10px] text-slate-300 hidden sm:inline">
               {t.header.sandbox}
             </span>
@@ -129,7 +131,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {/* Solana Network Selector: DEVNET | MAINNET */}
             <div className="flex items-center bg-[#090d16]/95 border-2 border-slate-700 p-0.5 text-[10px] font-bold">
               <button
@@ -220,9 +222,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
 
         {/* Hero Title & Player PFP */}
-        <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="relative h-12 w-12 sm:h-14 sm:w-14 shrink-0 border-2 border-[#22c55e] bg-slate-900 overflow-hidden shadow-[3px_3px_0px_#020617]">
+        <div className="relative z-10 flex items-end justify-between gap-3 pt-1">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative h-11 w-11 sm:h-14 sm:w-14 shrink-0 border-2 border-[#22c55e] bg-slate-900 overflow-hidden shadow-[3px_3px_0px_#020617]">
               {!pfpError ? (
                 <img
                   src="/pfp.png"
@@ -243,16 +245,16 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               )}
             </div>
 
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="font-pixel text-base sm:text-xl text-[#22c55e] drop-shadow-[2px_2px_0px_#000]">
+                <h1 className="font-pixel text-sm sm:text-xl text-[#22c55e] drop-shadow-[2px_2px_0px_#000]">
                   GECKO DASH
                 </h1>
-                <span className="bg-[#9333ea]/30 border border-[#9333ea] text-purple-200 text-[9px] font-bold px-2 py-0.5">
+                <span className="bg-[#9333ea]/30 border border-[#9333ea] text-purple-200 text-[9px] font-bold px-2 py-0.5 shrink-0">
                   SOLANA × COINGECKO
                 </span>
               </div>
-              <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5">
+              <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5 truncate">
                 {t.header.subtitle}
               </p>
             </div>
