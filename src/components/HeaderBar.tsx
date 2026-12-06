@@ -25,7 +25,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       <div className="relative h-36 sm:h-44 w-full overflow-hidden">
         {!bannerError ? (
           <img
-            src="/banner.jpg"
+            src="/banner.png"
             alt="Gecko Dash Banner"
             onError={() => setBannerError(true)}
             className="h-full w-full object-cover opacity-55"
@@ -116,7 +116,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <div className="relative h-14 w-14 sm:h-16 sm:w-16 shrink-0 border-2 border-[#22c55e] bg-slate-900 overflow-hidden shadow-[3px_3px_0px_#020617]">
               {!pfpError ? (
                 <img
-                  src="/pfp.jpg"
+                  src="/pfp.png"
                   alt="Player Avatar"
                   onError={() => setPfpError(true)}
                   className="h-full w-full object-cover"
