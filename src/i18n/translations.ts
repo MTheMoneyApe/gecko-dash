@@ -102,6 +102,11 @@ export interface TranslationDict {
     settleSol: string;
     practiceModeTitle: string;
     practiceModeDesc: string;
+    canvasHintLanes: string;
+    canvasHintInsects: string;
+    canvasHintPod: string;
+    coinGeckoImpactPos: string;
+    coinGeckoImpactNeg: string;
   };
   garage: {
     title: string;
@@ -307,6 +312,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       settleSol: 'SETTLE SOL WAGER',
       practiceModeTitle: 'PRACTICE MODE (NO ON-CHAIN MOVEMENT)',
       practiceModeDesc: 'Create a room with 2 real wallets to settle on-chain wagers.',
+      canvasHintLanes: '[↑ / ↓] 5 LANES',
+      canvasHintInsects: 'INSECTS = +ENERGY',
+      canvasHintPod: 'BOX [?] = POWER',
+      coinGeckoImpactPos: 'SPEED & NITRO',
+      coinGeckoImpactNeg: 'RISK MODE x{mult} PTS',
     },
     garage: {
       title: 'GECKO GARAGE (F2P vs CULTURAL NFTs)',
@@ -511,6 +521,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       settleSol: 'LIQUIDAR APUESTA SOLANA',
       practiceModeTitle: 'MODO PRÁCTICA (SIN MOVIMIENTO ON-CHAIN)',
       practiceModeDesc: 'Crea una sala con 2 wallets reales para liquidar apuestas on-chain.',
+      canvasHintLanes: '[↑ / ↓] 5 CARRILES',
+      canvasHintInsects: 'INSECTOS = +ENERGÍA',
+      canvasHintPod: 'CAJA [?] = PODER',
+      coinGeckoImpactPos: 'VELOCIDAD & NITRO',
+      coinGeckoImpactNeg: 'MODO RIESGO x{mult} PUNTOS',
     },
     garage: {
       title: 'GARAGE DE GECKOS (F2P vs NFTs CULTURALES)',
@@ -715,6 +730,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       settleSol: '结算 SOL 赌注',
       practiceModeTitle: '练习模式（无链上资金流动）',
       practiceModeDesc: '使用 2 个真实钱包创建房间即可进行链上代币结算。',
+      canvasHintLanes: '[↑ / ↓] 5 赛道',
+      canvasHintInsects: '昆虫 = +能量',
+      canvasHintPod: '宝箱 [?] = 道具',
+      coinGeckoImpactPos: '速度与氮气',
+      coinGeckoImpactNeg: '高风险模式 x{mult} 积分',
     },
     garage: {
       title: '壁虎车库 (F2P vs 文化 NFT)',

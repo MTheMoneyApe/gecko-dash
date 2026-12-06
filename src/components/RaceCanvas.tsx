@@ -267,6 +267,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     equippedCollectible: activeEquipForStats,
   });
 
+  const tRef = useRef(t);
+  tRef.current = t;
+
   const stateRef = useRef({
     lane: DEFAULT_CENTER_LANE,
     y: LANE_Y[DEFAULT_CENTER_LANE],
@@ -1627,6 +1630,69 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           const ry = (r * 41 + now * 0.65) % CANVAS_H;
           ctx.fillRect(rx, ry, 2, 10);
         }
+      }
+
+      const elapsedSec = st.elapsedMs / 1000;
+      const curT = tRef.current;
+
+      // 1. 3.5s Pixel-Art In-Canvas Visual Guide next to player
+      if (!isSpectator && elapsedSec < 3.5) {
+        const hintAlpha = elapsedSec > 2.8 ? Math.max(0, (3.5 - elapsedSec) / 0.7) : 1;
+        ctx.save();
+        ctx.globalAlpha = hintAlpha;
+        ctx.font = 'bold 10px monospace';
+        const hints = [
+          { text: curT.race.canvasHintLanes, border: '#22c55e', color: '#86efac' },
+          { text: curT.race.canvasHintInsects, border: '#fbbf24', color: '#fde68a' },
+          { text: curT.race.canvasHintPod, border: '#c084fc', color: '#e9d5ff' },
+        ];
+        const baseX = Math.min(CANVAS_W - 190, px + 52);
+        const baseY = Math.max(76, Math.min(CANVAS_H - 78, st.y - 34));
+        hints.forEach((h, idx) => {
+          const hy = baseY + idx * 23;
+          const w = ctx.measureText(h.text).width + 14;
+          ctx.fillStyle = 'rgba(9, 13, 22, 0.84)';
+          ctx.fillRect(baseX, hy, w, 18);
+          ctx.strokeStyle = h.border;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(baseX, hy, w, 18);
+          ctx.fillStyle = h.color;
+          ctx.fillText(h.text, baseX + 7, hy + 12);
+        });
+        ctx.restore();
+      }
+
+      // 2. 4s CoinGecko Live Impact Banner at top of canvas
+      if (elapsedSec < 4.0) {
+        const bannerAlpha = elapsedSec > 3.4 ? Math.max(0, (4.0 - elapsedSec) / 0.6) : 1;
+        ctx.save();
+        ctx.globalAlpha = bannerAlpha;
+        const sign = tokenChange1hPct >= 0 ? '+' : '';
+        const pctStr = `${sign}${tokenChange1hPct.toFixed(1)}%`;
+        const isPos = tokenChange1hPct >= 0;
+        const speedBoostPct = Math.round((modifiers.tokenMultiplier - 1) * 100);
+        const impactText = isPos
+          ? `COINGECKO LIVE • ${tokenSymbol.toUpperCase()} (${pctStr}): +${speedBoostPct}% ${curT.race.coinGeckoImpactPos}`
+          : `COINGECKO LIVE • ${tokenSymbol.toUpperCase()} (${pctStr}): ${curT.race.coinGeckoImpactNeg.replace(
+              '{mult}',
+              modifiers.degenScoreMultiplier.toFixed(1)
+            )}`;
+        ctx.font = 'bold 11px monospace';
+        const textW = ctx.measureText(impactText).width;
+        const boxW = Math.min(CANVAS_W - 24, textW + 34);
+        const boxX = Math.round((CANVAS_W - boxW) / 2);
+        const boxY = 12;
+        ctx.fillStyle = 'rgba(5, 8, 15, 0.88)';
+        ctx.fillRect(boxX, boxY, boxW, 24);
+        ctx.strokeStyle = isPos ? '#22c55e' : '#f43f5e';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(boxX, boxY, boxW, 24);
+        // Live dot
+        ctx.fillStyle = isPos ? '#22c55e' : '#f43f5e';
+        ctx.fillRect(boxX + 9, boxY + 9, 6, 6);
+        ctx.fillStyle = isPos ? '#86efac' : '#fda4af';
+        ctx.fillText(impactText, boxX + 21, boxY + 16);
+        ctx.restore();
       }
 
       rafId = requestAnimationFrame(loop);
