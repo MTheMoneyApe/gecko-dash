@@ -127,4 +127,6 @@ export interface LeaderboardEntry {
   score: number;
   isNft: boolean;
   tokenSymbol: string;
+  verified?: boolean;
+  signature?: string;
 }

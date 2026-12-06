@@ -42,6 +42,7 @@ interface GeckoGarageProps {
   selectedGeckoId: GeckoId;
   onSelectGecko: (id: GeckoId) => void;
   sandboxMode: SandboxMode;
+  walletConnected: boolean;
   onSwitchToNftHolder: () => void;
   trainedBonuses: Record<GeckoId, Partial<GeckoStats>>;
 }
@@ -51,6 +52,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
   selectedGeckoId,
   onSelectGecko,
   sandboxMode,
+  walletConnected,
   onSwitchToNftHolder,
   trainedBonuses,
 }) => {
@@ -58,14 +60,21 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
     <section className="pixel-box bg-[#0f172a] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div>
-          <h2 className="font-pixel text-xs sm:text-sm text-white">
-            GARAGE DE GECKOS (F2P vs NFTs CULTURALES)
-          </h2>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="font-pixel text-xs sm:text-sm text-white">
+              GARAGE DE GECKOS (F2P vs NFTs CULTURALES)
+            </h2>
+            {walletConnected && (
+              <span className="text-[10px] font-bold px-2 py-0.5 bg-[#22c55e]/20 border border-[#22c55e] text-[#22c55e]">
+                WALLET PASS ACTIVE
+              </span>
+            )}
+          </div>
           <p className="text-[11px] text-slate-400 mt-0.5">
             Todos los NFTs incluyen lentes Pit Viper neón y habilidades únicas de pista.
           </p>
         </div>
-        {sandboxMode === 'F2P' && (
+        {!walletConnected && sandboxMode === 'F2P' && (
           <button
             type="button"
             onClick={onSwitchToNftHolder}
@@ -78,7 +87,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         {geckos.map((gecko) => {
-          const isLocked = gecko.isNft && sandboxMode === 'F2P';
+          const isLocked = gecko.isNft && !walletConnected && sandboxMode === 'F2P';
           const isSelected = gecko.id === selectedGeckoId;
           const stats = computeEffectiveStats(gecko, trainedBonuses[gecko.id]);
 

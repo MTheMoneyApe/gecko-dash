@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Wallet, ShieldCheck, Sparkles, Gamepad2 } from 'lucide-react';
+import { Sparkles, Gamepad2 } from 'lucide-react';
+import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import type { SandboxMode } from '../types/game';
 
 interface HeaderBarProps {
@@ -17,11 +18,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 }) => {
   const [bannerError, setBannerError] = useState(false);
   const [pfpError, setPfpError] = useState(false);
-  const [walletConnected, setWalletConnected] = useState(false);
 
   return (
     <header className="relative overflow-hidden border-b-2 border-[#22c55e]/50 bg-[#090d16]">
-      {/* Banner background with /banner.jpg + fallback */}
+      {/* Banner background with /banner.png + fallback */}
       <div className="relative h-36 sm:h-44 w-full overflow-hidden">
         {!bannerError ? (
           <img
@@ -86,27 +86,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setWalletConnected((v) => !v)}
-            className={`pixel-btn flex items-center gap-2 px-3 py-1.5 text-xs font-bold border-2 cursor-pointer ${
-              walletConnected
-                ? 'bg-[#22c55e]/20 border-[#22c55e] text-[#22c55e]'
-                : 'bg-[#9333ea] border-purple-400 text-white hover:bg-purple-600'
-            }`}
-          >
-            {walletConnected ? (
-              <>
-                <ShieldCheck className="h-4 w-4" />
-                <span>7xKp...Seeker</span>
-              </>
-            ) : (
-              <>
-                <Wallet className="h-4 w-4" />
-                <span>Connect Solana</span>
-              </>
-            )}
-          </button>
+          <WalletMultiButton className="gecko-wallet-btn" />
         </div>
 
         {/* Hero Title & Player PFP */}

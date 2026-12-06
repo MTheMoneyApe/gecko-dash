@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useWallet } from '@solana/wallet-adapter-react';
 import type {
   CandyState,
   GeckoId,
@@ -26,6 +27,7 @@ import { TrainingRooms } from './components/TrainingRooms';
 import { RaceCanvas } from './components/RaceCanvas';
 
 export function App() {
+  const { connected, publicKey } = useWallet();
   const [sandboxMode, setSandboxMode] = useState<SandboxMode>('NFT_HOLDER');
   const [selectedTrackId, setSelectedTrackId] = useState<TrackId>('candy_street');
   const [selectedGeckoId, setSelectedGeckoId] = useState<GeckoId>('flow_caribeno');
@@ -139,9 +141,15 @@ export function App() {
   };
 
   const handleRaceComplete = (result: RaceResult) => {
+    const shortAddr =
+      connected && publicKey
+        ? `${publicKey.toBase58().slice(0, 4)}...${publicKey.toBase58().slice(-4)}`
+        : sandboxMode === 'NFT_HOLDER'
+        ? 'You (Seeker.sol)'
+        : 'You (F2P)';
     const newEntry: LeaderboardEntry = {
       id: `${Date.now()}`,
-      player: sandboxMode === 'NFT_HOLDER' ? 'You (Seeker.sol)' : 'You (F2P)',
+      player: shortAddr,
       geckoName: selectedGecko.name,
       trackName: selectedTrack.name,
       timeMs: result.timeMs,
@@ -159,6 +167,50 @@ export function App() {
         candyBalance: prev.candyBalance + candyGain,
       }));
     }
+  };
+
+  const handleVerifyRecord = (
+    result: RaceResult,
+    walletAddress: string,
+    signature: string
+  ) => {
+    const shortAddr = `${walletAddress.slice(0, 4)}...${walletAddress.slice(-4)}`;
+    setLeaderboard((prev) => {
+      let updated = false;
+      const next = prev.map((entry) => {
+        if (
+          !updated &&
+          !entry.verified &&
+          entry.timeMs === result.timeMs &&
+          entry.score === result.score &&
+          entry.tokenSymbol === result.tokenSymbol
+        ) {
+          updated = true;
+          return {
+            ...entry,
+            player: shortAddr,
+            verified: true,
+            signature,
+          };
+        }
+        return entry;
+      });
+      if (!updated) {
+        next.push({
+          id: `${Date.now()}-verified`,
+          player: shortAddr,
+          geckoName: selectedGecko.name,
+          trackName: selectedTrack.name,
+          timeMs: result.timeMs,
+          score: result.score,
+          isNft: selectedGecko.isNft,
+          tokenSymbol: result.tokenSymbol,
+          verified: true,
+          signature,
+        });
+      }
+      return next.sort((a, b) => b.score - a.score);
+    });
   };
 
   return (
@@ -187,6 +239,7 @@ export function App() {
           streakDay={candyState.streakDay}
           leaderboard={leaderboard}
           onRaceComplete={handleRaceComplete}
+          onVerifyRecord={handleVerifyRecord}
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -216,6 +269,7 @@ export function App() {
           selectedGeckoId={selectedGeckoId}
           onSelectGecko={setSelectedGeckoId}
           sandboxMode={sandboxMode}
+          walletConnected={connected}
           onSwitchToNftHolder={() => handleToggleSandbox('NFT_HOLDER')}
           trainedBonuses={trainedBonuses}
         />

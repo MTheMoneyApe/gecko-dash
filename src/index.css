@@ -71,3 +71,36 @@
   background: #1e293b;
   border: 1px solid #22c55e;
 }
+
+/* Solana Wallet Adapter 16-bit Arcade Overrides */
+.wallet-adapter-button.gecko-wallet-btn,
+.wallet-adapter-button-trigger {
+  font-family: var(--font-mono) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  height: 34px !important;
+  padding: 0 12px !important;
+  border-radius: 0 !important;
+  background-color: #9333ea !important;
+  border: 2px solid #c084fc !important;
+  color: #ffffff !important;
+  box-shadow: 3px 3px 0px #020617 !important;
+  transition: transform 75ms ease, box-shadow 75ms ease !important;
+}
+
+.wallet-adapter-button-trigger:hover {
+  background-color: #7e22ce !important;
+}
+
+.wallet-adapter-button-trigger:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px #020617 !important;
+}
+
+.wallet-adapter-modal-wrapper {
+  background-color: #0f172a !important;
+  border: 2px solid #22c55e !important;
+  border-radius: 0 !important;
+  box-shadow: 6px 6px 0px #020617 !important;
+  font-family: var(--font-mono) !important;
+}

@@ -9,6 +9,7 @@ import type {
 import { computeRaceModifiers, formatTimeMs } from '../utils/physics';
 import { drawPixelGecko } from '../utils/geckoRenderer';
 import { TRACKS } from '../data/gameData';
+import { useWallet } from '@solana/wallet-adapter-react';
 import {
   Play,
   RotateCcw,
@@ -17,6 +18,7 @@ import {
   ChevronDown,
   Trophy,
   Gauge,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface RaceCanvasProps {
@@ -29,6 +31,7 @@ interface RaceCanvasProps {
   streakDay: number;
   leaderboard: LeaderboardEntry[];
   onRaceComplete: (result: RaceResult) => void;
+  onVerifyRecord: (result: RaceResult, walletAddress: string, signature: string) => void;
 }
 
 interface Obstacle {
@@ -62,7 +65,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   streakDay,
   leaderboard,
   onRaceComplete,
+  onVerifyRecord,
 }) => {
+  const { connected, publicKey, signMessage } = useWallet();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [raceStatus, setRaceStatus] = useState<'IDLE' | 'RACING' | 'FINISHED'>('IDLE');
   const [hud, setHud] = useState({
@@ -72,6 +77,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     nitro: 100,
   });
   const [lastResult, setLastResult] = useState<RaceResult | null>(null);
+  const [signing, setSigning] = useState(false);
+  const [signedDone, setSignedDone] = useState(false);
 
   const modifiers = computeRaceModifiers({
     gecko,
@@ -145,8 +152,26 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       spawnTimer: 0,
     };
     setLastResult(null);
+    setSignedDone(false);
     setRaceStatus('RACING');
   }, []);
+
+  const handleSignRecord = async () => {
+    if (!lastResult || !connected || !publicKey || !signMessage || signedDone) return;
+    setSigning(true);
+    try {
+      const msg = `Gecko Dash Run | Score: ${lastResult.score} | Fuel: ${lastResult.tokenSymbol} | ${new Date().toISOString()}`;
+      const encoded = new TextEncoder().encode(msg);
+      const sigBytes = await signMessage(encoded);
+      const sigB64 = btoa(String.fromCharCode(...sigBytes));
+      onVerifyRecord(lastResult, publicKey.toBase58(), sigB64);
+      setSignedDone(true);
+    } catch {
+      // User cancelled or wallet rejected signature
+    } finally {
+      setSigning(false);
+    }
+  };
 
   // Keyboard controls
   useEffect(() => {
@@ -562,13 +587,36 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 <div className="font-bold text-[#22c55e]">{lastResult.score}</div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={startRace}
-              className="pixel-btn mt-2 bg-[#9333ea] border-2 border-purple-400 text-white px-5 py-2.5 font-pixel text-xs flex items-center gap-2 hover:bg-purple-600 cursor-pointer"
-            >
-              <RotateCcw className="h-4 w-4" /> CORRER DE NUEVO
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
+              {connected && signMessage && (
+                <button
+                  type="button"
+                  onClick={() => void handleSignRecord()}
+                  disabled={signing || signedDone}
+                  className={`pixel-btn px-4 py-2.5 font-pixel text-[11px] border-2 flex items-center gap-2 cursor-pointer ${
+                    signedDone
+                      ? 'bg-[#22c55e]/20 border-[#22c55e] text-[#22c55e] cursor-default'
+                      : 'bg-[#22c55e] border-emerald-300 text-[#090d16] hover:bg-emerald-400'
+                  }`}
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  <span>
+                    {signedDone
+                      ? 'RÉCORD VERIFICADO'
+                      : signing
+                      ? 'FIRMANDO...'
+                      : 'FIRMAR RÉCORD ONCHAIN'}
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={startRace}
+                className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-5 py-2.5 font-pixel text-xs flex items-center gap-2 hover:bg-purple-600 cursor-pointer"
+              >
+                <RotateCcw className="h-4 w-4" /> CORRER DE NUEVO
+              </button>
+            </div>
           </div>
         )}
       </div>
@@ -633,7 +681,16 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               {leaderboard.slice(0, 6).map((entry, idx) => (
                 <tr key={entry.id} className="border-b border-slate-800/60">
                   <td className="py-1.5 pr-3 font-bold text-[#22c55e]">{idx + 1}</td>
-                  <td className="py-1.5 pr-3 font-semibold text-white">{entry.player}</td>
+                  <td className="py-1.5 pr-3 font-semibold text-white">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span>{entry.player}</span>
+                      {entry.verified && (
+                        <span className="text-[9px] font-bold px-1.5 py-0.5 bg-[#22c55e]/20 border border-[#22c55e] text-[#22c55e]">
+                          VERIFIED WALLET
+                        </span>
+                      )}
+                    </div>
+                  </td>
                   <td className="py-1.5 pr-3 text-slate-300">{entry.geckoName}</td>
                   <td className="py-1.5 pr-3 text-slate-400">{entry.trackName}</td>
                   <td className="py-1.5 pr-3 text-purple-300">{entry.tokenSymbol}</td>
