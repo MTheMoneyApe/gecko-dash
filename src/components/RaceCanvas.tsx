@@ -611,7 +611,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         ];
       }
 
-      if (pvpMatch.rules.fillWithBots) {
+      if (pvpMatch.rules.fillEmptySlotsWithAi) {
         const currentTotal =
           pvpMatch.role === 'SPECTATOR' ? pvpRivals.length : 1 + pvpRivals.length;
         const botsNeeded = Math.max(0, 5 - currentTotal);

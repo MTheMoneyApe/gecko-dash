@@ -274,7 +274,7 @@ export interface PvpRules {
   hostSignature?: string;
   guestSignature?: string;
   participants?: PvpRoomParticipant[];
-  fillWithBots?: boolean;
+  fillEmptySlotsWithAi?: boolean;
 }
 
 export interface PvpRivalState {
@@ -309,7 +309,7 @@ export type PvpPacket =
       type: 'COUNTDOWN_START';
       startAtMs: number;
       participants?: PvpRoomParticipant[];
-      fillWithBots?: boolean;
+      fillEmptySlotsWithAi?: boolean;
     }
   | { type: 'STATE'; state: PvpRivalState }
   | { type: 'ATTACK'; attackId: 'red_candle_missile' | 'rug_pull_banana' | 'gas_fee_shockwave'; lane: number }

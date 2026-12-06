@@ -84,7 +84,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   const [durationSeconds, setDurationSeconds] = useState<PvpDuration>(60);
   const [allowNitro, setAllowNitro] = useState<boolean>(true);
   const [allowNftTraits, setAllowNftTraits] = useState<boolean>(true);
-  const [fillWithBots, setFillWithBots] = useState<boolean>(false);
+  const [fillEmptySlotsWithAi, setFillEmptySlotsWithAi] = useState<boolean>(false);
   const [wagerMode, setWagerMode] = useState<PvpWagerMode>('friendly');
 
   const [tokenQuery, setTokenQuery] = useState('');
@@ -147,7 +147,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     durationSeconds,
     allowNitro,
     allowNftTraits,
-    fillWithBots,
+    fillEmptySlotsWithAi,
     wagerMode,
     wagerToken: wagerMode === 'wager' ? wagerToken : undefined,
     wagerAmount: wagerMode === 'wager' ? wagerAmount : 0,
@@ -323,14 +323,14 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       ...buildCurrentHostRules(),
       guestWallet: firstGuest?.wallet ?? '',
       participants: currentRacers,
-      fillWithBots,
+      fillEmptySlotsWithAi,
     };
     session.markMatchStarted?.();
     session.send({
       type: 'COUNTDOWN_START',
       startAtMs: Date.now() + 2400,
       participants: currentRacers,
-      fillWithBots,
+      fillEmptySlotsWithAi,
     });
     triggerCountdownAndStart(finalRules, 'HOST', session);
   };
@@ -400,7 +400,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                 guestWallet: myWalletStr,
                 guestSignature,
                 participants: packet.participants ?? racersRef.current,
-                fillWithBots: packet.fillWithBots ?? curr.fillWithBots,
+                fillEmptySlotsWithAi: packet.fillEmptySlotsWithAi ?? curr.fillEmptySlotsWithAi,
               };
               const isSpec =
                 assignedSpectator ||
@@ -856,6 +856,10 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                       </button>
                     </div>
 
+                    <div className="px-2.5 py-1.5 bg-[#090d16]/85 border border-[#22c55e]/40 text-[11px] text-emerald-200">
+                      ⚡ Puedes iniciar en cualquier momento desde 2 jugadores (sin esperar a 5).
+                    </div>
+
                     {/* 5 Racer Slots */}
                     <div className="grid grid-cols-1 sm:grid-cols-5 gap-1.5">
                       {Array.from({ length: MAX_PVP_RACERS }).map((_, idx) => {
@@ -901,8 +905,8 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                       <label className="flex items-center gap-2 cursor-pointer text-slate-200">
                         <input
                           type="checkbox"
-                          checked={fillWithBots}
-                          onChange={(e) => setFillWithBots(e.target.checked)}
+                          checked={fillEmptySlotsWithAi}
+                          onChange={(e) => setFillEmptySlotsWithAi(e.target.checked)}
                           className="accent-[#22c55e] w-3.5 h-3.5 cursor-pointer"
                         />
                         <span>Rellenar cupos vacíos con Geckos IA</span>
