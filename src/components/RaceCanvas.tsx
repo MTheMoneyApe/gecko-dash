@@ -28,6 +28,7 @@ import { soundEngine } from '../utils/soundEngine';
 import { GECKOS, MYSTERY_ITEMS, STAT_LABELS, TRACKS } from '../data/gameData';
 import {
   TREASURY_WALLET,
+  isValidSolanaPublicKey,
   settlePvpWager,
   type PvpPeerSession,
 } from '../services/pvpService';
@@ -225,17 +226,23 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const [heldItem, setHeldItem] = useState<MysteryItem | null>(null);
   const [rouletteLabel, setRouletteLabel] = useState<string | null>(null);
   const [unlockedBanner, setUnlockedBanner] = useState<string | null>(null);
-  const [pvpRivalScore, setPvpRivalScore] = useState<{ distanceM: number; score: number }>({
+  const [pvpRivalScore, setPvpRivalScore] = useState<{
+    distanceM: number;
+    score: number;
+    wallet?: string;
+  }>({
     distanceM: 0,
     score: 0,
   });
   const [settlingTx, setSettlingTx] = useState(false);
+  const [settleStatus, setSettleStatus] = useState<string | null>(null);
   const [settledTxSig, setSettledTxSig] = useState<string | null>(null);
   const [settledAmounts, setSettledAmounts] = useState<{
     winnerAmount: number;
     feeAmount: number;
   } | null>(null);
   const [settleError, setSettleError] = useState<string | null>(null);
+  const autoSettleTriggeredRef = useRef(false);
 
   const [lastResult, setLastResult] = useState<RaceResult | null>(null);
   const [lastTrainingResult, setLastTrainingResult] = useState<TrainingSessionResult | null>(null);
@@ -741,7 +748,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       insectsCaught: 0,
     });
     setSettledTxSig(null);
+    setSettledAmounts(null);
+    setSettleStatus(null);
     setSettleError(null);
+    autoSettleTriggeredRef.current = false;
     setRaceStatus('RACING');
   }, [gecko.id, gameMode, pvpMatch, modifiers.speedMultiplier, publicKey]);
 
@@ -752,7 +762,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     }
   }, [pvpMatch, startRace]);
 
-  // PeerJS incoming packet listener for PvP (up to 5 racers + spectator)
+  // PeerJS / WSS incoming packet listener for PvP (up to 5 racers + spectator)
   useEffect(() => {
     const session = pvpMatch?.peerSession;
     if (!session) return;
@@ -769,7 +779,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         rival.spinTimer = packet.state.isSpinning ? 0.6 : 0;
         const foundGecko = GECKOS.find((g) => g.id === packet.state.geckoId);
         if (foundGecko) rival.gecko = foundGecko;
-        setPvpRivalScore({ distanceM: packet.state.distanceM, score: packet.state.score });
+        setPvpRivalScore({
+          distanceM: packet.state.distanceM,
+          score: packet.state.score,
+          wallet: packet.state.wallet,
+        });
       } else if (packet.type === 'ATTACK') {
         if (!isSpectator && st.warpTimer <= 0) {
           if (st.hasShield) {
@@ -781,7 +795,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           }
         }
       } else if (packet.type === 'FINISH') {
-        setPvpRivalScore({ distanceM: packet.distanceM, score: packet.score });
+        setPvpRivalScore((prev) => ({
+          distanceM: packet.distanceM,
+          score: packet.score,
+          wallet: packet.wallet ?? prev.wallet,
+        }));
       }
     });
 
@@ -790,36 +808,57 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     };
   }, [pvpMatch, isSpectator]);
 
-  const handleSettleWager = async () => {
+  const resolvedWinnerWallet = (() => {
+    if (!pvpMatch) return '';
+    if (pvpRivalScore.wallet && isValidSolanaPublicKey(pvpRivalScore.wallet)) {
+      return pvpRivalScore.wallet;
+    }
+    if (pvpMatch.role === 'HOST') {
+      const firstRacer = pvpMatch.rules.participants?.find(
+        (p) => p.role === 'RACER' && isValidSolanaPublicKey(p.wallet)
+      );
+      return firstRacer?.wallet || pvpMatch.rules.guestWallet;
+    }
+    const hostParticipant = pvpMatch.rules.participants?.find(
+      (p) => p.role === 'HOST' && isValidSolanaPublicKey(p.wallet)
+    );
+    return hostParticipant?.wallet || pvpMatch.rules.hostWallet;
+  })();
+
+  const isPracticePvp = Boolean(
+    pvpMatch &&
+      (pvpMatch.role === 'SIMULATED' || !isValidSolanaPublicKey(resolvedWinnerWallet))
+  );
+
+  const handleSettleWager = useCallback(async () => {
+    if (!pvpMatch || isPracticePvp) return;
     if (
-      (!pvpMatch?.rules.wagerToken && !pvpMatch?.rules.wagerTokenMint) ||
+      (!pvpMatch.rules.wagerToken && !pvpMatch.rules.wagerTokenMint) ||
       !connected ||
       !publicKey
     ) {
-      setSettleError('Conecta tu wallet Solana para liquidar la apuesta.');
+      setSettleError('Conecta tu wallet Solana para firmar y pagar la apuesta.');
       return;
     }
-    const rivalAddr =
-      pvpMatch.role === 'HOST'
-        ? pvpMatch.rules.guestWallet
-        : pvpMatch.rules.hostWallet;
-    if (!rivalAddr || rivalAddr.startsWith('SimRival')) {
-      setSettleError('Modo simulado: en un duelo real se envía la transacción onchain al ganador.');
+    if (!isValidSolanaPublicKey(resolvedWinnerWallet)) {
+      setSettleError('El ganador no tiene una dirección Solana válida.');
       return;
     }
     setSettlingTx(true);
     setSettleError(null);
+    setSettleStatus('Esperando firma en tu wallet...');
     try {
       const res = await settlePvpWager({
         connection,
         fromPubkey: publicKey,
-        winnerAddress: rivalAddr,
+        winnerAddress: resolvedWinnerWallet,
         amount: pvpMatch.rules.wagerAmount,
         wagerTokenMint:
           pvpMatch.rules.wagerTokenMint || pvpMatch.rules.wagerToken?.mintAddress,
         decimals:
           pvpMatch.rules.wagerTokenDecimals ?? pvpMatch.rules.wagerToken?.decimals,
         platformFeeBps: pvpMatch.rules.platformFeeBps,
+        onStatus: setSettleStatus,
         sendTransaction,
       });
       setSettledTxSig(res.signature);
@@ -827,12 +866,52 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         winnerAmount: res.winnerAmount,
         feeAmount: res.feeAmount,
       });
-    } catch {
-      setSettleError('Transacción cancelada o rechazada por la wallet.');
+      setSettleStatus(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setSettleError(msg || 'Transacción cancelada o rechazada por la wallet.');
+      setSettleStatus(null);
     } finally {
       setSettlingTx(false);
     }
-  };
+  }, [
+    pvpMatch,
+    isPracticePvp,
+    connected,
+    publicKey,
+    resolvedWinnerWallet,
+    connection,
+    sendTransaction,
+  ]);
+
+  // Auto-trigger wallet approval popup once when a human loses a real-money PvP match
+  useEffect(() => {
+    if (
+      raceStatus === 'FINISHED' &&
+      pvpMatch &&
+      !isPracticePvp &&
+      !isSpectator &&
+      pvpMatch.rules.wagerMode === 'wager' &&
+      lastResult &&
+      lastResult.score < pvpRivalScore.score &&
+      !settledTxSig &&
+      !settlingTx &&
+      !autoSettleTriggeredRef.current
+    ) {
+      autoSettleTriggeredRef.current = true;
+      void handleSettleWager();
+    }
+  }, [
+    raceStatus,
+    pvpMatch,
+    isPracticePvp,
+    isSpectator,
+    lastResult,
+    pvpRivalScore.score,
+    settledTxSig,
+    settlingTx,
+    handleSettleWager,
+  ]);
 
   const finishTrainingSession = useCallback(() => {
     if (raceStatus !== 'RACING' || gameMode !== 'TRAINING') return;
@@ -1316,6 +1395,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             }
             pvpMatch.peerSession?.send({
               type: 'FINISH',
+              wallet: publicKey?.toBase58(),
               distanceM: Math.floor(st.distanceM),
               score,
             });
@@ -2005,7 +2085,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               {pvpMatch.rules.guestSignature ? '✅' : '—'}
             </div>
 
-            {pvpMatch.rules.wagerMode === 'wager' &&
+            {isPracticePvp ? (
+              <div className="mb-2 px-3 py-2 border border-slate-600 bg-slate-900/90 text-[11px] text-slate-300">
+                🤖 <strong>MODO PRÁCTICA (SIN MOVIMIENTO ON-CHAIN)</strong> — Crea una sala con 2 wallets reales para liquidar apuestas.
+              </div>
+            ) : (
+              pvpMatch.rules.wagerMode === 'wager' &&
               (pvpMatch.rules.wagerToken || pvpMatch.rules.wagerTokenMint) && (
                 <div className="mb-2 px-3 py-2 border border-amber-400/50 bg-amber-400/10 text-[11px] text-amber-200 space-y-1">
                   <div>
@@ -2020,10 +2105,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                       (95% ganador / 5% Treasury)
                     </span>
                   </div>
+                  {settleStatus && (
+                    <div className="text-cyan-300 font-bold text-[10px] animate-pulse">
+                      ⏳ {settleStatus}
+                    </div>
+                  )}
                   {settledTxSig && (
                     <div className="text-[#22c55e] space-y-0.5 text-[10px]">
                       <div>
-                        ✅ Pago atómico 95% / 5% liquidado:{' '}
+                        ✅ Pago atómico 95% / 5% confirmado on-chain:{' '}
                         {settledAmounts
                           ? `${settledAmounts.winnerAmount.toFixed(4)} ganador + ${settledAmounts.feeAmount.toFixed(4)} fee`
                           : `${settledTxSig.slice(0, 10)}...`}
@@ -2052,12 +2142,16 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                       </div>
                     </div>
                   )}
-                  {settleError && <div className="text-rose-300 mt-0.5">{settleError}</div>}
+                  {settleError && (
+                    <div className="text-rose-400 font-bold mt-0.5">{settleError}</div>
+                  )}
                 </div>
-              )}
+              )
+            )}
 
             <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
-              {pvpMatch.rules.wagerMode === 'wager' &&
+              {!isPracticePvp &&
+                pvpMatch.rules.wagerMode === 'wager' &&
                 (pvpMatch.rules.wagerToken || pvpMatch.rules.wagerTokenMint) &&
                 lastResult.score < pvpRivalScore.score &&
                 !settledTxSig && (
@@ -2065,17 +2159,23 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                     type="button"
                     disabled={settlingTx}
                     onClick={() => void handleSettleWager()}
-                    className="pixel-btn bg-amber-400 border-2 border-amber-200 text-[#090d16] px-4 py-2 font-pixel text-[10px] flex items-center gap-1.5 cursor-pointer"
+                    className={`pixel-btn border-2 px-4 py-2 font-pixel text-[10px] flex items-center gap-1.5 cursor-pointer ${
+                      settleError
+                        ? 'bg-rose-500 border-rose-300 text-white'
+                        : 'bg-amber-400 border-amber-200 text-[#090d16]'
+                    }`}
                   >
                     <Coins className="h-3.5 w-3.5" />
                     <span>
                       {settlingTx
-                        ? 'ENVIANDO...'
-                        : `LIQUIDAR ${pvpMatch.rules.wagerAmount} ${
+                        ? settleStatus || 'FIRMANDO...'
+                        : settleError
+                        ? 'REINTENTAR PAGO ON-CHAIN'
+                        : `FIRMAR Y PAGAR APUESTA (${pvpMatch.rules.wagerAmount} ${
                             pvpMatch.rules.wagerTokenSymbol ||
                             pvpMatch.rules.wagerToken?.symbol ||
                             'SOL'
-                          } (95%/5%)`}
+                          })`}
                     </span>
                   </button>
                 )}

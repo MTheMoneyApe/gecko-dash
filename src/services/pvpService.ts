@@ -733,6 +733,18 @@ export function connectGuestPeer(params: {
   return session;
 }
 
+export function isValidSolanaPublicKey(addr?: string): boolean {
+  if (!addr || addr.startsWith('SimRival') || addr === 'DemoPlayer.sol') {
+    return false;
+  }
+  try {
+    new PublicKey(addr);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function settlePvpWager(params: {
   connection: Connection;
   fromPubkey: PublicKey;
@@ -741,8 +753,13 @@ export async function settlePvpWager(params: {
   wagerTokenMint?: string;
   decimals?: number;
   platformFeeBps?: number;
+  onStatus?: (status: string) => void;
   sendTransaction: (tx: Transaction, connection: Connection) => Promise<string>;
 }): Promise<{ signature: string; winnerAmount: number; feeAmount: number }> {
+  if (!isValidSolanaPublicKey(params.winnerAddress)) {
+    throw new Error('La dirección del ganador no es una PublicKey válida de Solana.');
+  }
+
   const feeBps = params.platformFeeBps ?? PLATFORM_FEE_BPS;
   const isSol =
     !params.wagerTokenMint ||
@@ -751,10 +768,17 @@ export async function settlePvpWager(params: {
 
   const winnerPubkey = new PublicKey(params.winnerAddress);
   const treasuryPubkey = new PublicKey(TREASURY_WALLET);
-  const tx = new Transaction();
+
+  const { blockhash, lastValidBlockHeight } =
+    await params.connection.getLatestBlockhash('confirmed');
+
+  const tx = new Transaction({
+    feePayer: params.fromPubkey,
+    recentBlockhash: blockhash,
+  });
 
   if (isSol) {
-    const totalLamports = Math.max(1, Math.round(params.amount * LAMPORTS_PER_SOL));
+    const totalLamports = Math.max(1, Math.floor(params.amount * LAMPORTS_PER_SOL));
     const feeLamports = Math.max(1, Math.floor((totalLamports * feeBps) / 10_000));
     const winnerLamports = Math.max(1, totalLamports - feeLamports);
 
@@ -771,7 +795,18 @@ export async function settlePvpWager(params: {
       })
     );
 
+    params.onStatus?.('Esperando firma en tu wallet...');
     const signature = await params.sendTransaction(tx, params.connection);
+
+    params.onStatus?.('Confirmando en Solana...');
+    const confirmation = await params.connection.confirmTransaction(
+      { signature, blockhash, lastValidBlockHeight },
+      'confirmed'
+    );
+    if (confirmation.value.err) {
+      throw new Error(`Transacción fallida en Solana: ${JSON.stringify(confirmation.value.err)}`);
+    }
+
     return {
       signature,
       winnerAmount: winnerLamports / LAMPORTS_PER_SOL,
@@ -785,7 +820,7 @@ export async function settlePvpWager(params: {
   const mintPubkey = new PublicKey(mintAddress);
 
   const scale = 10 ** decimals;
-  const totalBaseUnits = BigInt(Math.max(1, Math.round(params.amount * scale)));
+  const totalBaseUnits = BigInt(Math.max(1, Math.floor(params.amount * scale)));
   const feeUnits = (totalBaseUnits * BigInt(feeBps)) / 10_000n;
   const winnerUnits = totalBaseUnits - feeUnits;
 
@@ -829,7 +864,18 @@ export async function settlePvpWager(params: {
     );
   }
 
+  params.onStatus?.('Esperando firma en tu wallet...');
   const signature = await params.sendTransaction(tx, params.connection);
+
+  params.onStatus?.('Confirmando en Solana...');
+  const confirmation = await params.connection.confirmTransaction(
+    { signature, blockhash, lastValidBlockHeight },
+    'confirmed'
+  );
+  if (confirmation.value.err) {
+    throw new Error(`Transacción fallida en Solana: ${JSON.stringify(confirmation.value.err)}`);
+  }
+
   return {
     signature,
     winnerAmount: Number(winnerUnits) / scale,
