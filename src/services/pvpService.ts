@@ -1,5 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs';
 import {
+  ComputeBudgetProgram,
   Connection,
   LAMPORTS_PER_SOL,
   PublicKey,
@@ -745,6 +746,68 @@ export function isValidSolanaPublicKey(addr?: string): boolean {
   }
 }
 
+async function waitForSignatureConfirmation(
+  connection: Connection,
+  signature: string,
+  rawTx?: Uint8Array
+): Promise<void> {
+  const TIMEOUT_MS = 45_000;
+  const POLL_MS = 1_500;
+  const REBROADCAST_MS = 2_000;
+  const startedAt = Date.now();
+  let lastRebroadcastAt = Date.now();
+
+  while (Date.now() - startedAt < TIMEOUT_MS) {
+    if (rawTx && Date.now() - lastRebroadcastAt >= REBROADCAST_MS) {
+      lastRebroadcastAt = Date.now();
+      void connection
+        .sendRawTransaction(rawTx, { skipPreflight: true, maxRetries: 0 })
+        .catch(() => {});
+    }
+
+    try {
+      const res = await connection.getSignatureStatuses([signature], {
+        searchTransactionHistory: true,
+      });
+      const st = res?.value?.[0];
+      if (st?.err) {
+        throw new Error(`Transacción fallida en Solana: ${JSON.stringify(st.err)}`);
+      }
+      if (
+        st?.confirmationStatus === 'confirmed' ||
+        st?.confirmationStatus === 'finalized'
+      ) {
+        return;
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('Transacción fallida')) {
+        throw err;
+      }
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+
+  // Final check at timeout in case it landed in the last block
+  const finalRes = await connection.getSignatureStatuses([signature], {
+    searchTransactionHistory: true,
+  });
+  const finalSt = finalRes?.value?.[0];
+  if (finalSt?.err) {
+    throw new Error(`Transacción fallida en Solana: ${JSON.stringify(finalSt.err)}`);
+  }
+  if (
+    finalSt?.confirmationStatus === 'confirmed' ||
+    finalSt?.confirmationStatus === 'finalized'
+  ) {
+    return;
+  }
+
+  throw new Error(
+    `Tiempo agotado (45s) confirmando TX ${signature.slice(0, 10)}... Revisa Solscan o reintenta.`
+  );
+}
+
 export async function settlePvpWager(params: {
   connection: Connection;
   fromPubkey: PublicKey;
@@ -754,7 +817,12 @@ export async function settlePvpWager(params: {
   decimals?: number;
   platformFeeBps?: number;
   onStatus?: (status: string) => void;
-  sendTransaction: (tx: Transaction, connection: Connection) => Promise<string>;
+  signTransaction?: (tx: Transaction) => Promise<Transaction>;
+  sendTransaction: (
+    tx: Transaction,
+    connection: Connection,
+    options?: { skipPreflight?: boolean }
+  ) => Promise<string>;
 }): Promise<{ signature: string; winnerAmount: number; feeAmount: number }> {
   if (!isValidSolanaPublicKey(params.winnerAddress)) {
     throw new Error('La dirección del ganador no es una PublicKey válida de Solana.');
@@ -769,13 +837,27 @@ export async function settlePvpWager(params: {
   const winnerPubkey = new PublicKey(params.winnerAddress);
   const treasuryPubkey = new PublicKey(TREASURY_WALLET);
 
-  const { blockhash, lastValidBlockHeight } =
-    await params.connection.getLatestBlockhash('confirmed');
+  // Resolve decimals before fetching blockhash so blockhash is as fresh as possible
+  const decimals = isSol
+    ? 9
+    : params.decimals ??
+      (await fetchSplTokenDecimals(params.connection, params.wagerTokenMint!));
+
+  const { blockhash } = await params.connection.getLatestBlockhash('confirmed');
 
   const tx = new Transaction({
     feePayer: params.fromPubkey,
     recentBlockhash: blockhash,
   });
+
+  // Priority fee instructions for fast Mainnet block inclusion
+  tx.add(
+    ComputeBudgetProgram.setComputeUnitLimit({ units: 120_000 }),
+    ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 50_000 })
+  );
+
+  let winnerAmount = 0;
+  let feeAmount = 0;
 
   if (isSol) {
     const totalLamports = Math.max(1, Math.floor(params.amount * LAMPORTS_PER_SOL));
@@ -795,90 +877,79 @@ export async function settlePvpWager(params: {
       })
     );
 
-    params.onStatus?.('Esperando firma en tu wallet...');
-    const signature = await params.sendTransaction(tx, params.connection);
+    winnerAmount = winnerLamports / LAMPORTS_PER_SOL;
+    feeAmount = feeLamports / LAMPORTS_PER_SOL;
+  } else {
+    const mintAddress = params.wagerTokenMint!;
+    const mintPubkey = new PublicKey(mintAddress);
 
-    params.onStatus?.('Confirmando en Solana...');
-    const confirmation = await params.connection.confirmTransaction(
-      { signature, blockhash, lastValidBlockHeight },
-      'confirmed'
-    );
-    if (confirmation.value.err) {
-      throw new Error(`Transacción fallida en Solana: ${JSON.stringify(confirmation.value.err)}`);
-    }
+    const scale = 10 ** decimals;
+    const totalBaseUnits = BigInt(Math.max(1, Math.floor(params.amount * scale)));
+    const feeUnits = (totalBaseUnits * BigInt(feeBps)) / 10_000n;
+    const winnerUnits = totalBaseUnits - feeUnits;
 
-    return {
-      signature,
-      winnerAmount: winnerLamports / LAMPORTS_PER_SOL,
-      feeAmount: feeLamports / LAMPORTS_PER_SOL,
-    };
-  }
+    const senderAta = getAssociatedTokenAddressSync(mintPubkey, params.fromPubkey, true);
+    const winnerAta = getAssociatedTokenAddressSync(mintPubkey, winnerPubkey, true);
+    const treasuryAta = getAssociatedTokenAddressSync(mintPubkey, treasuryPubkey, true);
 
-  const mintAddress = params.wagerTokenMint!;
-  const decimals =
-    params.decimals ?? (await fetchSplTokenDecimals(params.connection, mintAddress));
-  const mintPubkey = new PublicKey(mintAddress);
-
-  const scale = 10 ** decimals;
-  const totalBaseUnits = BigInt(Math.max(1, Math.floor(params.amount * scale)));
-  const feeUnits = (totalBaseUnits * BigInt(feeBps)) / 10_000n;
-  const winnerUnits = totalBaseUnits - feeUnits;
-
-  const senderAta = getAssociatedTokenAddressSync(mintPubkey, params.fromPubkey, true);
-  const winnerAta = getAssociatedTokenAddressSync(mintPubkey, winnerPubkey, true);
-  const treasuryAta = getAssociatedTokenAddressSync(mintPubkey, treasuryPubkey, true);
-
-  tx.add(
-    createAssociatedTokenAccountIdempotentInstruction(
-      params.fromPubkey,
-      winnerAta,
-      winnerPubkey,
-      mintPubkey
-    ),
-    createAssociatedTokenAccountIdempotentInstruction(
-      params.fromPubkey,
-      treasuryAta,
-      treasuryPubkey,
-      mintPubkey
-    ),
-    createTransferCheckedInstruction(
-      senderAta,
-      mintPubkey,
-      winnerAta,
-      params.fromPubkey,
-      winnerUnits,
-      decimals
-    )
-  );
-
-  if (feeUnits > 0n) {
     tx.add(
+      createAssociatedTokenAccountIdempotentInstruction(
+        params.fromPubkey,
+        winnerAta,
+        winnerPubkey,
+        mintPubkey
+      ),
+      createAssociatedTokenAccountIdempotentInstruction(
+        params.fromPubkey,
+        treasuryAta,
+        treasuryPubkey,
+        mintPubkey
+      ),
       createTransferCheckedInstruction(
         senderAta,
         mintPubkey,
-        treasuryAta,
+        winnerAta,
         params.fromPubkey,
-        feeUnits,
+        winnerUnits,
         decimals
       )
     );
+
+    if (feeUnits > 0n) {
+      tx.add(
+        createTransferCheckedInstruction(
+          senderAta,
+          mintPubkey,
+          treasuryAta,
+          params.fromPubkey,
+          feeUnits,
+          decimals
+        )
+      );
+    }
+
+    winnerAmount = Number(winnerUnits) / scale;
+    feeAmount = Number(feeUnits) / scale;
   }
 
   params.onStatus?.('Esperando firma en tu wallet...');
-  const signature = await params.sendTransaction(tx, params.connection);
 
-  params.onStatus?.('Confirmando en Solana...');
-  const confirmation = await params.connection.confirmTransaction(
-    { signature, blockhash, lastValidBlockHeight },
-    'confirmed'
-  );
-  if (confirmation.value.err) {
-    throw new Error(`Transacción fallida en Solana: ${JSON.stringify(confirmation.value.err)}`);
+  if (params.signTransaction) {
+    const signed = await params.signTransaction(tx);
+    const rawTx = signed.serialize();
+    const signature = await params.connection.sendRawTransaction(rawTx, {
+      skipPreflight: true,
+      maxRetries: 0,
+    });
+    params.onStatus?.('Confirmando en Solana (rebroadcast activo)...');
+    await waitForSignatureConfirmation(params.connection, signature, rawTx);
+    return { signature, winnerAmount, feeAmount };
   }
 
-  return {
-    signature,
-    winnerAmount: Number(winnerUnits) / scale,
-    feeAmount: Number(feeUnits) / scale,
-  };
+  const signature = await params.sendTransaction(tx, params.connection, {
+    skipPreflight: true,
+  });
+  params.onStatus?.('Confirmando en Solana...');
+  await waitForSignatureConfirmation(params.connection, signature);
+  return { signature, winnerAmount, feeAmount };
 }

@@ -177,7 +177,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   t,
 }) => {
   const { connection } = useConnection();
-  const { connected, publicKey, signMessage, sendTransaction } = useWallet();
+  const { connected, publicKey, signMessage, signTransaction, sendTransaction } = useWallet();
   const { network } = useSolanaNetwork();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [raceStatus, setRaceStatus] = useState<'IDLE' | 'RACING' | 'FINISHED'>('IDLE');
@@ -859,6 +859,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           pvpMatch.rules.wagerTokenDecimals ?? pvpMatch.rules.wagerToken?.decimals,
         platformFeeBps: pvpMatch.rules.platformFeeBps,
         onStatus: setSettleStatus,
+        signTransaction,
         sendTransaction,
       });
       setSettledTxSig(res.signature);
@@ -881,6 +882,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     publicKey,
     resolvedWinnerWallet,
     connection,
+    signTransaction,
     sendTransaction,
   ]);
 
