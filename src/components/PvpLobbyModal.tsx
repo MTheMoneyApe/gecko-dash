@@ -109,6 +109,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   const [joinedRules, setJoinedRules] = useState<PvpRules | null>(null);
   const [guestSignature, setGuestSignature] = useState<string | undefined>(undefined);
   const [guestConfirmed, setGuestConfirmed] = useState(false);
+  const [guestJoining, setGuestJoining] = useState(false);
   const [assignedSpectator, setAssignedSpectator] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
@@ -118,6 +119,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   } | null>(null);
 
   const peerSessionRef = React.useRef<PvpPeerSession | null>(null);
+  const joinRetryTimerRef = React.useRef<number | null>(null);
   const racersRef = React.useRef<PvpRoomParticipant[]>([]);
   racersRef.current = racers;
 
@@ -352,9 +354,14 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       setErrorMsg('Ingresa un código de sala válido (6 caracteres) o enlace ?pvp=');
       return;
     }
+    if (joinRetryTimerRef.current) {
+      window.clearInterval(joinRetryTimerRef.current);
+      joinRetryTimerRef.current = null;
+    }
     setErrorMsg(null);
     setAssignedSpectator(false);
     setGuestConfirmed(false);
+    setGuestJoining(false);
     setJoinedRules(null);
     setIsConnecting(true);
     setConnectProgress({ step: 1, message: '1/3 Conectando...' });
@@ -375,7 +382,11 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
           setIsConnecting(false);
           setConnectProgress(null);
           setJoinedRules(packet.rules);
-          setStatusMsg('Reglas recibidas. Revisa las condiciones y confirma tu cupo.');
+          setStatusMsg((prev) =>
+            prev && prev.startsWith('✅')
+              ? prev
+              : 'Reglas recibidas. Pulsa FIRMAR Y ACEPTAR DUELO para entrar a la parrilla.'
+          );
         } else if (packet.type === 'ROOM_ROSTER') {
           setIsConnecting(false);
           setConnectProgress(null);
@@ -384,7 +395,29 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
           if (packet.rules) {
             setJoinedRules(packet.rules);
           }
-          if (packet.assignedRole === 'spectator') {
+
+          const inRoster = packet.racers.some(
+            (r) =>
+              (session.guestId && r.peerId === session.guestId) ||
+              (myWalletStr !== 'DemoPlayer.sol' && r.wallet === myWalletStr)
+          );
+
+          if (inRoster) {
+            if (joinRetryTimerRef.current) {
+              window.clearInterval(joinRetryTimerRef.current);
+              joinRetryTimerRef.current = null;
+            }
+            setGuestJoining(false);
+            setGuestConfirmed(true);
+            setStatusMsg(
+              `✅ DENTRO DE LA SALA (${packet.racers.length}/${MAX_PVP_RACERS}) — Esperando que el Host pulse INICIAR`
+            );
+          } else if (packet.assignedRole === 'spectator') {
+            if (joinRetryTimerRef.current) {
+              window.clearInterval(joinRetryTimerRef.current);
+              joinRetryTimerRef.current = null;
+            }
+            setGuestJoining(false);
             setAssignedSpectator(true);
             setStatusMsg(
               packet.matchStarted
@@ -393,6 +426,10 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
             );
           }
         } else if (packet.type === 'COUNTDOWN_START') {
+          if (joinRetryTimerRef.current) {
+            window.clearInterval(joinRetryTimerRef.current);
+            joinRetryTimerRef.current = null;
+          }
           setJoinedRules((curr) => {
             if (curr) {
               const updatedRules: PvpRules = {
@@ -405,7 +442,10 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
               const isSpec =
                 assignedSpectator ||
                 !(packet.participants ?? racersRef.current).some(
-                  (p) => p.wallet === myWalletStr && p.role !== 'SPECTATOR'
+                  (p) =>
+                    ((session.guestId && p.peerId === session.guestId) ||
+                      p.wallet === myWalletStr) &&
+                    p.role !== 'SPECTATOR'
                 );
               triggerCountdownAndStart(
                 updatedRules,
@@ -441,7 +481,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   };
 
   const handleConfirmGuestJoin = async () => {
-    if (!joinedRules) return;
+    if (!joinedRules || !peerSessionRef.current) return;
     setErrorMsg(null);
     let sig = guestSignature;
 
@@ -471,14 +511,26 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       }
     }
 
-    peerSessionRef.current?.send({
-      type: 'GUEST_JOIN',
-      wallet: myWalletStr,
-      guestSignature: sig,
-      geckoId: selectedGeckoId,
-    });
-    setGuestConfirmed(true);
-    setStatusMsg('¡Cupo confirmado! Esperando a que el Host inicie la carrera...');
+    const sendJoinPacket = () => {
+      peerSessionRef.current?.send({
+        type: 'GUEST_JOIN',
+        guestId: peerSessionRef.current?.guestId,
+        wallet: myWalletStr,
+        guestSignature: sig,
+        geckoId: selectedGeckoId,
+      });
+    };
+
+    setGuestJoining(true);
+    setStatusMsg('Enviando registro al Host... esperando confirmación 2/5...');
+    sendJoinPacket();
+
+    if (joinRetryTimerRef.current) {
+      window.clearInterval(joinRetryTimerRef.current);
+    }
+    joinRetryTimerRef.current = window.setInterval(() => {
+      sendJoinPacket();
+    }, 1500);
   };
 
   const handleSimulateSoloDuel = () => {
@@ -492,12 +544,17 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   };
 
   const handleClose = () => {
+    if (joinRetryTimerRef.current) {
+      window.clearInterval(joinRetryTimerRef.current);
+      joinRetryTimerRef.current = null;
+    }
     peerSessionRef.current?.close();
     peerSessionRef.current = null;
     setHostRoomActive(false);
     setJoinedRules(null);
     setAssignedSpectator(false);
     setGuestConfirmed(false);
+    setGuestJoining(false);
     setRacers([]);
     setSpectatorCount(0);
     setCountdown(null);
@@ -1050,6 +1107,37 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                       </div>
                     </div>
 
+                    {/* Connected Racers List (Rival View) */}
+                    {racers.length > 0 && (
+                      <div className="p-2 border border-slate-700 bg-slate-900/70 space-y-1">
+                        <div className="text-[10px] font-bold text-[#22c55e]">
+                          JUGADORES EN SALA ({racers.length}/{MAX_PVP_RACERS}):
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                          {racers.map((p, idx) => {
+                            const geckoObj = GECKOS.find((g) => g.id === p.geckoId);
+                            const shortW =
+                              p.wallet.length > 10
+                                ? `${p.wallet.slice(0, 4)}...${p.wallet.slice(-4)}`
+                                : p.wallet;
+                            return (
+                              <div
+                                key={`${p.peerId}-${idx}`}
+                                className="px-2 py-1 border border-[#22c55e]/50 bg-[#090d16] text-[10px] flex items-center justify-between gap-2"
+                              >
+                                <span className="font-bold text-white truncate">
+                                  {idx + 1}. {p.role === 'HOST' ? 'Host' : 'Rival'} ({shortW})
+                                </span>
+                                <span className="text-[9px] text-purple-300 shrink-0">
+                                  {geckoObj?.name ?? p.geckoId}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     {joinedRules.wagerMode === 'wager' && (
                       <div className="p-2 border border-cyan-500/40 bg-cyan-950/25 text-[10px] text-cyan-200">
                         {t.network.nonCustodialNote}
@@ -1075,14 +1163,16 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                     ) : (
                       <button
                         type="button"
-                        disabled={guestConfirmed}
+                        disabled={guestConfirmed || guestJoining}
                         onClick={() => void handleConfirmGuestJoin()}
-                        className="pixel-btn w-full py-2.5 bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] font-pixel text-[11px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                        className="pixel-btn w-full py-2.5 bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] font-pixel text-[11px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-75"
                       >
                         <Zap className="h-4 w-4" />
                         <span>
                           {guestConfirmed
-                            ? 'CUPO CONFIRMADO — ESPERANDO AL HOST...'
+                            ? `✅ DENTRO DE LA SALA (${racers.length}/${MAX_PVP_RACERS}) — ESPERANDO AL HOST`
+                            : guestJoining
+                            ? 'REGISTRANDO EN SALA...'
                             : 'FIRMAR Y ACEPTAR DUELO'}
                         </span>
                       </button>

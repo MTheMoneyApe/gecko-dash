@@ -301,6 +301,8 @@ export type PvpPacket =
   | {
       type: 'GUEST_JOIN';
       peerId?: string;
+      guestId?: string;
+      nickname?: string;
       wallet: string;
       guestSignature?: string;
       geckoId: GeckoId;

@@ -7,6 +7,7 @@ import {
   Transaction,
 } from '@solana/web3.js';
 import type { GeckoId, PvpPacket, PvpRoomParticipant, PvpRules } from '../types/game';
+import { WssRoomChannel } from '../utils/wssPubSub';
 
 const NATIVE_SOL_MINT = 'So11111111111111111111111111111111111111112';
 export const MAX_PVP_RACERS = 5;
@@ -106,7 +107,8 @@ export async function signPvpAgreement(
 
 export interface PvpPeerSession {
   peer: Peer | null;
-  transport: 'webrtc' | 'http-relay';
+  guestId?: string;
+  transport: 'webrtc' | 'wss' | 'http-relay';
   send: (packet: PvpPacket) => void;
   subscribe: (listener: (packet: PvpPacket) => void) => () => void;
   markMatchStarted?: () => void;
@@ -180,32 +182,124 @@ export function createHostPeer(params: {
     listeners.forEach((cb) => cb(packet));
   };
 
+  let wssChannel: WssRoomChannel | null = null;
+
   const broadcastAll = (packet: PvpPacket, excludePeerId?: string) => {
     connections.forEach((conn, id) => {
       if (id !== excludePeerId && conn.open) {
         conn.send(packet);
       }
     });
+    wssChannel?.publish(packet);
     void postRelayPacket(roomCode, 'host', packet);
   };
 
   const broadcastRoster = () => {
+    const currentRules = params.getRules();
     params.onRosterChange([...racers], spectators.size);
     broadcastAll({
       type: 'ROOM_ROSTER',
       racers: [...racers],
       spectatorCount: spectators.size,
       matchStarted,
+      rules: { ...currentRules, participants: [...racers] },
     });
   };
 
-  // Publish initial rules to HTTP relay so mobile/WebView fallback always finds the room
+  const handleGuestJoin = (
+    joinId: string,
+    packet: Extract<PvpPacket, { type: 'GUEST_JOIN' }>,
+    directConn?: DataConnection
+  ) => {
+    if (packet.wallet === 'SyncPing') {
+      const currentRules = params.getRules();
+      directConn?.send({ type: 'RULES_SYNC', rules: currentRules });
+      wssChannel?.publish({ type: 'RULES_SYNC', rules: currentRules });
+      broadcastRoster();
+      return;
+    }
+
+    const existingIdx = racers.findIndex(
+      (r) => r.peerId === joinId || (packet.wallet !== 'DemoPlayer.sol' && r.wallet === packet.wallet)
+    );
+
+    if ((!matchStarted && racers.length < MAX_PVP_RACERS) || existingIdx >= 0) {
+      const participant: PvpRoomParticipant = {
+        peerId: joinId,
+        wallet: packet.wallet,
+        geckoId: packet.geckoId,
+        role: 'RACER',
+        signed: Boolean(packet.guestSignature),
+      };
+      if (existingIdx >= 0) {
+        racers[existingIdx] = participant;
+      } else {
+        racers = [...racers, participant];
+      }
+      const currentRules = params.getRules();
+      directConn?.send({ type: 'RULES_SYNC', rules: currentRules });
+      wssChannel?.publish({ type: 'RULES_SYNC', rules: currentRules });
+      broadcastRoster();
+      emitLocal({ ...packet, peerId: joinId });
+    } else {
+      spectators.add(joinId);
+      const currentRules = params.getRules();
+      const specRoster: PvpPacket = {
+        type: 'ROOM_ROSTER',
+        racers: [...racers],
+        spectatorCount: spectators.size,
+        assignedRole: 'spectator',
+        matchStarted,
+        rules: { ...currentRules, participants: [...racers] },
+      };
+      directConn?.send(specRoster);
+      broadcastRoster();
+    }
+  };
+
+  // Start WebSocket multi-broker channel immediately in parallel with PeerJS
+  wssChannel = new WssRoomChannel({
+    roomCode,
+    senderId: 'host',
+    onConnected: () => {
+      if (closed) return;
+      const currentRules = params.getRules();
+      wssChannel?.publish({ type: 'RULES_SYNC', rules: currentRules });
+      wssChannel?.publish({
+        type: 'ROOM_ROSTER',
+        racers: [...racers],
+        spectatorCount: spectators.size,
+        matchStarted,
+        rules: { ...currentRules, participants: [...racers] },
+      });
+    },
+    onPacket: (packet, senderId) => {
+      if (closed) return;
+      if (packet.type === 'GUEST_JOIN') {
+        const joinId = packet.guestId || packet.peerId || senderId;
+        handleGuestJoin(joinId, packet);
+      } else if (
+        packet.type === 'STATE' ||
+        packet.type === 'ATTACK' ||
+        packet.type === 'FINISH' ||
+        packet.type === 'CHAT_MSG'
+      ) {
+        connections.forEach((c) => {
+          if (c.open) c.send(packet);
+        });
+        emitLocal(packet);
+      } else {
+        emitLocal(packet);
+      }
+    },
+  });
+
+  // Publish initial rules to HTTP relay as secondary fallback
   void postRelayPacket(roomCode, 'host', {
     type: 'RULES_SYNC',
     rules: params.getRules(),
   });
 
-  // Poll HTTP relay for mobile guests that fell back from WebRTC
   const relayPollId = window.setInterval(async () => {
     if (closed) return;
     try {
@@ -222,30 +316,14 @@ export function createHostPeer(params: {
           const pkt = ev.packet as PvpPacket;
           if (!pkt) continue;
           if (pkt.type === 'GUEST_JOIN') {
-            const pId = pkt.peerId || ev.senderId || pkt.wallet;
-            if (!matchStarted && racers.length < MAX_PVP_RACERS) {
-              const existingIdx = racers.findIndex((r) => r.peerId === pId);
-              const participant: PvpRoomParticipant = {
-                peerId: pId,
-                wallet: pkt.wallet,
-                geckoId: pkt.geckoId,
-                role: 'RACER',
-                signed: Boolean(pkt.guestSignature),
-              };
-              if (existingIdx >= 0) racers[existingIdx] = participant;
-              else racers = [...racers, participant];
-              broadcastRoster();
-              emitLocal({ ...pkt, peerId: pId });
-            }
+            const pId = pkt.guestId || pkt.peerId || ev.senderId || pkt.wallet;
+            handleGuestJoin(pId, pkt);
           } else if (
             pkt.type === 'STATE' ||
             pkt.type === 'ATTACK' ||
             pkt.type === 'FINISH' ||
             pkt.type === 'CHAT_MSG'
           ) {
-            connections.forEach((c) => {
-              if (c.open) c.send(pkt);
-            });
             emitLocal(pkt);
           }
         }
@@ -253,7 +331,7 @@ export function createHostPeer(params: {
     } catch {
       // Ignore transient relay poll errors
     }
-  }, 650);
+  }, 1000);
 
   peer.on('connection', (conn) => {
     connections.set(conn.peer, conn);
@@ -291,34 +369,8 @@ export function createHostPeer(params: {
       const packet = raw as PvpPacket;
 
       if (packet.type === 'GUEST_JOIN') {
-        if (!matchStarted && racers.length < MAX_PVP_RACERS) {
-          const existingIdx = racers.findIndex((r) => r.peerId === conn.peer);
-          const participant: PvpRoomParticipant = {
-            peerId: conn.peer,
-            wallet: packet.wallet,
-            geckoId: packet.geckoId,
-            role: 'RACER',
-            signed: Boolean(packet.guestSignature),
-          };
-          if (existingIdx >= 0) {
-            racers[existingIdx] = participant;
-          } else {
-            racers = [...racers, participant];
-          }
-          broadcastRoster();
-          emitLocal({ ...packet, peerId: conn.peer });
-        } else {
-          spectators.add(conn.peer);
-          conn.send({
-            type: 'ROOM_ROSTER',
-            racers: [...racers],
-            spectatorCount: spectators.size,
-            assignedRole: 'spectator',
-            matchStarted,
-            rules: { ...params.getRules(), participants: [...racers] },
-          });
-          broadcastRoster();
-        }
+        const joinId = packet.guestId || packet.peerId || conn.peer;
+        handleGuestJoin(joinId, packet, conn);
         return;
       }
 
@@ -347,13 +399,13 @@ export function createHostPeer(params: {
     });
   });
 
-  peer.on('error', (err) => {
-    params.onError(err?.message ?? 'Error en sala PeerJS');
+  peer.on('error', () => {
+    // WSS channel keeps room alive even if PeerJS signaling has an issue
   });
 
   return {
     peer,
-    transport: 'webrtc',
+    transport: 'wss',
     send: (packet: PvpPacket) => {
       if (packet.type === 'COUNTDOWN_START') {
         matchStarted = true;
@@ -372,6 +424,7 @@ export function createHostPeer(params: {
     close: () => {
       closed = true;
       window.clearInterval(relayPollId);
+      wssChannel?.close();
       try {
         connections.forEach((c) => c.close());
         connections.clear();
@@ -391,7 +444,7 @@ export function connectGuestPeer(params: {
   onError: (err: string) => void;
 }): PvpPeerSession {
   const roomCode = params.roomCode.trim().toUpperCase();
-  const clientId = `guest-${Math.random().toString(36).slice(2, 8)}`;
+  const guestId = `g_${Math.random().toString(36).slice(2, 10)}`;
   const peer = new Peer(PEER_CONFIG);
   let activeConn: DataConnection | null = null;
   const listeners = new Set<(packet: PvpPacket) => void>();
@@ -399,33 +452,67 @@ export function connectGuestPeer(params: {
   let closed = false;
   let isOpen = false;
   let gotRules = false;
+  let wssReady = false;
   let usingRelay = false;
   let relaySeq = 0;
   let relayPollId: number | null = null;
   let rulesRetryTimer: number | null = null;
 
   const emitPacket = (packet: PvpPacket) => {
-    if (packet.type === 'RULES_SYNC') {
-      gotRules = true;
-      if (rulesRetryTimer) {
-        window.clearTimeout(rulesRetryTimer);
-        rulesRetryTimer = null;
+    if (packet.type === 'RULES_SYNC' || (packet.type === 'ROOM_ROSTER' && packet.rules)) {
+      if (!gotRules) {
+        gotRules = true;
+        isOpen = true;
+        window.clearTimeout(connectTimeoutId);
+        if (rulesRetryTimer) {
+          window.clearTimeout(rulesRetryTimer);
+          rulesRetryTimer = null;
+        }
+        params.onProgress?.(3, '3/3 Sincronizando sala...');
+        params.onConnected();
       }
     }
     params.onPacket(packet);
     listeners.forEach((cb) => cb(packet));
   };
 
+  const wssChannel = new WssRoomChannel({
+    roomCode,
+    senderId: guestId,
+    onConnected: () => {
+      if (closed) return;
+      wssReady = true;
+      session.transport = 'wss';
+      params.onProgress?.(2, '2/3 Canal WebSocket listo — pidiendo reglas al Host...');
+      // Ask Host for RULES_SYNC / ROOM_ROSTER immediately
+      wssChannel.publish({
+        type: 'GUEST_JOIN',
+        guestId,
+        wallet: 'SyncPing',
+        geckoId: 'rookie_house',
+      });
+    },
+    onPacket: (packet) => {
+      if (closed) return;
+      emitPacket(packet);
+    },
+  });
+
   const session: PvpPeerSession = {
     peer,
-    transport: 'webrtc',
+    guestId,
+    transport: 'wss',
     send: (packet: PvpPacket) => {
-      if (usingRelay) {
-        void postRelayPacket(roomCode, clientId, packet);
-        return;
-      }
+      const enriched =
+        packet.type === 'GUEST_JOIN'
+          ? { ...packet, guestId, peerId: guestId }
+          : packet;
+      wssChannel.publish(enriched);
       if (activeConn && activeConn.open) {
-        activeConn.send(packet);
+        activeConn.send(enriched);
+      }
+      if (usingRelay) {
+        void postRelayPacket(roomCode, guestId, enriched);
       }
     },
     subscribe: (listener) => {
@@ -439,6 +526,7 @@ export function connectGuestPeer(params: {
       window.clearTimeout(connectTimeoutId);
       if (rulesRetryTimer) window.clearTimeout(rulesRetryTimer);
       if (relayPollId) window.clearInterval(relayPollId);
+      wssChannel.close();
       try {
         activeConn?.close();
         peer.destroy();
@@ -449,32 +537,24 @@ export function connectGuestPeer(params: {
   };
 
   const tryHttpRelayFallback = async (reason: string) => {
-    if (closed || isOpen || usingRelay) return;
+    if (closed || isOpen || gotRules || usingRelay) return;
     try {
       const res = await fetch(
-        `/api/pvp?room=${encodeURIComponent(roomCode)}&since=0&clientId=${clientId}`
+        `/api/pvp?room=${encodeURIComponent(roomCode)}&since=0&clientId=${guestId}`
       );
       if (!res.ok) {
-        params.onError(reason);
+        if (!wssReady) params.onError(reason);
         return;
       }
       const data = await res.json();
       if (!data?.ok || !data?.rules) {
-        params.onError(reason);
+        if (!wssReady) params.onError(reason);
         return;
       }
 
-      // Switch seamlessly to HTTP Relay
       usingRelay = true;
       session.transport = 'http-relay';
-      try {
-        activeConn?.close();
-        peer.destroy();
-      } catch {
-        // ignore
-      }
-
-      params.onProgress?.(3, '3/3 Canal Relay HTTP activo (móvil/WebView)...');
+      params.onProgress?.(3, '3/3 Canal Relay HTTP activo...');
       params.onConnected();
       emitPacket({ type: 'RULES_SYNC', rules: data.rules });
 
@@ -495,7 +575,7 @@ export function connectGuestPeer(params: {
         if (closed) return;
         try {
           const pollRes = await fetch(
-            `/api/pvp?room=${encodeURIComponent(roomCode)}&since=${relaySeq}&clientId=${clientId}`
+            `/api/pvp?room=${encodeURIComponent(roomCode)}&since=${relaySeq}&clientId=${guestId}`
           );
           if (!pollRes.ok) return;
           const pollData = await pollRes.json();
@@ -512,50 +592,41 @@ export function connectGuestPeer(params: {
         }
       }, 500);
     } catch {
-      params.onError(reason);
+      if (!wssReady) params.onError(reason);
     }
   };
 
   params.onProgress?.(1, '1/3 Conectando...');
 
   const connectTimeoutId = window.setTimeout(() => {
-    if (!isOpen && !closed && !usingRelay) {
+    if (!gotRules && !closed && !usingRelay) {
       void tryHttpRelayFallback(
-        'No se pudo conectar con el Host. Verifica que la sala siga abierta o usa el Modo Espectador / Reintentar'
+        'No se pudo conectar con el Host. Verifica que la sala siga abierta o usa Reintentar'
       );
     }
   }, 8_000);
 
   peer.on('open', () => {
     if (closed || usingRelay) return;
-    params.onProgress?.(2, '2/3 Abriendo canal con Host...');
+    if (!wssReady) {
+      params.onProgress?.(2, '2/3 Negociando canal...');
+    }
     const hostId = getPvpPeerId(roomCode);
     const conn = peer.connect(hostId, { reliable: true });
     activeConn = conn;
-
-    conn.on('iceStateChanged', (state: RTCIceConnectionState) => {
-      if (closed || isOpen || usingRelay) return;
-      if (state === 'checking') {
-        params.onProgress?.(2, '2/3 Negociando ruta P2P (STUN/TURN)...');
-      } else if (state === 'failed') {
-        void tryHttpRelayFallback(
-          'Firewall móvil bloqueó WebRTC directo. Intentando Relay HTTP...'
-        );
-      }
-    });
 
     conn.on('open', () => {
       if (closed || usingRelay) return;
       isOpen = true;
       window.clearTimeout(connectTimeoutId);
-      params.onProgress?.(3, '3/3 Sincronizando reglas...');
+      params.onProgress?.(3, '3/3 Sincronizando sala...');
       params.onConnected();
 
-      // Retry ping after 1.5s if RULES_SYNC has not arrived yet
       rulesRetryTimer = window.setTimeout(() => {
         if (!gotRules && !closed && conn.open) {
           conn.send({
             type: 'GUEST_JOIN',
+            guestId,
             wallet: 'SyncPing',
             geckoId: 'rookie_house',
           });
@@ -569,23 +640,13 @@ export function connectGuestPeer(params: {
       }
     });
 
-    conn.on('error', (err) => {
-      if (!isOpen && !usingRelay) {
-        void tryHttpRelayFallback(
-          err?.message ?? 'No se pudo conectar a la sala'
-        );
-      }
+    conn.on('error', () => {
+      // WSS channel continues handling communication
     });
   });
 
-  peer.on('error', (err: { type?: string; message?: string }) => {
-    if (closed || usingRelay) return;
-    window.clearTimeout(connectTimeoutId);
-    const msg =
-      err?.type === 'peer-unavailable'
-        ? 'Sala no encontrada (código inexistente o el Host cerró la ventana).'
-        : err?.message ?? 'Error de conexión PeerJS';
-    void tryHttpRelayFallback(msg);
+  peer.on('error', () => {
+    // WSS channel continues handling communication
   });
 
   return session;
