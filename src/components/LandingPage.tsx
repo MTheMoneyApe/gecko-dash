@@ -14,11 +14,16 @@ import {
   TrendingUp,
   TrendingDown,
   Sparkles,
+  HelpCircle,
+  Zap,
+  Trophy,
 } from 'lucide-react';
 
 interface LandingPageProps {
   onStartGame: () => void;
   onOpenPvp: () => void;
+  onOpenHowToPlay: () => void;
+  onSelectTokenAndPlay: (symbol: string) => void;
   onSelectGeckoAndPlay: (geckoId: GeckoId) => void;
   onSelectTrackAndPlay: (trackId: TrackId) => void;
   onEquipLaFamiliaFedora?: () => void;
@@ -30,6 +35,8 @@ interface LandingPageProps {
 export const LandingPage: React.FC<LandingPageProps> = ({
   onStartGame,
   onOpenPvp,
+  onOpenHowToPlay,
+  onSelectTokenAndPlay,
   onSelectGeckoAndPlay,
   onSelectTrackAndPlay,
   onEquipLaFamiliaFedora,
@@ -38,9 +45,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   t,
 }) => {
   const [liveTokens, setLiveTokens] = useState<LiveTokenData[]>([]);
+  const [loadingTokens, setLoadingTokens] = useState<boolean>(true);
 
   useEffect(() => {
-    void fetchQuickTokens(false).then(setLiveTokens).catch(() => {});
+    let mounted = true;
+    const load = async (force = false) => {
+      try {
+        const list = await fetchQuickTokens(force);
+        if (mounted && list.length > 0) {
+          setLiveTokens(list);
+        }
+      } catch {
+        // ignore
+      } finally {
+        if (mounted) setLoadingTokens(false);
+      }
+    };
+    void load(false);
+    const interval = setInterval(() => {
+      void load(true);
+    }, 45_000);
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+    };
   }, []);
 
   const nftGeckos = GECKOS.filter((g) => g.isNft);
@@ -50,20 +78,33 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* Top Live Token Fuel Ticker Tape */}
       <div className="border-b-2 border-[#22c55e]/60 bg-[#05080f] px-3 py-2">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-3 overflow-x-auto text-[11px] font-bold">
+          <div className="flex items-center gap-2.5 overflow-x-auto text-[11px] font-bold">
             <span className="px-2 py-0.5 bg-[#22c55e] text-[#090d16] font-pixel text-[9px] shrink-0">
-              LIVE TOKEN FUEL
+              {t.header.liveTokenFuel}
             </span>
-            {liveTokens.length > 0 ? (
+            <span className="inline-flex items-center gap-1.5 text-[10px] text-[#22c55e] shrink-0">
+              <span className="h-2 w-2 rounded-full bg-[#22c55e] animate-pulse" />
+              {t.header.coingeckoLive}
+            </span>
+            {loadingTokens && liveTokens.length === 0 ? (
+              <span className="text-slate-400 text-[10px]">
+                {t.header.loadingPrices}
+              </span>
+            ) : (
               liveTokens.map((tItem) => {
                 const pos = tItem.priceChange24h >= 0;
                 return (
-                  <span
+                  <button
                     key={tItem.symbol}
-                    className="inline-flex items-center gap-1.5 px-2 py-0.5 border border-slate-800 bg-[#090d16] shrink-0"
+                    type="button"
+                    onClick={() => onSelectTokenAndPlay(tItem.symbol)}
+                    title={t.header.selectFuelTitle}
+                    className="inline-flex items-center gap-1.5 px-2 py-0.5 border border-slate-800 bg-[#090d16] hover:border-[#22c55e] transition cursor-pointer shrink-0"
                   >
                     <span className="text-white">{tItem.symbol}</span>
-                    <span className="text-slate-400">{formatUsdPrice(tItem.priceUsd)}</span>
+                    <span className="text-slate-300 font-mono">
+                      {formatUsdPrice(tItem.priceUsd)}
+                    </span>
                     <span
                       className={`inline-flex items-center gap-0.5 ${
                         pos ? 'text-[#22c55e]' : 'text-rose-400'
@@ -77,13 +118,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       {pos ? '+' : ''}
                       {tItem.priceChange24h.toFixed(1)}%
                     </span>
-                  </span>
+                  </button>
                 );
               })
-            ) : (
-              <span className="text-slate-400">
-                CoinGecko Analyst &amp; Solana Onchain API...
-              </span>
             )}
           </div>
 
@@ -115,7 +152,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="crt-scanlines pointer-events-none absolute inset-0 z-10" />
           <div className="grid grid-cols-1 lg:grid-cols-12 lg:items-center">
             {/* Left Copy & Arcade CTAs */}
-            <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-center relative z-20">
+            <div className="lg:col-span-5 p-5 sm:p-8 flex flex-col justify-center relative z-20">
               <div className="inline-flex items-center gap-2 self-start px-2.5 py-1 border border-[#9333ea] bg-[#9333ea]/20 text-purple-200 text-[10px] font-bold mb-4">
                 <Sparkles className="h-3.5 w-3.5 text-[#22c55e]" />
                 <span>{t.landing.badge}</span>
@@ -124,45 +161,44 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <h1 className="font-pixel text-2xl sm:text-4xl text-[#22c55e] leading-tight drop-shadow-[3px_3px_0px_#020617]">
                 GECKO DASH
               </h1>
-              <p className="font-pixel text-[11px] sm:text-xs text-cyan-300 mt-2">
+              <p className="font-pixel text-[10px] sm:text-xs text-cyan-300 mt-2">
                 {t.landing.heroSubtitle}
               </p>
 
-              <p className="text-xs sm:text-sm text-slate-300 mt-4 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-200 mt-4 leading-relaxed">
                 {t.landing.heroDesc}
               </p>
 
-              <div className="mt-6 flex flex-wrap items-center gap-3">
+              <div className="mt-6 flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={onStartGame}
-                  className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-5 py-3.5 font-pixel text-xs flex items-center gap-2 hover:bg-emerald-400 cursor-pointer"
+                  className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-4 sm:px-5 py-3.5 font-pixel text-[11px] flex items-center gap-2 hover:bg-emerald-400 cursor-pointer"
                 >
-                  <Play className="h-4 w-4 fill-current" />
+                  <Play className="h-4 w-4 fill-current shrink-0" />
                   <span>{t.landing.pressStart}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={onOpenPvp}
-                  className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-5 py-3.5 font-pixel text-xs flex items-center gap-2 hover:bg-purple-600 cursor-pointer"
+                  className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-4 py-3.5 font-pixel text-[11px] flex items-center gap-2 hover:bg-purple-600 cursor-pointer"
                 >
-                  <Swords className="h-4 w-4" />
+                  <Swords className="h-4 w-4 shrink-0" />
                   <span>{t.landing.pvpArena}</span>
                 </button>
 
-                <a
-                  href="https://x.com/geckodashdotfun"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="pixel-btn bg-[#090d16] border-2 border-cyan-400 text-cyan-300 px-4 py-3.5 font-pixel text-[11px] flex items-center gap-1.5 hover:bg-cyan-400/15"
+                <button
+                  type="button"
+                  onClick={onOpenHowToPlay}
+                  className="pixel-btn bg-[#090d16] border-2 border-amber-400 text-amber-300 px-4 py-3.5 font-pixel text-[11px] flex items-center gap-1.5 hover:bg-amber-400/15 cursor-pointer"
                 >
-                  <span>𝕏</span>
-                  <span>@geckodashdotfun</span>
-                </a>
+                  <HelpCircle className="h-4 w-4 shrink-0" />
+                  <span>{t.landing.howToPlay}</span>
+                </button>
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+              <div className="mt-5 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                 <span className="px-2 py-0.5 border border-slate-700 bg-[#090d16]">
                   {t.landing.f2pTag}
                 </span>
@@ -175,7 +211,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
             </div>
 
-            {/* Right Pixel Hero Cover */}
+            {/* Right Pixel Hero Cover (16:9 full, uncropped) */}
             <div className="lg:col-span-7 relative w-full aspect-video border-t-2 lg:border-t-0 lg:border-l-2 border-[#22c55e]/40 bg-[#090d16] overflow-hidden">
               <img
                 src="/hero-cover.png"
@@ -185,6 +221,36 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090d16]/30 via-transparent to-transparent" />
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* HOW IT WORKS IN 3 STEPS */}
+      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-8">
+        <h2 className="font-pixel text-xs sm:text-sm text-white mb-3">
+          {t.landing.stepsTitle}
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="pixel-box bg-[#0f172a] border-2 border-[#22c55e]/50 p-4">
+            <div className="flex items-center gap-2 text-[#22c55e] font-pixel text-[10px] mb-2">
+              <Play className="h-4 w-4 shrink-0" />
+              <span>{t.landing.step1Title}</span>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">{t.landing.step1Desc}</p>
+          </div>
+          <div className="pixel-box bg-[#0f172a] border-2 border-cyan-400/50 p-4">
+            <div className="flex items-center gap-2 text-cyan-300 font-pixel text-[10px] mb-2">
+              <Zap className="h-4 w-4 shrink-0" />
+              <span>{t.landing.step2Title}</span>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">{t.landing.step2Desc}</p>
+          </div>
+          <div className="pixel-box bg-[#0f172a] border-2 border-purple-400/50 p-4">
+            <div className="flex items-center gap-2 text-purple-300 font-pixel text-[10px] mb-2">
+              <Trophy className="h-4 w-4 shrink-0" />
+              <span>{t.landing.step3Title}</span>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">{t.landing.step3Desc}</p>
           </div>
         </div>
       </section>
@@ -288,7 +354,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-8">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 className="font-pixel text-xs sm:text-sm text-white">
-            WEARABLES &amp; ALPHA COLLECTIBLES
+            {t.landing.wearablesTitle}
           </h2>
           <a
             href="https://x.com/LaFamilia_so"
@@ -316,7 +382,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   {isFedora && (
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center px-2 py-0.5 bg-gradient-to-r from-amber-400 via-yellow-400 to-rose-500 text-[#090d16] font-pixel text-[9px] font-bold">
-                        OFFICIAL COLLAB • @LaFamilia_so
+                        {t.landing.officialCollab}
                       </span>
                       <a
                         href="https://x.com/LaFamilia_so"
@@ -360,7 +426,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     }
                     className="pixel-btn w-full bg-gradient-to-r from-amber-400 to-rose-500 border-2 border-amber-200 text-[#090d16] px-3 py-2 font-pixel text-[10px] font-bold hover:brightness-110 cursor-pointer"
                   >
-                    🎩 EQUIPAR LA FAMILIA FEDORA
+                    {t.landing.equipFedoraBtn}
                   </button>
                 )}
               </div>

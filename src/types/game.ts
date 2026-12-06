@@ -1,3 +1,6 @@
+export const TOTAL_LANES = 5;
+export const DEFAULT_CENTER_LANE = 2;
+
 export type SandboxMode = 'F2P' | 'NFT_HOLDER';
 
 export type AppTab = 'home' | 'play' | 'garage' | 'pvp' | 'leaderboard';

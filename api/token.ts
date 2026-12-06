@@ -51,9 +51,56 @@ async function fetchJson(url: string, headers: Record<string, string> = {}) {
 }
 
 export default async function handler(req: any, res: any) {
+  const rawBatch = Array.isArray(req?.query?.batch) ? req.query.batch[0] : req?.query?.batch;
+  const isBatch = rawBatch === 'true' || rawBatch === '1';
   const rawQuery = Array.isArray(req?.query?.q) ? req.query.q[0] : req?.query?.q;
   const query = typeof rawQuery === 'string' && rawQuery.trim() ? rawQuery.trim() : 'SOL';
   const apiKey = process.env.COINGECKO_API_KEY?.trim();
+
+  if (isBatch) {
+    res.setHeader('Cache-Control', 's-maxage=30, stale-while-revalidate=60');
+    const orderedKeys = ['SOL', 'BONK', 'WIF', 'JUP', 'POPCAT'] as const;
+    const idsParam = orderedKeys.map((k) => KNOWN_IDS[k].id).join(',');
+    const batchPath = `/simple/price?ids=${encodeURIComponent(
+      idsParam
+    )}&vs_currencies=usd&include_24hr_change=true&include_24hr_vol=true`;
+
+    const buildBatch = (json: any, source: 'coingecko-analyst' | 'fallback') =>
+      orderedKeys.map((sym) => {
+        const meta = KNOWN_IDS[sym];
+        const entry = json?.[meta.id];
+        return {
+          id: meta.id,
+          symbol: meta.symbol,
+          name: meta.name,
+          address: meta.address,
+          image: meta.image,
+          priceUsd: typeof entry?.usd === 'number' ? entry.usd : 0,
+          priceChange24h: typeof entry?.usd_24h_change === 'number' ? entry.usd_24h_change : 0,
+          volume24h: typeof entry?.usd_24h_vol === 'number' ? entry.usd_24h_vol : 0,
+          source,
+        };
+      });
+
+    if (apiKey) {
+      try {
+        const proJson = await fetchJson(`${PRO_BASE}${batchPath}`, {
+          'x-cg-pro-api-key': apiKey,
+        });
+        return res.status(200).json(buildBatch(proJson, 'coingecko-analyst'));
+      } catch {
+        // Fallback to public CoinGecko below
+      }
+    }
+
+    try {
+      const pubJson = await fetchJson(`${PUBLIC_CG_BASE}${batchPath}`);
+      return res.status(200).json(buildBatch(pubJson, 'fallback'));
+    } catch {
+      return res.status(502).json({ error: 'CoinGecko batch unavailable' });
+    }
+  }
+
   const isMint = SOLANA_MINT_REGEX.test(query);
 
   try {

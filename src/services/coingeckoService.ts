@@ -364,8 +364,67 @@ export async function fetchLiveSolanaToken(
 }
 
 export async function fetchQuickTokens(forceRefresh = false): Promise<LiveTokenData[]> {
-  const results = await Promise.all(
-    QUICK_TOKEN_SYMBOLS.map((sym) => fetchLiveSolanaToken(sym, { forceRefresh }))
-  );
-  return results;
+  if (!forceRefresh) {
+    const cachedAll = QUICK_TOKEN_SYMBOLS.map((sym) => cache.get(sym));
+    if (cachedAll.every((c) => c && c.expiresAt > Date.now())) {
+      return cachedAll.map((c) => c!.data);
+    }
+  }
+
+  if (import.meta.env.PROD) {
+    try {
+      const batchData = await fetchJsonWithTimeout('/api/token?batch=true', {}, 7000);
+      if (Array.isArray(batchData) && batchData.length > 0) {
+        const list = batchData as LiveTokenData[];
+        list.forEach((item) => {
+          if (item?.symbol) {
+            cache.set(item.symbol.toUpperCase(), {
+              data: item,
+              expiresAt: Date.now() + 30_000,
+            });
+          }
+        });
+        return list;
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  try {
+    const idsParam = QUICK_TOKEN_SYMBOLS.map((s) => KNOWN_SOLANA_TOKENS[s].id).join(',');
+    const url = `${PUBLIC_CG_BASE}/simple/price?ids=${encodeURIComponent(
+      idsParam
+    )}&vs_currencies=usd&include_24hr_change=true&include_24hr_vol=true`;
+    const json = await fetchJsonWithTimeout(url, {}, 6500);
+    const list: LiveTokenData[] = QUICK_TOKEN_SYMBOLS.map((sym) => {
+      const meta = KNOWN_SOLANA_TOKENS[sym];
+      const entry = json?.[meta.id];
+      const item: LiveTokenData = {
+        id: meta.id,
+        symbol: meta.symbol,
+        name: meta.name,
+        address: meta.address,
+        image: meta.image,
+        priceUsd: typeof entry?.usd === 'number' ? entry.usd : meta.fallbackPrice,
+        priceChange24h:
+          typeof entry?.usd_24h_change === 'number'
+            ? entry.usd_24h_change
+            : meta.fallbackChange24h,
+        volume24h:
+          typeof entry?.usd_24h_vol === 'number'
+            ? entry.usd_24h_vol
+            : meta.fallbackVolume24h,
+        source: typeof entry?.usd === 'number' ? 'coingecko-analyst' : 'fallback',
+      };
+      cache.set(sym, { data: item, expiresAt: Date.now() + 30_000 });
+      return item;
+    });
+    return list;
+  } catch {
+    const results = await Promise.all(
+      QUICK_TOKEN_SYMBOLS.map((sym) => fetchLiveSolanaToken(sym, { forceRefresh }))
+    );
+    return results;
+  }
 }

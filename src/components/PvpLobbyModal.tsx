@@ -13,6 +13,10 @@ import type {
 import type { TranslationDict } from '../i18n/translations';
 import { GECKOS, TRACKS } from '../data/gameData';
 import { fetchLiveSolanaToken, formatUsdPrice } from '../services/coingeckoService';
+import {
+  resolveSolanaDomainsBatch,
+  type ResolvedDomain,
+} from '../services/domainResolver';
 import { useSolanaNetwork } from '../contexts/SolanaNetworkContext';
 import {
   MAX_PVP_RACERS,
@@ -172,6 +176,22 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       setJoinInput(initialRoomCode);
     }
   }, [initialRoomCode]);
+
+  const [resolvedDomains, setResolvedDomains] = useState<Record<string, ResolvedDomain>>({});
+
+  useEffect(() => {
+    const wallets = racers.map((r) => r.wallet).filter(Boolean);
+    if (wallets.length === 0) return;
+    let mounted = true;
+    void resolveSolanaDomainsBatch(wallets).then((res) => {
+      if (mounted) {
+        setResolvedDomains((prev) => ({ ...prev, ...res }));
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [racers]);
 
   useEffect(() => {
     if (!isOpen && peerSessionRef.current && countdown === null) {
@@ -1102,9 +1122,15 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                             {p ? (
                               <>
                                 <div className="truncate font-mono text-[9px] text-slate-300 mt-0.5">
-                                  {p.wallet.length > 10
-                                    ? `${p.wallet.slice(0, 4)}...${p.wallet.slice(-4)}`
-                                    : p.wallet}
+                                  {resolvedDomains[p.wallet]?.domain ? (
+                                    <span className="text-cyan-300 font-bold">
+                                      {resolvedDomains[p.wallet]?.domain}
+                                    </span>
+                                  ) : p.wallet.length > 10 ? (
+                                    `${p.wallet.slice(0, 4)}...${p.wallet.slice(-4)}`
+                                  ) : (
+                                    p.wallet
+                                  )}
                                 </div>
                                 <div className="truncate text-[9px] text-purple-300">
                                   {geckoObj?.name ?? p.geckoId}
@@ -1299,6 +1325,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                           {racers.map((p, idx) => {
                             const geckoObj = GECKOS.find((g) => g.id === p.geckoId);
+                            const resolvedDom = resolvedDomains[p.wallet]?.domain;
                             const shortW =
                               p.wallet.length > 10
                                 ? `${p.wallet.slice(0, 4)}...${p.wallet.slice(-4)}`
@@ -1309,7 +1336,13 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                                 className="px-2 py-1 border border-[#22c55e]/50 bg-[#090d16] text-[10px] flex items-center justify-between gap-2"
                               >
                                 <span className="font-bold text-white truncate">
-                                  {idx + 1}. {p.role === 'HOST' ? 'Host' : 'Rival'} ({shortW})
+                                  {idx + 1}. {p.role === 'HOST' ? 'Host' : 'Rival'} (
+                                  {resolvedDom ? (
+                                    <span className="text-cyan-300">{resolvedDom}</span>
+                                  ) : (
+                                    shortW
+                                  )}
+                                  )
                                 </span>
                                 <span className="text-[9px] text-purple-300 shrink-0">
                                   {geckoObj?.name ?? p.geckoId}

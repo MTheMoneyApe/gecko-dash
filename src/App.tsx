@@ -59,6 +59,7 @@ import {
   PersistentMediaPlayer,
   type MediaEmbed,
 } from './components/AudioSettingsModal';
+import { HowToPlayModal } from './components/HowToPlayModal';
 import { soundEngine } from './utils/soundEngine';
 import { Swords, Eye } from 'lucide-react';
 
@@ -100,6 +101,7 @@ export function App() {
   );
   const [pvpLobbyOpen, setPvpLobbyOpen] = useState<boolean>(() => Boolean(initialPvpCode));
   const [audioModalOpen, setAudioModalOpen] = useState<boolean>(false);
+  const [howToPlayOpen, setHowToPlayOpen] = useState<boolean>(false);
   const [activeMedia, setActiveMedia] = useState<MediaEmbed | null>(null);
   const [pvpMatch, setPvpMatch] = useState<{
     rules: PvpRules;
@@ -556,6 +558,11 @@ export function App() {
     }
   };
 
+  const handleSelectTokenAndPlay = (symbol: string) => {
+    setSelectedTokenSymbol(symbol.toUpperCase());
+    selectTab('play');
+  };
+
   // HOME TAB: 16-bit Landing Page
   if (activeTab === 'home') {
     return (
@@ -566,6 +573,8 @@ export function App() {
             selectTab('pvp');
             setPvpLobbyOpen(true);
           }}
+          onOpenHowToPlay={() => setHowToPlayOpen(true)}
+          onSelectTokenAndPlay={handleSelectTokenAndPlay}
           onSelectGeckoAndPlay={handleSelectGeckoFromLanding}
           onSelectTrackAndPlay={handleSelectTrackFromLanding}
           onEquipLaFamiliaFedora={() => handleEquipLaFamiliaFedora(true)}
@@ -588,6 +597,11 @@ export function App() {
           onSelectMedia={setActiveMedia}
           t={t}
         />
+        <HowToPlayModal
+          isOpen={howToPlayOpen}
+          onClose={() => setHowToPlayOpen(false)}
+          t={t}
+        />
         <PersistentMediaPlayer
           media={activeMedia}
           modalOpen={audioModalOpen}
@@ -607,9 +621,12 @@ export function App() {
         sugarRushActive={candyState.sugarRushActive}
         activeTab={activeTab}
         onSelectTab={selectTab}
+        selectedTokenSymbol={selectedTokenSymbol}
+        onSelectTokenAndPlay={handleSelectTokenAndPlay}
         locale={locale}
         onChangeLocale={setLocale}
         onOpenAudio={() => setAudioModalOpen(true)}
+        onOpenHowToPlay={() => setHowToPlayOpen(true)}
         activeMedia={activeMedia}
         onStopMedia={() => setActiveMedia(null)}
         t={t}
@@ -621,14 +638,14 @@ export function App() {
             <div className="pixel-box bg-[#0f172a] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="px-2 py-0.5 bg-gradient-to-r from-amber-400 to-rose-500 text-[#090d16] font-pixel text-[9px]">
-                  OFFICIAL COLLAB • @LaFamilia_so
+                  {t.landing.officialCollab}
                 </span>
                 <span className="text-slate-300">
                   {selectedGecko.name} •{' '}
                   {activeEquipped?.collectibleId === 'la_familia_fedora' &&
                   activeEquipped?.mode === 'BOOST_AND_LOOK'
-                    ? '🎩 La Familia Fedora equipada (BOOST + LOOK)'
-                    : 'Equipa La Familia Fedora para boost + estilo'}
+                    ? t.appBar.fedoraEquipped
+                    : t.appBar.fedoraPrompt}
                 </span>
               </div>
               <button
@@ -641,7 +658,7 @@ export function App() {
                     : 'bg-gradient-to-r from-amber-500 to-rose-600 border-amber-300 text-white hover:brightness-110'
                 }`}
               >
-                🎩 EQUIPAR LA FAMILIA FEDORA
+                {t.appBar.equipFedora}
               </button>
             </div>
 
@@ -790,6 +807,12 @@ export function App() {
         onClose={() => setAudioModalOpen(false)}
         activeMedia={activeMedia}
         onSelectMedia={setActiveMedia}
+        t={t}
+      />
+
+      <HowToPlayModal
+        isOpen={howToPlayOpen}
+        onClose={() => setHowToPlayOpen(false)}
         t={t}
       />
 

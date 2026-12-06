@@ -1,12 +1,27 @@
-import React, { useState } from 'react';
-import { Sparkles, Gamepad2, Swords, Home, Play, Car, Trophy, Volume2, Droplets, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  Sparkles,
+  Gamepad2,
+  Swords,
+  Home,
+  Play,
+  Car,
+  Trophy,
+  Volume2,
+  Droplets,
+  X,
+  HelpCircle,
+  TrendingUp,
+  TrendingDown,
+} from 'lucide-react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
-import type { AppTab, SandboxMode } from '../types/game';
+import type { AppTab, LiveTokenData, SandboxMode } from '../types/game';
 import type { Locale, TranslationDict } from '../i18n/translations';
 import type { MediaEmbed } from './AudioSettingsModal';
 import { useSolanaNetwork } from '../contexts/SolanaNetworkContext';
 import { requestDevnetAirdrop } from '../services/pvpService';
+import { fetchQuickTokens, formatUsdPrice } from '../services/coingeckoService';
 
 interface HeaderBarProps {
   sandboxMode: SandboxMode;
@@ -15,9 +30,12 @@ interface HeaderBarProps {
   sugarRushActive: boolean;
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
+  selectedTokenSymbol: string;
+  onSelectTokenAndPlay: (symbol: string) => void;
   locale: Locale;
   onChangeLocale: (loc: Locale) => void;
   onOpenAudio: () => void;
+  onOpenHowToPlay: () => void;
   activeMedia?: MediaEmbed | null;
   onStopMedia?: () => void;
   t: TranslationDict;
@@ -30,9 +48,12 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   sugarRushActive,
   activeTab,
   onSelectTab,
+  selectedTokenSymbol,
+  onSelectTokenAndPlay,
   locale,
   onChangeLocale,
   onOpenAudio,
+  onOpenHowToPlay,
   activeMedia,
   onStopMedia,
   t,
@@ -45,6 +66,32 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [airdropping, setAirdropping] = useState(false);
   const [airdropMsg, setAirdropMsg] = useState<string | null>(null);
   const [airdropFallbackUrl, setAirdropFallbackUrl] = useState<string | null>(null);
+  const [liveTokens, setLiveTokens] = useState<LiveTokenData[]>([]);
+  const [loadingTokens, setLoadingTokens] = useState<boolean>(true);
+
+  useEffect(() => {
+    let mounted = true;
+    const load = async (force = false) => {
+      try {
+        const list = await fetchQuickTokens(force);
+        if (mounted && list.length > 0) {
+          setLiveTokens(list);
+        }
+      } catch {
+        // ignore
+      } finally {
+        if (mounted) setLoadingTokens(false);
+      }
+    };
+    void load(false);
+    const interval = setInterval(() => {
+      void load(true);
+    }, 45_000);
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+    };
+  }, []);
 
   const handleFaucet = async () => {
     if (!connected || !publicKey || airdropping) return;
@@ -54,9 +101,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     try {
       const res = await requestDevnetAirdrop(connection, publicKey);
       if (res.ok) {
-        setAirdropMsg('+0.5 DEVNET SOL recibido!');
+        setAirdropMsg(t.network.faucetOk);
       } else {
-        setAirdropMsg('Faucet RPC ocupado — Wallet copiada, abre faucet.solana.com');
+        setAirdropMsg(t.network.faucetErr);
         setAirdropFallbackUrl(res.fallbackUrl ?? 'https://faucet.solana.com');
       }
     } catch {
@@ -80,6 +127,63 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
   return (
     <header className="relative overflow-x-hidden border-b-2 border-[#22c55e]/50 bg-[#090d16]">
+      {/* Live Token Fuel Ribbon */}
+      <div className="border-b border-[#22c55e]/40 bg-[#05080f] px-3 py-1.5">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 overflow-x-auto">
+          <div className="flex items-center gap-2 text-[11px] font-bold shrink-0">
+            <span className="px-2 py-0.5 bg-[#22c55e] text-[#090d16] font-pixel text-[9px] shrink-0">
+              {t.header.liveTokenFuel}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[10px] text-[#22c55e] shrink-0">
+              <span className="h-2 w-2 rounded-full bg-[#22c55e] animate-pulse" />
+              {t.header.coingeckoLive}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto text-[11px] font-bold">
+            {loadingTokens && liveTokens.length === 0 ? (
+              <span className="text-slate-400 text-[10px]">{t.header.loadingPrices}</span>
+            ) : (
+              liveTokens.map((tItem) => {
+                const pos = tItem.priceChange24h >= 0;
+                const isSelected = selectedTokenSymbol.toUpperCase() === tItem.symbol.toUpperCase();
+                return (
+                  <button
+                    key={tItem.symbol}
+                    type="button"
+                    onClick={() => onSelectTokenAndPlay(tItem.symbol)}
+                    title={t.header.selectFuelTitle}
+                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 border transition cursor-pointer shrink-0 ${
+                      isSelected
+                        ? 'border-[#22c55e] bg-[#22c55e]/15'
+                        : 'border-slate-800 bg-[#090d16] hover:border-[#22c55e]/70'
+                    }`}
+                  >
+                    <span className="text-white">{tItem.symbol}</span>
+                    <span className="text-slate-300 font-mono">
+                      {formatUsdPrice(tItem.priceUsd)}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-0.5 ${
+                        pos ? 'text-[#22c55e]' : 'text-rose-400'
+                      }`}
+                    >
+                      {pos ? (
+                        <TrendingUp className="h-3 w-3" />
+                      ) : (
+                        <TrendingDown className="h-3 w-3" />
+                      )}
+                      {pos ? '+' : ''}
+                      {tItem.priceChange24h.toFixed(1)}%
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
+
       {/* Banner background with /banner.png + fallback */}
       <div className="relative min-h-[7.5rem] sm:min-h-[8.5rem] w-full overflow-hidden flex flex-col justify-between gap-2 p-2.5 sm:p-3.5">
         <div className="absolute inset-0 pointer-events-none">
@@ -205,6 +309,16 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={onOpenHowToPlay}
+              className="pixel-btn bg-[#090d16]/90 border-2 border-amber-400/80 text-amber-300 px-2.5 py-1.5 text-[10px] font-bold flex items-center gap-1 hover:bg-amber-400/15 cursor-pointer"
+              title={t.header.howToPlay}
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+              <span>? {t.header.howToPlay}</span>
+            </button>
 
             <button
               type="button"

@@ -20,6 +20,11 @@ export interface TranslationDict {
     subtitle: string;
     candyBalance: string;
     sandbox: string;
+    howToPlay: string;
+    liveTokenFuel: string;
+    coingeckoLive: string;
+    loadingPrices: string;
+    selectFuelTitle: string;
   };
   landing: {
     badge: string;
@@ -27,9 +32,17 @@ export interface TranslationDict {
     heroDesc: string;
     pressStart: string;
     pvpArena: string;
+    howToPlay: string;
     f2pTag: string;
     walletsTag: string;
     seekerTag: string;
+    stepsTitle: string;
+    step1Title: string;
+    step1Desc: string;
+    step2Title: string;
+    step2Desc: string;
+    step3Title: string;
+    step3Desc: string;
     mechanicsTitle: string;
     mechanicsCount: string;
     mech1Title: string;
@@ -43,8 +56,27 @@ export interface TranslationDict {
     rosterTitle: string;
     rosterHint: string;
     runWithGecko: string;
+    wearablesTitle: string;
+    officialCollab: string;
+    equipFedoraBtn: string;
     landsTitle: string;
     landsHint: string;
+  };
+  howToPlay: {
+    title: string;
+    subtitle: string;
+    close: string;
+    readyBtn: string;
+    b1Title: string;
+    b1Desc: string;
+    b2Title: string;
+    b2Desc: string;
+    b3Title: string;
+    b3Desc: string;
+    b4Title: string;
+    b4Desc: string;
+    b5Title: string;
+    b5Desc: string;
   };
   race: {
     titleRace: string;
@@ -53,6 +85,9 @@ export interface TranslationDict {
     alphaPodEmpty: string;
     alphaPodLabel: string;
     useItem: string;
+    laneUp: string;
+    laneDown: string;
+    nitroBtn: string;
     endTraining: string;
     startRace: string;
     startTraining: string;
@@ -65,6 +100,8 @@ export interface TranslationDict {
     pvpLost: string;
     exitPvp: string;
     settleSol: string;
+    practiceModeTitle: string;
+    practiceModeDesc: string;
   };
   garage: {
     title: string;
@@ -89,12 +126,27 @@ export interface TranslationDict {
     score: string;
     verifiedWallet: string;
     playNow: string;
+    searchPlaceholder: string;
+    totalPlayers: string;
+    noResults: string;
   };
   pvpView: {
     title: string;
     subtitle: string;
     openLobby: string;
     spectatorNote: string;
+  };
+  pvpExtra: {
+    verifyBalance: string;
+    checkingBalance: string;
+    startNowWith: string;
+    noWaitNote: string;
+    fillAiBots: string;
+  };
+  appBar: {
+    fedoraEquipped: string;
+    fedoraPrompt: string;
+    equipFedora: string;
   };
   audio: {
     button: string;
@@ -157,28 +209,44 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       leaderboard: 'RANKING',
     },
     header: {
-      subtitle: 'Long Tail Arcade Racer • 16-Bit Pixel Economy',
+      subtitle: '5-Lane Arcade Racer • Live Token Economy',
       candyBalance: 'Candy Balance',
       sandbox: 'DEMO SANDBOX:',
+      howToPlay: 'HOW TO PLAY',
+      liveTokenFuel: 'LIVE TOKEN FUEL',
+      coingeckoLive: 'CoinGecko Live',
+      loadingPrices: 'Loading live CoinGecko prices...',
+      selectFuelTitle: 'Click to race with this Token Fuel',
     },
     landing: {
       badge: 'SOLANA × COINGECKO LONG TAIL HACKATHON',
       heroSubtitle: '16-BIT SOLANA ARCADE RACER • LIVE TOKEN ECONOMY',
       heroDesc:
-        'Race across neon tracks powered by real-time CoinGecko prices, train cultural NFT Geckos across 6 unified Lands, collect CoinGecko Alpha Pods & animated insects, and battle in Solana PvP duels.',
-      pressStart: 'PRESS START — PLAY NOW',
-      pvpArena: 'PVP ARENA (1V1 / 5P)',
-      f2pTag: '100% Playable F2P without Wallet',
+        'Race across 5 neon lanes, dodge obstacles, catch insects, and challenge other players in fast 1-minute matches.',
+      pressStart: '▶ PLAY FREE NOW (NO WALLET)',
+      pvpArena: '⚔️ CHALLENGE FRIENDS (PVP)',
+      howToPlay: '? HOW TO PLAY',
+      f2pTag: '100% Playable Free without Wallet',
       walletsTag: 'Phantom • Solflare • Backpack',
       seekerTag: 'Solana Seeker Mobile Ready',
-      mechanicsTitle: 'CORE ARCADE MECHANICS',
+      stepsTitle: 'HOW IT WORKS IN 3 STEPS',
+      step1Title: '1. PICK YOUR GECKO & TRACK FREE',
+      step1Desc:
+        'Start right away in Free-to-Play mode or connect a Solana wallet to unlock NFT Geckos and save verified scores.',
+      step2Title: '2. RACE 5 LANES & USE TURBOS',
+      step2Desc:
+        'Switch between 5 lanes, catch insects for energy, trigger Nitro, and open CoinGecko Alpha Pods for items.',
+      step3Title: '3. CLIMB THE RANKING OR BATTLE',
+      step3Desc:
+        'Beat the 60-second Global Ranking or open a 2–5 player PvP room with friends (friendly or Solana token wagers).',
+      mechanicsTitle: 'CORE ARCADE FEATURES',
       mechanicsCount: '4 INTEGRATED SYSTEMS',
       mech1Title: 'LIVE TOKEN FUEL',
       mech1Desc:
-        'Real CoinGecko Analyst & Solana Onchain API data. Green +24h% tokens boost speed & nitro; red -24h% tokens trigger Degen Volatility score multipliers.',
+        'If your chosen coin goes up today (+24h), your Gecko runs faster with extra Nitro; if it dips (-24h), you earn up to 2x Degen points!',
       mech2Title: '6 UNIFIED LANDS',
       mech2Desc:
-        'Candy Street (F2P) + 5 NFT Lands (Track + Training Land). Training in a Land matching your Gecko traits grants 2x XP and permanent stat boosts.',
+        'Candy Street (Free) + 5 themed Lands (Race + Training). Training in a Land matching your Gecko traits grants 2x XP and permanent stats.',
       mech3Title: 'COINGECKO ALPHA PODS',
       mech3Desc:
         'Spinning emerald-gold pods grant Red Candle Missiles, Rug-Pull Bananas, shields, magnets, and rare wearables like La Familia Fedora.',
@@ -188,8 +256,32 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       rosterTitle: 'CULTURAL NFT GECKO ROSTER',
       rosterHint: 'Click any Gecko to race',
       runWithGecko: '▶ RACE WITH THIS GECKO',
+      wearablesTitle: 'WEARABLES & ALPHA COLLECTIBLES',
+      officialCollab: 'OFFICIAL COLLAB • @LaFamilia_so',
+      equipFedoraBtn: '🎩 EQUIP LA FAMILIA FEDORA',
       landsTitle: 'THE 6 UNIFIED LANDS (TRACK + TRAINING)',
       landsHint: 'Select a Land to start',
+    },
+    howToPlay: {
+      title: 'HOW TO PLAY GECKO DASH',
+      subtitle: 'Master the 5 neon lanes in under 1 minute',
+      close: 'CLOSE',
+      readyBtn: 'GOT IT — LET’S RACE!',
+      b1Title: '1. Play Free or with Wallet',
+      b1Desc:
+        'Jump straight into a race with no wallet required, or connect Phantom / Backpack / Solflare to save verified records and join PvP.',
+      b2Title: '2. 5-Lane Controls (PC & Mobile)',
+      b2Desc:
+        'Switch lanes with ↑/↓ or W/S on PC (UP/DOWN buttons on mobile), activate Turbo with Shift / NITRO, and fire items with E / Enter / ITEM.',
+      b3Title: '3. Token Fuel (Live Speed)',
+      b3Desc:
+        'Pick SOL, BONK, WIF, JUP, POPCAT, or any Solana token. Green +24h% boosts speed & Nitro; red -24h% activates Degen point multipliers.',
+      b4Title: '4. Insects, Alpha Pods & Bullet Time',
+      b4Desc:
+        'Catch insects for points & energy. Grab spinning Alpha Pods to enter Bullet Time and target rivals (1–4) or activate a shield.',
+      b5Title: '5. Race, Training & PvP (2–5 Players)',
+      b5Desc:
+        'Race mode lasts 60s for the Global Ranking. Training mode levels up your Gecko (2x XP on matching Land). PvP supports 2–5 players.',
     },
     race: {
       titleRace: '2D RACE (01:00)',
@@ -198,6 +290,9 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       alphaPodEmpty: 'Alpha Pod empty',
       alphaPodLabel: 'ALPHA POD',
       useItem: 'ITEM',
+      laneUp: 'UP',
+      laneDown: 'DOWN',
+      nitroBtn: 'NITRO',
       endTraining: 'FINISH TRAINING',
       startRace: 'START RACE (01:00)',
       startTraining: 'START TRAINING LAND',
@@ -210,6 +305,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       pvpLost: 'RIVAL VICTORY',
       exitPvp: 'EXIT PVP',
       settleSol: 'SETTLE SOL WAGER',
+      practiceModeTitle: 'PRACTICE MODE (NO ON-CHAIN MOVEMENT)',
+      practiceModeDesc: 'Create a room with 2 real wallets to settle on-chain wagers.',
     },
     garage: {
       title: 'GECKO GARAGE (F2P vs CULTURAL NFTs)',
@@ -225,7 +322,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     },
     leaderboard: {
       title: 'GLOBAL RANKING & VERIFIED RECORDS',
-      subtitle: 'Top 60s runs with Solana wallet signMessage verification.',
+      subtitle: 'All registered runs with Solana wallet signMessage verification & .skr/.sol domains.',
       player: 'PLAYER',
       gecko: 'GECKO',
       land: 'LAND',
@@ -234,12 +331,27 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       score: 'SCORE',
       verifiedWallet: 'VERIFIED WALLET',
       playNow: 'GO TO RACE',
+      searchPlaceholder: 'Search by wallet, .skr or .sol domain, Gecko...',
+      totalPlayers: 'REGISTERED PLAYERS',
+      noResults: 'No players match that search.',
     },
     pvpView: {
       title: 'PVP ARENA — MULTIPLAYER & SPECTATOR',
       subtitle: 'Challenge up to 5 racers or duel 1v1 with Solana token wagers.',
       openLobby: 'OPEN PVP LOBBY',
       spectatorNote: 'Spectator mode & 5-player room sync ready for live matches.',
+    },
+    pvpExtra: {
+      verifyBalance: 'VERIFY BALANCE',
+      checkingBalance: 'Checking balance...',
+      startNowWith: 'START NOW WITH CURRENT',
+      noWaitNote: 'You can start anytime from 2 players (no need to wait for 5)',
+      fillAiBots: 'Fill empty slots with AI Geckos',
+    },
+    appBar: {
+      fedoraEquipped: '🎩 La Familia Fedora equipped (BOOST + LOOK)',
+      fedoraPrompt: 'Equip La Familia Fedora for boost + style',
+      equipFedora: '🎩 EQUIP LA FAMILIA FEDORA',
     },
     audio: {
       button: 'AUDIO / MUSIC',
@@ -301,39 +413,79 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       leaderboard: 'RANKING',
     },
     header: {
-      subtitle: 'Long Tail Arcade Racer • Economía Pixel 16-Bit',
+      subtitle: 'Arcade de 5 Carriles • Economía en Vivo',
       candyBalance: 'Balance Candy',
       sandbox: 'DEMO SANDBOX:',
+      howToPlay: 'CÓMO JUGAR',
+      liveTokenFuel: 'LIVE TOKEN FUEL',
+      coingeckoLive: 'CoinGecko Live',
+      loadingPrices: 'Cargando precios reales de CoinGecko...',
+      selectFuelTitle: 'Haz clic para correr con este Token Fuel',
     },
     landing: {
       badge: 'SOLANA × COINGECKO LONG TAIL HACKATHON',
       heroSubtitle: '16-BIT SOLANA ARCADE RACER • ECONOMÍA EN VIVO',
       heroDesc:
-        'Corre en pistas neón impulsado por precios reales de CoinGecko, entrena Geckos NFT en 6 Tierras unificadas, recoge CoinGecko Alpha Pods e insectos animados, y compite en duelos PvP sobre Solana.',
-      pressStart: 'PRESS START — JUGAR AHORA',
-      pvpArena: 'ARENA PVP (1V1 / 5P)',
-      f2pTag: 'F2P 100% Jugable sin Wallet',
+        'Corre por 5 carriles neón, esquiva obstáculos, caza insectos y reta a otros jugadores en partidas rápidas de 1 minuto.',
+      pressStart: '▶ JUGAR GRATIS AHORA (SIN WALLET)',
+      pvpArena: '⚔️ RETAR AMIGOS (PVP)',
+      howToPlay: '? CÓMO JUGAR',
+      f2pTag: '100% Jugable Gratis sin Wallet',
       walletsTag: 'Phantom • Solflare • Backpack',
       seekerTag: 'Solana Seeker Mobile Ready',
-      mechanicsTitle: 'MECÁNICAS CORE DEL ARCADE',
+      stepsTitle: 'CÓMO FUNCIONA EN 3 PASOS',
+      step1Title: '1. ELIGE TU GECKO Y PISTA GRATIS',
+      step1Desc:
+        'Empieza al instante sin wallet o conecta Phantom/Backpack para usar Geckos NFT y guardar tus récords verificados.',
+      step2Title: '2. CORRE POR 5 CARRILES Y USA TURBOS',
+      step2Desc:
+        'Cambia entre 5 carriles, caza insectos para cargar energía, activa Nitro y recoge Alpha Pods para lanzar objetos.',
+      step3Title: '3. SUBE EN EL RANKING O COMPITE CON AMIGOS',
+      step3Desc:
+        'Supera el Ranking Global de 60 segundos o abre una sala PvP de 2 a 5 jugadores (amistosa o con apuesta en Solana).',
+      mechanicsTitle: 'FUNCIONES PRINCIPALES',
       mechanicsCount: '4 SISTEMAS INTEGRADOS',
       mech1Title: 'LIVE TOKEN FUEL',
       mech1Desc:
-        'Datos reales de CoinGecko Analyst & Solana Onchain API. Tokens en +24h% aumentan velocidad y nitro; en -24h% activan multiplicador Degen Volatility.',
-      mech2Title: '6 UNIFIED LANDS',
+        'Si la moneda elegida sube hoy (+24h), tu Gecko va más rápido y recarga más Nitro; si baja (-24h), ¡ganas el doble de puntos!',
+      mech2Title: '6 TIERRAS UNIFICADAS',
       mech2Desc:
-        'Candy Street (F2P) + 5 Tierras NFT (Track + Training Land). Entrenar en la Tierra afín a los traits del Gecko otorga XP x2 y stats permanentes.',
+        'Candy Street (Gratis) + 5 Tierras temáticas (Carrera + Entrenamiento). Entrenar en la Tierra afín a tu Gecko da x2 XP.',
       mech3Title: 'COINGECKO ALPHA PODS',
       mech3Desc:
-        'Cápsulas esmeralda y doradas que otorgan Red Candle Missiles, Rug-Pull Bananas, escudos, imanes y wearables como La Familia Fedora.',
-      mech4Title: 'ONCHAIN PVP & PASS',
+        'Cápsulas esmeralda y doradas con Misiles Vela Roja, Bananas Rug-Pull, escudos, imanes y el wearable oficial de La Familia.',
+      mech4Title: 'PVP ONCHAIN Y PASAPORTE',
       mech4Desc:
-        'Duelos P2P con reglas del Host, apuestas en tokens líquidos de Solana verificadas onchain y récords firmados con signMessage.',
+        'Duelos P2P en tiempo real con reglas del Host, apuestas en SOL/SPL verificadas onchain y récords firmados con signMessage.',
       rosterTitle: 'ROSTER CULTURAL DE GECKOS NFT',
       rosterHint: 'Haz clic en cualquiera para correr',
       runWithGecko: '▶ CORRER CON ESTE GECKO',
+      wearablesTitle: 'WEARABLES Y COLECCIONABLES ALPHA',
+      officialCollab: 'COLABORACIÓN OFICIAL • @LaFamilia_so',
+      equipFedoraBtn: '🎩 EQUIPAR LA FAMILIA FEDORA',
       landsTitle: 'LAS 6 TIERRAS (CIRCUITO + TRAINING LAND)',
       landsHint: 'Elige una Tierra para iniciar',
+    },
+    howToPlay: {
+      title: 'CÓMO JUGAR A GECKO DASH',
+      subtitle: 'Domina los 5 carriles neón en menos de 1 minuto',
+      close: 'CERRAR',
+      readyBtn: '¡ENTENDIDO — A CORRER!',
+      b1Title: '1. Juega gratis o con Wallet',
+      b1Desc:
+        'Juega al instante sin wallet o conecta Phantom / Backpack / Solflare para guardar récords verificados y competir en PvP.',
+      b2Title: '2. Controles en 5 Carriles (PC y Móvil)',
+      b2Desc:
+        'Cambia de carril con ↑/↓ o W/S en PC (botones SUBIR/BAJAR en móvil), activa Turbo con Shift / NITRO y lanza objetos con E / Enter / OBJETO.',
+      b3Title: '3. Token Fuel (Velocidad en vivo)',
+      b3Desc:
+        'Elige SOL, BONK, WIF, JUP, POPCAT o cualquier token de Solana. En verde (+24h) da más velocidad y Nitro; en rojo (-24h) multiplica tus puntos.',
+      b4Title: '4. Insectos, Alpha Pods y Cámara Lenta',
+      b4Desc:
+        'Caza insectos para sumar puntos y energía. Recoge cubos Alpha Pod para activar Cámara Lenta, elegir objetivo (1–4) o activar escudo.',
+      b5Title: '5. Carreras, Entrenamiento y PvP (2–5 jugadores)',
+      b5Desc:
+        'Modo Carrera dura 60s para el Ranking Global. Entrenamiento sube nivel y stats (x2 XP si coincide el trait). PvP soporta de 2 a 5 jugadores.',
     },
     race: {
       titleRace: 'CARRERA 2D (01:00)',
@@ -342,8 +494,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       alphaPodEmpty: 'Alpha Pod vacío',
       alphaPodLabel: 'ALPHA POD',
       useItem: 'OBJETO',
+      laneUp: 'SUBIR',
+      laneDown: 'BAJAR',
+      nitroBtn: 'NITRO',
       endTraining: 'TERMINAR ENTRENAMIENTO',
-      startRace: 'START RACE (01:00)',
+      startRace: 'INICIAR CARRERA (01:00)',
       startTraining: 'INICIAR TRAINING LAND',
       runAgain: 'CORRER DE NUEVO',
       finishTitle: 'META',
@@ -354,6 +509,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       pvpLost: 'VICTORIA DEL RIVAL',
       exitPvp: 'SALIR DE PVP',
       settleSol: 'LIQUIDAR APUESTA SOLANA',
+      practiceModeTitle: 'MODO PRÁCTICA (SIN MOVIMIENTO ON-CHAIN)',
+      practiceModeDesc: 'Crea una sala con 2 wallets reales para liquidar apuestas on-chain.',
     },
     garage: {
       title: 'GARAGE DE GECKOS (F2P vs NFTs CULTURALES)',
@@ -369,21 +526,36 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     },
     leaderboard: {
       title: 'RANKING GLOBAL Y RÉCORDS VERIFICADOS',
-      subtitle: 'Mejores carreras de 60s verificadas criptográficamente con signMessage.',
+      subtitle: 'Todos los jugadores registrados con firma signMessage y dominios .skr / .sol.',
       player: 'JUGADOR',
       gecko: 'GECKO',
       land: 'TIERRA',
       token: 'TOKEN',
       distance: 'DISTANCIA',
       score: 'SCORE',
-      verifiedWallet: 'VERIFIED WALLET',
+      verifiedWallet: 'WALLET VERIFICADA',
       playNow: 'IR A CORRER',
+      searchPlaceholder: 'Buscar por wallet, dominio .skr o .sol, Gecko...',
+      totalPlayers: 'JUGADORES REGISTRADOS',
+      noResults: 'No se encontraron jugadores con esa búsqueda.',
     },
     pvpView: {
       title: 'ARENA PVP — MULTIJUGADOR Y ESPECTADOR',
       subtitle: 'Reta hasta a 5 corredores o juega duelos 1v1 con tokens de Solana.',
       openLobby: 'ABRIR LOBBY PVP',
       spectatorNote: 'Modo espectador y sincronización de salas hasta 5 jugadores listo.',
+    },
+    pvpExtra: {
+      verifyBalance: 'VERIFICAR SALDO',
+      checkingBalance: 'Verificando saldo...',
+      startNowWith: 'INICIAR AHORA CON LOS QUE HAY',
+      noWaitNote: 'Puedes iniciar en cualquier momento desde 2 jugadores (sin esperar a 5)',
+      fillAiBots: 'Rellenar cupos vacíos con Geckos IA',
+    },
+    appBar: {
+      fedoraEquipped: '🎩 La Familia Fedora equipada (BOOST + LOOK)',
+      fedoraPrompt: 'Equipa La Familia Fedora para boost + estilo',
+      equipFedora: '🎩 EQUIPAR LA FAMILIA FEDORA',
     },
     audio: {
       button: 'AUDIO / MÚSICA',
@@ -445,39 +617,79 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       leaderboard: '排行榜',
     },
     header: {
-      subtitle: '长尾街机赛车 • 16位像素经济',
+      subtitle: '5 赛道街机赛车 • 实时代币经济',
       candyBalance: '糖果余额',
       sandbox: '演示沙盒:',
+      howToPlay: '玩法指南',
+      liveTokenFuel: '实时代币燃料',
+      coingeckoLive: 'CoinGecko 实时',
+      loadingPrices: '正在加载 CoinGecko 实时价格...',
+      selectFuelTitle: '点击选择该代币作为燃料出战',
     },
     landing: {
       badge: 'SOLANA × COINGECKO 长尾黑客松',
       heroSubtitle: '16位 SOLANA 街机赛车 • 实时代币经济',
       heroDesc:
-        '由 CoinGecko 实时价格驱动的霓虹赛道竞速，在6大统一领地训练文化 NFT 壁虎，收集 CoinGecko Alpha Pods 与动态昆虫，并在 Solana 上展开 PvP 对决。',
-      pressStart: 'PRESS START — 立即游玩',
-      pvpArena: 'PVP 竞技场 (1V1 / 5P)',
+        '在5条霓虹赛道上疾驰，躲避障碍、捕捉昆虫，并在1分钟极速对决中挑战其他玩家。',
+      pressStart: '▶ 立即免费游玩（无需钱包）',
+      pvpArena: '⚔️ 挑战好友 (PVP)',
+      howToPlay: '? 玩法指南',
       f2pTag: '无需钱包 100% 免费畅玩',
       walletsTag: 'Phantom • Solflare • Backpack',
       seekerTag: '支持 Solana Seeker 手机',
-      mechanicsTitle: '核心街机机制',
+      stepsTitle: '3 步快速上手',
+      step1Title: '1. 免费选择你的壁虎与赛道',
+      step1Desc:
+        '无需钱包即可立即开跑，或连接 Phantom / Backpack 解锁 NFT 壁虎并保存链上认证战绩。',
+      step2Title: '2. 5 赛道竞速与氮气加速',
+      step2Desc:
+        '在5条赛道间灵活变道，捕捉昆虫充能，触发氮气冲刺并拾取 Alpha Pods 发射道具。',
+      step3Title: '3. 冲击排行榜或好友对决',
+      step3Desc:
+        '挑战60秒全球排行榜，或创建 2–5 人 PvP 房间（支持友谊赛或 Solana 代币对决）。',
+      mechanicsTitle: '核心玩法特色',
       mechanicsCount: '4 大集成系统',
       mech1Title: '实时代币燃料',
       mech1Desc:
-        '接入 CoinGecko Analyst 与 Solana 链上 API。+24h% 绿色代币提升极速与氮气；-24h% 红色代币激活 Degen 波动高分倍率。',
+        '所选代币今日上涨 (+24h)，你的壁虎速度更快、氮气更猛；若下跌 (-24h)，则获得高达 2 倍 Degen 积分！',
       mech2Title: '6 大统一领地',
       mech2Desc:
-        '糖果街 (F2P) + 5 个 NFT 领地（赛道 + 训练场）。在匹配壁虎特性的领地训练可获得双倍 XP 与永久属性提升。',
+        '糖果街 (免费) + 5 个主题领地（竞速 + 训练）。在匹配壁虎特性的领地训练可获得双倍 XP。',
       mech3Title: 'COINGECKO ALPHA PODS',
       mech3Desc:
-        '赛道上的翠绿金色能量舱可开出红蜡烛导弹、Rug 香蕉皮、护盾、磁铁以及 La Familia 礼帽等稀有穿戴品。',
+        '赛道上的翠绿金色能量舱可开出红蜡烛导弹、Rug 香蕉皮、护盾、磁铁以及 La Familia 礼帽。',
       mech4Title: '链上 PVP 与通行证',
       mech4Desc:
-        '房主锁定规则的 P2P 对决、Solana 流动代币链上验资下注，以及使用 signMessage 加密签名的战绩认证。',
+        '房主锁定规则的 P2P 对决、Solana 代币链上结算，以及使用 signMessage 加密签名的战绩认证。',
       rosterTitle: '文化 NFT 壁虎阵容',
       rosterHint: '点击任意壁虎立即出战',
       runWithGecko: '▶ 使用该壁虎出战',
+      wearablesTitle: '穿戴装备与 ALPHA 收藏品',
+      officialCollab: '官方联名 • @LaFamilia_so',
+      equipFedoraBtn: '🎩 装备 LA FAMILIA 礼帽',
       landsTitle: '6 大领地 (赛道 + 训练场)',
       landsHint: '选择领地开始竞速',
+    },
+    howToPlay: {
+      title: 'GECKO DASH 玩法指南',
+      subtitle: '1分钟轻松掌握 5 赛道霓虹竞速',
+      close: '关闭',
+      readyBtn: '明白了 — 立即开跑！',
+      b1Title: '1. 免费游玩或连接钱包',
+      b1Desc:
+        '无需钱包即可立即畅玩，或连接 Phantom / Backpack / Solflare 保存链上战绩并参与 PvP 对决。',
+      b2Title: '2. 5 赛道操控（电脑与手机）',
+      b2Desc:
+        '电脑端使用 ↑/↓ 或 W/S 变道（手机端使用上/下按钮），Shift / NITRO 开启加速，E / Enter / 道具 释放道具。',
+      b3Title: '3. 代币燃料（实时速度）',
+      b3Desc:
+        '选择 SOL、BONK、WIF、JUP、POPCAT 或任意 Solana 代币。24h 上涨提升速度与氮气；下跌则激活 Degen 高分倍率。',
+      b4Title: '4. 昆虫、Alpha Pods 与子弹时间',
+      b4Desc:
+        '捕捉昆虫获取积分与能量。拾取 Alpha Pods 进入子弹时间，选择攻击目标 (1–4) 或开启护盾。',
+      b5Title: '5. 竞速、训练与 PvP（2–5 人）',
+      b5Desc:
+        '竞速模式 60 秒冲击全球榜单。训练模式提升壁虎等级与属性（匹配领地双倍 XP）。PvP 支持 2 至 5 人同场竞技。',
     },
     race: {
       titleRace: '2D 竞速 (01:00)',
@@ -486,6 +698,9 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       alphaPodEmpty: 'Alpha Pod 空',
       alphaPodLabel: 'ALPHA POD',
       useItem: '道具',
+      laneUp: '上移',
+      laneDown: '下移',
+      nitroBtn: '氮气',
       endTraining: '结束训练',
       startRace: '开始竞速 (01:00)',
       startTraining: '进入训练场',
@@ -498,6 +713,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       pvpLost: '对手获胜',
       exitPvp: '退出 PVP',
       settleSol: '结算 SOL 赌注',
+      practiceModeTitle: '练习模式（无链上资金流动）',
+      practiceModeDesc: '使用 2 个真实钱包创建房间即可进行链上代币结算。',
     },
     garage: {
       title: '壁虎车库 (F2P vs 文化 NFT)',
@@ -513,7 +730,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     },
     leaderboard: {
       title: '全球排行榜与链上认证战绩',
-      subtitle: '60秒竞速最高分与 Solana signMessage 签名验证。',
+      subtitle: '所有注册玩家战绩，支持 signMessage 签名验证与 .skr / .sol 域名解析。',
       player: '玩家',
       gecko: '壁虎',
       land: '领地',
@@ -522,12 +739,27 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       score: '得分',
       verifiedWallet: '已验证钱包',
       playNow: '前往赛道',
+      searchPlaceholder: '搜索钱包地址、.skr 或 .sol 域名、壁虎...',
+      totalPlayers: '已注册玩家',
+      noResults: '未找到匹配的玩家。',
     },
     pvpView: {
       title: 'PVP 竞技场 — 多人对战与观战',
       subtitle: '最多支持 5 人同场竞速或 1v1 Solana 代币对决。',
       openLobby: '打开 PVP 大厅',
       spectatorNote: '观战模式与最多 5 人房间同步已就绪。',
+    },
+    pvpExtra: {
+      verifyBalance: '验证余额',
+      checkingBalance: '正在验证余额...',
+      startNowWith: '立即以当前人数开赛',
+      noWaitNote: '满 2 人即可随时开始（无需等待满 5 人）',
+      fillAiBots: '用 AI 壁虎填补空位',
+    },
+    appBar: {
+      fedoraEquipped: '🎩 已装备 La Familia 礼帽（加成 + 外观）',
+      fedoraPrompt: '装备 La Familia 礼帽获取属性加成与造型',
+      equipFedora: '🎩 装备 LA FAMILIA 礼帽',
     },
     audio: {
       button: '音效 / 音乐',

@@ -1,15 +1,22 @@
-import type {
-  CollectibleId,
-  EquippedCollectible,
-  Gecko,
-  GeckoId,
-  GeckoStats,
-  GeckoTrainingProgress,
-  InventoryState,
-  Track,
-  TrainableStatKey,
+import {
+  TOTAL_LANES,
+  type CollectibleId,
+  type EquippedCollectible,
+  type Gecko,
+  type GeckoId,
+  type GeckoStats,
+  type GeckoTrainingProgress,
+  type InventoryState,
+  type Track,
+  type TrainableStatKey,
 } from '../types/game';
 import { COLLECTIBLES } from '../data/gameData';
+
+export function getLaneY(laneIndex: number, roadTop = 70, roadHeight = 280): number {
+  const clamped = Math.max(0, Math.min(TOTAL_LANES - 1, laneIndex));
+  const laneHeight = roadHeight / TOTAL_LANES;
+  return Math.round(roadTop + (clamped + 0.5) * laneHeight);
+}
 
 export const DEFAULT_TRAINING_PROGRESS: Record<GeckoId, GeckoTrainingProgress> = {
   rookie_house: {

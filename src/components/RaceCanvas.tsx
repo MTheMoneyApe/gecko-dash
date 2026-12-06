@@ -1,26 +1,29 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import type {
-  CollectibleId,
-  EquippedCollectible,
-  GameMode,
-  Gecko,
-  GeckoStats,
-  GeckoTrainingProgress,
-  InsectType,
-  LeaderboardEntry,
-  MysteryItem,
-  PvpPacket,
-  PvpRules,
-  RaceResult,
-  Track,
-  TrainableStatKey,
-  TrainingSessionResult,
+import {
+  TOTAL_LANES,
+  DEFAULT_CENTER_LANE,
+  type CollectibleId,
+  type EquippedCollectible,
+  type GameMode,
+  type Gecko,
+  type GeckoStats,
+  type GeckoTrainingProgress,
+  type InsectType,
+  type LeaderboardEntry,
+  type MysteryItem,
+  type PvpPacket,
+  type PvpRules,
+  type RaceResult,
+  type Track,
+  type TrainableStatKey,
+  type TrainingSessionResult,
 } from '../types/game';
 import type { TranslationDict } from '../i18n/translations';
 import {
   computeRaceModifiers,
   formatClockMmSs,
   formatElapsedMmSs,
+  getLaneY,
   hasLandAffinity,
 } from '../utils/physics';
 import { drawDetailedPixelGecko } from '../utils/geckoSprites';
@@ -150,8 +153,11 @@ interface CandyParticle {
 
 const RACE_DURATION_MS = 60_000;
 const CANVAS_W = 860;
-const CANVAS_H = 300;
-const LANE_Y = [98, 168, 238];
+const CANVAS_H = 350;
+const ROAD_TOP = 70;
+const LANE_Y = Array.from({ length: TOTAL_LANES }, (_, i) =>
+  getLaneY(i, ROAD_TOP, CANVAS_H - ROAD_TOP)
+);
 
 export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   gecko,
@@ -262,8 +268,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   });
 
   const stateRef = useRef({
-    lane: 1,
-    y: LANE_Y[1],
+    lane: DEFAULT_CENTER_LANE,
+    y: LANE_Y[DEFAULT_CENTER_LANE],
     nitro: 100,
     isNitro: false,
     distanceM: 0,
@@ -504,7 +510,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           x: 115,
           y: st.y,
           radius: 16,
-          maxRadius: 280,
+          maxRadius: 320,
           alpha: 1,
         });
         st.obstacles = st.obstacles.filter(
@@ -593,7 +599,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             p.wallet.length > 10
               ? `${p.wallet.slice(0, 4)}...${p.wallet.slice(-4)}`
               : p.wallet;
-          const laneIdx = idx % 3;
+          const laneIdx = idx >= DEFAULT_CENTER_LANE ? (idx + 1) % TOTAL_LANES : idx % TOTAL_LANES;
           return {
             id: p.wallet,
             name: shortW,
@@ -643,7 +649,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         const botsNeeded = Math.max(0, 5 - currentTotal);
         for (let b = 0; b < botsNeeded; b++) {
           const botGecko = rivalPool[(b + 1) % rivalPool.length] ?? rival1;
-          const laneIdx = (pvpRivals.length + b) % 3;
+          const laneIdx = (pvpRivals.length + b) % TOTAL_LANES;
           pvpRivals.push({
             id: `pvp-bot-${b + 1}`,
             name: `${botGecko.name} (IA)`,
@@ -683,8 +689,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             id: 'cpu-2',
             name: rival2.name,
             gecko: rival2,
-            lane: 2,
-            y: LANE_Y[2],
+            lane: 4,
+            y: LANE_Y[4],
             distanceM: 3,
             baseSpeedMps: 47 + rival2.baseStats.topSpeed * 0.18,
             spinTimer: 0,
@@ -699,8 +705,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     setBulletTimeActive(false);
 
     stateRef.current = {
-      lane: 1,
-      y: LANE_Y[1],
+      lane: DEFAULT_CENTER_LANE,
+      y: LANE_Y[DEFAULT_CENTER_LANE],
       nitro: 100,
       isNitro: false,
       distanceM: 0,
@@ -774,7 +780,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         const rival =
           st.rivals.find((r) => r.id === packet.state.wallet) ?? st.rivals[0];
         if (!rival) return;
-        rival.lane = packet.state.lane;
+        rival.lane = Math.max(0, Math.min(TOTAL_LANES - 1, packet.state.lane));
         rival.distanceM = packet.state.distanceM;
         rival.spinTimer = packet.state.isSpinning ? 0.6 : 0;
         const foundGecko = GECKOS.find((g) => g.id === packet.state.geckoId);
@@ -1111,7 +1117,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         st.spawnTimer -= dt;
         if (st.spawnTimer <= 0) {
           st.spawnTimer = 0.54 + Math.random() * 0.5;
-          const lane = Math.floor(Math.random() * 3);
+          const lane = Math.floor(Math.random() * TOTAL_LANES);
           const roll = Math.random();
           const turboThreshold = 0.18 * activeTrack.turboFrequency;
           const insectThreshold = turboThreshold + 0.22 * modifiers.itemLuckMultiplier;
@@ -1141,7 +1147,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         st.boxSpawnTimer -= dt;
         if (st.boxSpawnTimer <= 0) {
           st.boxSpawnTimer = 4.2 + Math.random() * 2.5;
-          const lane = Math.floor(Math.random() * 3);
+          const lane = Math.floor(Math.random() * TOTAL_LANES);
           st.obstacles.push({ x: CANVAS_W + 40, lane, type: 'alpha_pod' });
         }
 
@@ -1228,7 +1234,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             if (rv.laneDecisionTimer <= 0) {
               rv.laneDecisionTimer = 1.1 + Math.random() * 1.4;
               if (Math.random() < 0.45) {
-                rv.lane = Math.max(0, Math.min(2, rv.lane + (Math.random() < 0.5 ? -1 : 1)));
+                rv.lane = Math.max(0, Math.min(TOTAL_LANES - 1, rv.lane + (Math.random() < 0.5 ? -1 : 1)));
               }
             }
           }
@@ -1458,9 +1464,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       ctx.fillRect(0, 68, CANVAS_W, 4);
       ctx.fillRect(0, CANVAS_H - 4, CANVAS_W, 4);
 
-      // Lane lines
+      // Lane lines (5 lanes => 4 dividers)
       ctx.fillStyle = activeTrack.laneLineColor;
-      for (const ly of [133, 203]) {
+      const laneH = (CANVAS_H - ROAD_TOP) / TOTAL_LANES;
+      for (let k = 1; k < TOTAL_LANES; k++) {
+        const ly = Math.round(ROAD_TOP + k * laneH);
         for (let lx = -st.roadOffset; lx < CANVAS_W; lx += 64) {
           ctx.fillRect(lx, ly, 34, 3);
         }
@@ -2089,7 +2097,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
             {isPracticePvp ? (
               <div className="mb-2 px-3 py-2 border border-slate-600 bg-slate-900/90 text-[11px] text-slate-300">
-                🤖 <strong>MODO PRÁCTICA (SIN MOVIMIENTO ON-CHAIN)</strong> — Crea una sala con 2 wallets reales para liquidar apuestas.
+                🤖 <strong>{t.race.practiceModeTitle}</strong> — {t.race.practiceModeDesc}
               </div>
             ) : (
               pvpMatch.rules.wagerMode === 'wager' &&
@@ -2332,7 +2340,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             disabled={raceStatus !== 'RACING'}
             className="pixel-btn no-touch-callout h-14 sm:h-16 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
           >
-            <ChevronUp className="h-5 w-5" /> SUBIR
+            <ChevronUp className="h-5 w-5" /> {t.race.laneUp}
           </button>
 
           <button
@@ -2349,7 +2357,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             disabled={raceStatus !== 'RACING'}
             className="pixel-btn no-touch-callout h-14 sm:h-16 bg-[#9333ea] border-2 border-purple-400 text-white font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
           >
-            <Zap className="h-4 w-4 fill-current" /> [SHIFT] NITRO
+            <Zap className="h-4 w-4 fill-current" /> [SHIFT] {t.race.nitroBtn}
           </button>
 
           <button
@@ -2364,7 +2372,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             }`}
           >
             <Box className="h-4 w-4" />
-            <span>{heldItem ? `[E] ${heldItem.shortLabel}` : '[E] OBJETO'}</span>
+            <span>{heldItem ? `[E] ${heldItem.shortLabel}` : `[E] ${t.race.useItem}`}</span>
           </button>
 
           <button
@@ -2374,7 +2382,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             disabled={raceStatus !== 'RACING'}
             className="pixel-btn no-touch-callout h-14 sm:h-16 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
           >
-            <ChevronDown className="h-5 w-5" /> BAJAR
+            <ChevronDown className="h-5 w-5" /> {t.race.laneDown}
           </button>
         </div>
       )}
