@@ -68,13 +68,17 @@ export function getInventoryStorageKey(walletAddress?: string | null): string {
 }
 
 export function loadInventory(storageKey: string): InventoryState {
-  const empty: InventoryState = { unlocked: [], equippedByGecko: {} };
+  const empty: InventoryState = { unlocked: ['la_familia_fedora'], equippedByGecko: {} };
   try {
     const raw = localStorage.getItem(storageKey);
     if (!raw) return empty;
     const parsed = JSON.parse(raw) as Partial<InventoryState>;
+    const unlockedSet = new Set<CollectibleId>(
+      Array.isArray(parsed.unlocked) ? (parsed.unlocked as CollectibleId[]) : []
+    );
+    unlockedSet.add('la_familia_fedora');
     return {
-      unlocked: Array.isArray(parsed.unlocked) ? (parsed.unlocked as CollectibleId[]) : [],
+      unlocked: Array.from(unlockedSet),
       equippedByGecko: parsed.equippedByGecko ?? {},
     };
   } catch {

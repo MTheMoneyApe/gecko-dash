@@ -328,6 +328,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
           {COLLECTIBLES.map((item) => {
             const isUnlocked = inventory.unlocked.includes(item.id);
             const isEquipped = activeEquip.collectibleId === item.id;
+            const isCollab = item.id === 'la_familia_fedora';
 
             return (
               <div
@@ -337,10 +338,17 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                     ? 'border-slate-800 bg-[#090d16]/40 opacity-65'
                     : isEquipped
                     ? 'border-[#22c55e] bg-[#090d16] shadow-[2px_2px_0px_#14532d]'
+                    : isCollab
+                    ? 'border-amber-400/80 bg-gradient-to-br from-amber-500/10 via-[#090d16] to-red-600/10 shadow-[2px_2px_0px_#7f1d1d]'
                     : 'border-slate-700 bg-[#090d16]/80'
                 }`}
               >
                 <div>
+                  {isCollab && (
+                    <div className="mb-1.5 inline-block px-1.5 py-0.5 text-[9px] font-bold tracking-wide bg-gradient-to-r from-amber-500/30 to-red-600/35 border border-amber-400 text-amber-300">
+                      OFFICIAL COLLAB • @LaFamilia_so
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-base">{isUnlocked ? item.icon : '🔒'}</span>
                     <div className="flex items-center gap-1">

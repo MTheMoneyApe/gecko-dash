@@ -534,6 +534,28 @@ export function App() {
     selectTab('play');
   };
 
+  const handleEquipLaFamiliaFedora = (navigateToPlay = false) => {
+    setInventory((prev) => {
+      const unlocked = prev.unlocked.includes('la_familia_fedora')
+        ? prev.unlocked
+        : [...prev.unlocked, 'la_familia_fedora' as CollectibleId];
+      return {
+        ...prev,
+        unlocked,
+        equippedByGecko: {
+          ...prev.equippedByGecko,
+          [selectedGeckoId]: {
+            collectibleId: 'la_familia_fedora',
+            mode: 'BOOST_AND_LOOK',
+          },
+        },
+      };
+    });
+    if (navigateToPlay) {
+      selectTab('play');
+    }
+  };
+
   // HOME TAB: 16-bit Landing Page
   if (activeTab === 'home') {
     return (
@@ -546,6 +568,7 @@ export function App() {
           }}
           onSelectGeckoAndPlay={handleSelectGeckoFromLanding}
           onSelectTrackAndPlay={handleSelectTrackFromLanding}
+          onEquipLaFamiliaFedora={() => handleEquipLaFamiliaFedora(true)}
           locale={locale}
           onChangeLocale={setLocale}
           t={t}
@@ -575,7 +598,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-100 pb-12">
+    <div className="min-h-screen bg-[#090d16] text-slate-100 pb-24">
       <HeaderBar
         sandboxMode={sandboxMode}
         onToggleSandbox={handleToggleSandbox}
@@ -592,6 +615,33 @@ export function App() {
       <main className="max-w-7xl mx-auto px-3 sm:px-6 mt-5 space-y-5">
         {activeTab === 'play' && (
           <>
+            <div className="pixel-box bg-[#0f172a] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="px-2 py-0.5 bg-gradient-to-r from-amber-400 to-rose-500 text-[#090d16] font-pixel text-[9px]">
+                  OFFICIAL COLLAB • @LaFamilia_so
+                </span>
+                <span className="text-slate-300">
+                  {selectedGecko.name} •{' '}
+                  {activeEquipped?.collectibleId === 'la_familia_fedora' &&
+                  activeEquipped?.mode === 'BOOST_AND_LOOK'
+                    ? '🎩 La Familia Fedora equipada (BOOST + LOOK)'
+                    : 'Equipa La Familia Fedora para boost + estilo'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleEquipLaFamiliaFedora(false)}
+                className={`pixel-btn px-3 py-1.5 border-2 font-pixel text-[10px] cursor-pointer ${
+                  activeEquipped?.collectibleId === 'la_familia_fedora' &&
+                  activeEquipped?.mode === 'BOOST_AND_LOOK'
+                    ? 'bg-amber-400/20 border-amber-400 text-amber-300'
+                    : 'bg-gradient-to-r from-amber-500 to-rose-600 border-amber-300 text-white hover:brightness-110'
+                }`}
+              >
+                🎩 EQUIPAR LA FAMILIA FEDORA
+              </button>
+            </div>
+
             <CandyBoostBar
               candyState={candyState}
               onClaimDaily={handleClaimDaily}

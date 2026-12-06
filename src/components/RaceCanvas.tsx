@@ -1549,9 +1549,52 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     hud.remainingMs <= 10_000;
 
   return (
-    <section className="pixel-box-green bg-[#0f172a] p-4">
+    <section className="pixel-box-green bg-[#0f172a] p-2.5 sm:p-4">
+      {/* Compact Mobile Racing HUD (< 768px) */}
+      {raceStatus === 'RACING' && (
+        <div className="md:hidden flex items-center justify-between gap-1.5 mb-2 px-2 py-1.5 bg-[#090d16] border border-slate-700 text-[10px] font-bold">
+          {(gameMode === 'RACE' || pvpMatch) && !isSpectator && (
+            <span className="px-1.5 py-0.5 bg-amber-400/20 border border-amber-400 text-amber-300 shrink-0">
+              POS {hud.placement}°/{pvpMatch ? Math.max(2, pvpMatch.rules.participants?.length ?? 2) : 3}
+            </span>
+          )}
+          <span className="text-amber-300 shrink-0">
+            🦗 {hud.insectsCaught}
+          </span>
+          <span
+            className={`font-pixel text-[10px] px-1.5 py-0.5 border shrink-0 ${
+              lowTimeWarning
+                ? 'border-rose-500 bg-rose-500/20 text-rose-300 animate-pulse'
+                : 'border-[#9333ea] text-[#22c55e]'
+            }`}
+          >
+            ⏱ {gameMode === 'RACE' || pvpMatch ? formatClockMmSs(hud.remainingMs) : formatElapsedMmSs(hud.elapsedMs)}
+          </span>
+          <span className="text-cyan-400 shrink-0">
+            ⚡{nitroAllowed ? `${hud.nitro}%` : 'LOCK'}
+          </span>
+          <span className="truncate text-[#22c55e] max-w-[88px]">
+            📦 {rouletteLabel ? rouletteLabel : heldItem ? heldItem.shortLabel : '—'}
+          </span>
+          {gameMode === 'TRAINING' && !pvpMatch && (
+            <button
+              type="button"
+              onClick={finishTrainingSession}
+              className="pixel-btn bg-amber-400 border border-amber-200 text-[#090d16] px-1.5 py-0.5 text-[9px] font-pixel flex items-center gap-1 shrink-0 cursor-pointer"
+            >
+              <Square className="h-2.5 w-2.5 fill-current" />
+              <span>FIN</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Top HUD */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div
+        className={`${
+          raceStatus === 'RACING' ? 'hidden md:flex' : 'flex'
+        } flex-wrap items-center justify-between gap-3 mb-3`}
+      >
         <div className="flex flex-wrap items-center gap-2.5">
           {gecko.portrait && (
             <img
@@ -1570,7 +1613,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               ? t.race.titleRace
               : t.race.titleTraining}
           </h2>
-          <span className="text-[11px] bg-[#090d16] border border-slate-700 px-2 py-0.5 text-slate-300">
+          <span className="hidden md:inline text-[11px] bg-[#090d16] border border-slate-700 px-2 py-0.5 text-slate-300">
             {gecko.name} (LV.{trainingProgress.level}) • {activeTrack.name} • {modifiers.trackNote}
           </span>
           {pvpMatch && (
@@ -1606,7 +1649,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           <div className="flex items-center gap-1 text-amber-300 bg-[#090d16] border border-amber-400/40 px-2 py-0.5">
             <span>🦗</span>
             <span>
-              {t.race.insectsLabel}: {hud.insectsCaught}
+              <span className="hidden md:inline">{t.race.insectsLabel}: </span>
+              {hud.insectsCaught}
             </span>
           </div>
 
@@ -1656,7 +1700,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       )}
 
       {/* Progress, Nitro & CoinGecko Alpha Pod Slot */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+      <div
+        className={`${
+          raceStatus === 'RACING' ? 'hidden md:grid' : 'grid'
+        } grid-cols-1 sm:grid-cols-3 gap-3 mb-3`}
+      >
         <div>
           {gameMode === 'RACE' || pvpMatch ? (
             <>
@@ -1727,12 +1775,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       </div>
 
       {/* Canvas Container */}
-      <div className="relative w-full overflow-hidden border-2 border-slate-700 bg-[#090d16]">
+      <div className="relative w-full h-[42vh] min-h-[240px] max-h-[340px] md:h-auto md:max-h-none overflow-hidden border-2 border-slate-700 bg-[#090d16]">
         <canvas
           ref={canvasRef}
           width={CANVAS_W}
           height={CANVAS_H}
-          className="w-full h-auto block"
+          className="w-full h-full object-contain md:h-auto block"
         />
 
         {bulletTimeActive && heldItem && (
@@ -2068,12 +2116,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           </div>
         </div>
       ) : (
-        <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-2.5">
           <button
             type="button"
             onClick={() => moveLane(-1)}
+            onContextMenu={(e) => e.preventDefault()}
             disabled={raceStatus !== 'RACING'}
-            className="pixel-btn py-3.5 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
+            className="pixel-btn no-touch-callout h-14 sm:h-16 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
           >
             <ChevronUp className="h-5 w-5" /> SUBIR
           </button>
@@ -2088,8 +2137,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               activateNitro(true);
             }}
             onTouchEnd={() => activateNitro(false)}
+            onContextMenu={(e) => e.preventDefault()}
             disabled={raceStatus !== 'RACING'}
-            className="pixel-btn py-3.5 bg-[#9333ea] border-2 border-purple-400 text-white font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            className="pixel-btn no-touch-callout h-14 sm:h-16 bg-[#9333ea] border-2 border-purple-400 text-white font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
           >
             <Zap className="h-4 w-4 fill-current" /> [SHIFT] NITRO
           </button>
@@ -2097,8 +2147,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           <button
             type="button"
             onClick={useHeldItem}
+            onContextMenu={(e) => e.preventDefault()}
             disabled={raceStatus !== 'RACING' || !heldItem}
-            className={`pixel-btn py-3.5 border-2 font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer ${
+            className={`pixel-btn no-touch-callout h-14 sm:h-16 border-2 font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer ${
               heldItem
                 ? 'bg-amber-400 border-amber-200 text-[#090d16] hover:bg-amber-300'
                 : 'bg-slate-800 border-slate-600 text-slate-300'
@@ -2111,8 +2162,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           <button
             type="button"
             onClick={() => moveLane(1)}
+            onContextMenu={(e) => e.preventDefault()}
             disabled={raceStatus !== 'RACING'}
-            className="pixel-btn py-3.5 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
+            className="pixel-btn no-touch-callout h-14 sm:h-16 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
           >
             <ChevronDown className="h-5 w-5" /> BAJAR
           </button>

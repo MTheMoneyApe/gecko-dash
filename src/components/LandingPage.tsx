@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import type { GeckoId, LiveTokenData, TrackId } from '../types/game';
 import type { Locale, TranslationDict } from '../i18n/translations';
-import { GECKOS, TRACKS } from '../data/gameData';
+import { GECKOS, TRACKS, COLLECTIBLES } from '../data/gameData';
 import { fetchQuickTokens, formatUsdPrice } from '../services/coingeckoService';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import {
@@ -21,6 +21,7 @@ interface LandingPageProps {
   onOpenPvp: () => void;
   onSelectGeckoAndPlay: (geckoId: GeckoId) => void;
   onSelectTrackAndPlay: (trackId: TrackId) => void;
+  onEquipLaFamiliaFedora?: () => void;
   locale: Locale;
   onChangeLocale: (loc: Locale) => void;
   t: TranslationDict;
@@ -31,6 +32,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenPvp,
   onSelectGeckoAndPlay,
   onSelectTrackAndPlay,
+  onEquipLaFamiliaFedora,
   locale,
   onChangeLocale,
   t,
@@ -111,9 +113,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-6">
         <div className="pixel-box-green bg-[#0f172a] relative overflow-hidden">
           <div className="crt-scanlines pointer-events-none absolute inset-0 z-10" />
-          <div className="grid grid-cols-1 lg:grid-cols-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 lg:items-center">
             {/* Left Copy & Arcade CTAs */}
-            <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-center relative z-20">
+            <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-center relative z-20">
               <div className="inline-flex items-center gap-2 self-start px-2.5 py-1 border border-[#9333ea] bg-[#9333ea]/20 text-purple-200 text-[10px] font-bold mb-4">
                 <Sparkles className="h-3.5 w-3.5 text-[#22c55e]" />
                 <span>{t.landing.badge}</span>
@@ -174,14 +176,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             {/* Right Pixel Hero Cover */}
-            <div className="lg:col-span-6 relative min-h-[260px] sm:min-h-[360px] border-t-2 lg:border-t-0 lg:border-l-2 border-[#22c55e]/40 bg-[#090d16]">
+            <div className="lg:col-span-7 relative w-full aspect-video border-t-2 lg:border-t-0 lg:border-l-2 border-[#22c55e]/40 bg-[#090d16] overflow-hidden">
               <img
                 src="/hero-cover.png"
                 alt="Gecko Dash 16-Bit Hero Cover"
                 style={{ imageRendering: 'pixelated' }}
-                className="h-full w-full object-cover"
+                className="w-full aspect-video object-contain block"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#090d16]/70 via-transparent to-transparent" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090d16]/30 via-transparent to-transparent" />
             </div>
           </div>
         </div>
@@ -282,6 +284,91 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </section>
 
+      {/* WEARABLES & COLLAB SHOWCASE */}
+      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-8">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 className="font-pixel text-xs sm:text-sm text-white">
+            WEARABLES &amp; ALPHA COLLECTIBLES
+          </h2>
+          <a
+            href="https://x.com/LaFamilia_so"
+            target="_blank"
+            rel="noreferrer"
+            className="text-[11px] font-bold text-amber-300 hover:underline"
+          >
+            Collab: @LaFamilia_so ↗
+          </a>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {COLLECTIBLES.map((item) => {
+            const isFedora = item.id === 'la_familia_fedora';
+            return (
+              <div
+                key={item.id}
+                className={
+                  isFedora
+                    ? 'pixel-box p-3.5 border-2 border-amber-400 bg-gradient-to-br from-[#1f1209] via-[#0f172a] to-[#2a0a12] shadow-[0_0_20px_rgba(251,191,36,0.2)] flex flex-col justify-between gap-3'
+                    : 'pixel-box bg-[#0f172a] p-3.5 flex flex-col justify-between gap-2'
+                }
+              >
+                <div>
+                  {isFedora && (
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center px-2 py-0.5 bg-gradient-to-r from-amber-400 via-yellow-400 to-rose-500 text-[#090d16] font-pixel text-[9px] font-bold">
+                        OFFICIAL COLLAB • @LaFamilia_so
+                      </span>
+                      <a
+                        href="https://x.com/LaFamilia_so"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[10px] font-bold text-amber-300 hover:underline"
+                      >
+                        𝕏 @LaFamilia_so
+                      </a>
+                    </div>
+                  )}
+
+                  <div className="flex items-start gap-3">
+                    <div
+                      className={`h-11 w-11 shrink-0 flex items-center justify-center text-2xl border ${
+                        isFedora
+                          ? 'border-amber-400 bg-[#090d16]'
+                          : 'border-slate-700 bg-[#090d16]'
+                      }`}
+                    >
+                      {item.icon}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-bold text-xs text-white truncate">
+                        {item.name}
+                      </div>
+                      <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                        {item.description}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {isFedora && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onEquipLaFamiliaFedora
+                        ? onEquipLaFamiliaFedora()
+                        : onStartGame()
+                    }
+                    className="pixel-btn w-full bg-gradient-to-r from-amber-400 to-rose-500 border-2 border-amber-200 text-[#090d16] px-3 py-2 font-pixel text-[10px] font-bold hover:brightness-110 cursor-pointer"
+                  >
+                    🎩 EQUIPAR LA FAMILIA FEDORA
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       {/* 6 UNIFIED LANDS GALLERY */}
       <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-8">
         <div className="flex items-center justify-between mb-3">
@@ -292,35 +379,48 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {TRACKS.map((track) => (
-            <button
-              key={track.id}
-              type="button"
-              onClick={() => onSelectTrackAndPlay(track.id)}
-              className="pixel-box bg-[#0f172a] p-3 text-left hover:border-[#9333ea] transition cursor-pointer group"
-            >
-              <div className="h-24 w-full border border-slate-700 bg-[#090d16] overflow-hidden mb-2 relative">
-                <img
-                  src={track.bgImage}
-                  alt={track.name}
-                  style={{ imageRendering: 'pixelated' }}
-                  className="h-full w-full object-cover group-hover:scale-105 transition"
-                />
-                <span className="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 bg-[#090d16]/90 border border-[#9333ea] text-purple-200">
-                  {track.isNftLand ? 'NFT LAND' : 'F2P BASE'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <div className="font-bold text-xs text-white">{track.name}</div>
-                <span className="text-[10px] text-amber-300 font-bold">
-                  {track.affinityTraits.join(' / ')}
-                </span>
-              </div>
-              <div className="text-[11px] text-slate-400 mt-0.5 truncate">
-                {track.subtitle}
-              </div>
-            </button>
-          ))}
+          {TRACKS.map((track) => {
+            const diffClass =
+              track.difficulty === 'EASY'
+                ? 'border-emerald-400 text-emerald-300'
+                : track.difficulty === 'MEDIUM'
+                ? 'border-amber-400 text-amber-300'
+                : 'border-rose-400 text-rose-300';
+            return (
+              <button
+                key={track.id}
+                type="button"
+                onClick={() => onSelectTrackAndPlay(track.id)}
+                className="pixel-box bg-[#0f172a] p-3 text-left hover:border-[#9333ea] transition cursor-pointer group"
+              >
+                <div className="h-24 w-full border border-slate-700 bg-[#090d16] overflow-hidden mb-2 relative">
+                  <img
+                    src={track.bgImage}
+                    alt={track.name}
+                    style={{ imageRendering: 'pixelated' }}
+                    className="h-full w-full object-cover group-hover:scale-105 transition"
+                  />
+                  <span className="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 bg-[#090d16]/90 border border-[#9333ea] text-purple-200">
+                    {track.isNftLand ? 'NFT LAND' : 'F2P BASE'}
+                  </span>
+                  <span
+                    className={`absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 bg-[#090d16]/90 border ${diffClass}`}
+                  >
+                    {track.difficulty}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-bold text-xs text-white">{track.name}</div>
+                  <span className="text-[10px] text-amber-300 font-bold">
+                    {track.affinityTraits.join(' / ')}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                  {track.subtitle}
+                </div>
+              </button>
+            );
+          })}
         </div>
       </section>
 
