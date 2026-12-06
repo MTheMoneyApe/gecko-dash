@@ -44,6 +44,7 @@ import {
   Box,
   Swords,
   Coins,
+  Eye,
 } from 'lucide-react';
 
 interface RaceCanvasProps {
@@ -74,10 +75,11 @@ interface RaceCanvasProps {
   onVerifyRecord: (result: RaceResult, walletAddress: string, signature: string) => void;
   pvpMatch?: {
     rules: PvpRules;
-    role: 'HOST' | 'GUEST' | 'SIMULATED';
+    role: 'HOST' | 'GUEST' | 'SIMULATED' | 'SPECTATOR';
     peerSession: PvpPeerSession | null;
   } | null;
   onExitPvp?: () => void;
+  onStreamEvent?: (text: string) => void;
   t: TranslationDict;
 }
 
@@ -165,12 +167,17 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   onVerifyRecord,
   pvpMatch = null,
   onExitPvp,
+  onStreamEvent,
   t,
 }) => {
   const { connection } = useConnection();
   const { connected, publicKey, signMessage, sendTransaction } = useWallet();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [raceStatus, setRaceStatus] = useState<'IDLE' | 'RACING' | 'FINISHED'>('IDLE');
+  const isSpectator = pvpMatch?.role === 'SPECTATOR';
+  const [spectatorStandings, setSpectatorStandings] = useState<
+    { id: string; name: string; distanceM: number }[]
+  >([]);
 
   const activeDurationMs = pvpMatch
     ? pvpMatch.rules.durationSeconds * 1000
@@ -349,7 +356,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     timeScaleRef.current = 0.18;
     setBulletTimeActive(true);
     soundEngine.playSlowMo();
-  }, []);
+    onStreamEvent?.('⚡ Bullet Time activado — apuntando objetivo...');
+  }, [onStreamEvent]);
 
   const dismissBulletTime = useCallback(() => {
     timeScaleRef.current = 1.0;
@@ -447,6 +455,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       }
 
       const targetRival = st.rivals.find((r) => r.id === targetRivalId) ?? st.rivals[0];
+      onStreamEvent?.(`🎯 ${item.name} lanzado contra ${targetRival?.name ?? 'rival'}!`);
 
       if (item.id === 'red_candle_missile') {
         st.projectiles.push({
@@ -487,7 +496,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         }
       }
     },
-    [pvpMatch]
+    [pvpMatch, onStreamEvent]
   );
 
   const useHeldItem = useCallback(() => {
@@ -538,18 +547,55 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     const rival1 = rivalPool[0] ?? GECKOS[0];
     const rival2 = rivalPool[1] ?? GECKOS[1];
 
-    const pvpRivalAddr =
-      pvpMatch?.role === 'HOST'
-        ? pvpMatch.rules.guestWallet
-        : pvpMatch?.rules.hostWallet;
-    const pvpRivalName = pvpRivalAddr
-      ? `${pvpRivalAddr.slice(0, 4)}...${pvpRivalAddr.slice(-4)}`
-      : '1V1 RIVAL';
+    const myWalletAddr = publicKey?.toBase58() ?? 'DemoPlayer.sol';
+    const participants = pvpMatch?.rules.participants ?? [];
 
-    const rivals: AiRival[] = pvpMatch
-      ? [
+    let pvpRivals: AiRival[] = [];
+    if (pvpMatch) {
+      if (participants.length > 0) {
+        const filtered =
+          pvpMatch.role === 'SPECTATOR'
+            ? participants
+            : participants.filter((p) => {
+                if (pvpMatch.role === 'HOST') return p.role !== 'HOST';
+                return p.wallet !== myWalletAddr;
+              });
+
+        pvpRivals = filtered.map((p, idx) => {
+          const gObj = GECKOS.find((g) => g.id === p.geckoId) ?? rival1;
+          const shortW =
+            p.wallet.length > 10
+              ? `${p.wallet.slice(0, 4)}...${p.wallet.slice(-4)}`
+              : p.wallet;
+          const laneIdx = idx % 3;
+          return {
+            id: p.wallet,
+            name: shortW,
+            gecko: gObj,
+            lane: laneIdx,
+            y: LANE_Y[laneIdx],
+            distanceM: 0,
+            baseSpeedMps: 48 * modifiers.speedMultiplier * 0.98,
+            spinTimer: 0,
+            slowTimer: 0,
+            laneDecisionTimer: 1.2,
+            isPvpRival: true,
+            label: shortW,
+          };
+        });
+      }
+
+      if (pvpRivals.length === 0) {
+        const pvpRivalAddr =
+          pvpMatch.role === 'HOST'
+            ? pvpMatch.rules.guestWallet
+            : pvpMatch.rules.hostWallet;
+        const pvpRivalName = pvpRivalAddr
+          ? `${pvpRivalAddr.slice(0, 4)}...${pvpRivalAddr.slice(-4)}`
+          : '1V1 RIVAL';
+        pvpRivals = [
           {
-            id: 'pvp-rival-1',
+            id: pvpRivalAddr || 'pvp-rival-1',
             name: pvpRivalName,
             gecko: rival1,
             lane: 0,
@@ -560,9 +606,14 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             slowTimer: 0,
             laneDecisionTimer: 1.2,
             isPvpRival: true,
-            label: '1V1 RIVAL',
+            label: pvpRivalName,
           },
-        ]
+        ];
+      }
+    }
+
+    const rivals: AiRival[] = pvpMatch
+      ? pvpRivals
       : gameMode === 'RACE'
       ? [
           {
@@ -649,7 +700,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     setSettledTxSig(null);
     setSettleError(null);
     setRaceStatus('RACING');
-  }, [gecko.id, gameMode, pvpMatch, modifiers.speedMultiplier]);
+  }, [gecko.id, gameMode, pvpMatch, modifiers.speedMultiplier, publicKey]);
 
   // Auto-start when a PvP match is launched from PvpLobbyModal
   useEffect(() => {
@@ -658,18 +709,18 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     }
   }, [pvpMatch, startRace]);
 
-  // PeerJS incoming packet listener for PvP 1v1
+  // PeerJS incoming packet listener for PvP (up to 5 racers + spectator)
   useEffect(() => {
     const session = pvpMatch?.peerSession;
     if (!session) return;
 
-    const handler = (raw: unknown) => {
-      const packet = raw as PvpPacket;
+    const unsubscribe = session.subscribe((packet: PvpPacket) => {
       const st = stateRef.current;
-      const rival = st.rivals[0];
-      if (!packet || !rival) return;
 
       if (packet.type === 'STATE') {
+        const rival =
+          st.rivals.find((r) => r.id === packet.state.wallet) ?? st.rivals[0];
+        if (!rival) return;
         rival.lane = packet.state.lane;
         rival.distanceM = packet.state.distanceM;
         rival.spinTimer = packet.state.isSpinning ? 0.6 : 0;
@@ -677,7 +728,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         if (foundGecko) rival.gecko = foundGecko;
         setPvpRivalScore({ distanceM: packet.state.distanceM, score: packet.state.score });
       } else if (packet.type === 'ATTACK') {
-        if (st.warpTimer <= 0) {
+        if (!isSpectator && st.warpTimer <= 0) {
           if (st.hasShield) {
             st.hasShield = false;
             st.bonusScore += 150;
@@ -689,15 +740,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       } else if (packet.type === 'FINISH') {
         setPvpRivalScore({ distanceM: packet.distanceM, score: packet.score });
       }
-    };
-
-    const peerAny = session.peer as unknown as {
-      _connections?: Map<string, { on: (ev: string, cb: (d: unknown) => void) => void }[]>;
-    };
-    peerAny._connections?.forEach((conns) => {
-      conns.forEach((c) => c.on('data', handler));
     });
-  }, [pvpMatch]);
+
+    return () => {
+      unsubscribe();
+    };
+  }, [pvpMatch, isSpectator]);
 
   const handleSettleWager = async () => {
     if (!pvpMatch?.rules.wagerToken || !connected || !publicKey) {
@@ -799,7 +847,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   // Keyboard controls: Arrows/WS for lanes, Shift for Nitro, E/Enter for Alpha Pod, 1-4/Esc for Bullet Time
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (raceStatus !== 'RACING') return;
+      if (raceStatus !== 'RACING' || isSpectator) return;
 
       if (bulletTimeActive) {
         if (e.key === 'Escape') {
@@ -1000,6 +1048,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               if (obs.insectType === 'beetle') {
                 st.bonusScore += 50;
                 st.nitro = Math.min(100, st.nitro + 10);
+                onStreamEvent?.('🪲 ¡Escarabajo Esmeralda atrapado! +50 PTS');
               } else if (obs.insectType === 'firefly') {
                 st.bonusScore += 25;
                 st.nitro = Math.min(100, st.nitro + 22);
@@ -1136,12 +1185,26 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               )
             : 0;
 
-        // Broadcast PvP state periodically
-        if (pvpMatch?.peerSession && Math.floor(st.animFrame) % 3 === 0) {
+        if (isSpectator && st.rivals.length > 0) {
+          const sorted = [...st.rivals].sort((a, b) => b.distanceM - a.distanceM);
+          st.distanceM = Math.max(st.distanceM, sorted[0].distanceM);
+          if (Math.floor(st.animFrame) % 6 === 0) {
+            setSpectatorStandings(
+              sorted.map((r) => ({
+                id: r.id,
+                name: r.name,
+                distanceM: Math.floor(r.distanceM),
+              }))
+            );
+          }
+        }
+
+        // Broadcast PvP state periodically (racers only)
+        if (!isSpectator && pvpMatch?.peerSession && Math.floor(st.animFrame) % 3 === 0) {
           pvpMatch.peerSession.send({
             type: 'STATE',
             state: {
-              wallet: publicKey?.toBase58() ?? 'Player',
+              wallet: publicKey?.toBase58() ?? 'DemoPlayer.sol',
               geckoId: gecko.id,
               lane: st.lane,
               distanceM: Math.floor(st.distanceM),
@@ -1394,19 +1457,21 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       }
 
       // Draw Player Gecko with detailed PFP traits + equipped collectible
-      drawDetailedPixelGecko(ctx, {
-        gecko,
-        x: px,
-        y: st.y - 8,
-        scale: 3.1,
-        animFrame: st.animFrame,
-        isNitro: (st.isNitro && st.nitro > 1) || st.warpTimer > 0,
-        isJumping: Math.abs(LANE_Y[st.lane] - st.y) > 8,
-        isSpinning: st.spinTimer > 0,
-        hasShield: st.hasShield,
-        hasMagnet: st.magnetTimer > 0,
-        equippedCollectibleId: equippedCollectible?.collectibleId ?? null,
-      });
+      if (!isSpectator) {
+        drawDetailedPixelGecko(ctx, {
+          gecko,
+          x: px,
+          y: st.y - 8,
+          scale: 3.1,
+          animFrame: st.animFrame,
+          isNitro: (st.isNitro && st.nitro > 1) || st.warpTimer > 0,
+          isJumping: Math.abs(LANE_Y[st.lane] - st.y) > 8,
+          isSpinning: st.spinTimer > 0,
+          hasShield: st.hasShield,
+          hasMagnet: st.magnetTimer > 0,
+          equippedCollectibleId: equippedCollectible?.collectibleId ?? null,
+        });
+      }
 
       // Bangkok Rain Effect
       if (activeTrack.hasRain) {
@@ -1474,7 +1539,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           )}
           <h2 className="font-pixel text-xs sm:text-sm text-[#22c55e]">
             {pvpMatch
-              ? `PVP 1V1 (${pvpMatch.rules.durationSeconds}s)`
+              ? isSpectator
+                ? `👁️ ${t.spectator.liveBanner} (${pvpMatch.rules.durationSeconds}s)`
+                : `PVP ARENA (${pvpMatch.rules.durationSeconds}s)`
               : gameMode === 'RACE'
               ? t.race.titleRace
               : t.race.titleTraining}
@@ -1489,9 +1556,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               {!pvpMatch.rules.allowNftTraits && ' • IGUALADO'}
             </span>
           )}
-          {(gameMode === 'RACE' || pvpMatch) && raceStatus === 'RACING' && (
+          {(gameMode === 'RACE' || pvpMatch) && raceStatus === 'RACING' && !isSpectator && (
             <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-400/20 border border-amber-400 text-amber-300">
-              POS: {hud.placement}°/{pvpMatch ? 2 : 3}
+              POS: {hud.placement}°/{pvpMatch ? Math.max(2, pvpMatch.rules.participants?.length ?? 2) : 3}
             </span>
           )}
           {hud.hasShield && (
@@ -1950,56 +2017,83 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         )}
       </div>
 
-      {/* Large Touch Controls for Solana Seeker Mobile: Lane Up/Down, [SHIFT] NITRO, [E] ITEM */}
-      <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        <button
-          type="button"
-          onClick={() => moveLane(-1)}
-          disabled={raceStatus !== 'RACING'}
-          className="pixel-btn py-3.5 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
-        >
-          <ChevronUp className="h-5 w-5" /> SUBIR
-        </button>
+      {/* Spectator Mode Live Standings OR Touch Controls */}
+      {isSpectator ? (
+        <div className="mt-3 p-3 border-2 border-cyan-400 bg-[#090d16] space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-cyan-300 font-pixel text-[11px]">
+              <Eye className="h-4 w-4 animate-pulse" />
+              <span>{t.spectator.liveBanner}</span>
+            </div>
+            <span className="text-[10px] text-slate-400">{t.spectator.controlsHidden}</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+            {spectatorStandings.map((racer, idx) => (
+              <div
+                key={racer.id}
+                className="p-2 border border-slate-700 bg-slate-900/90 flex items-center justify-between text-xs"
+              >
+                <span className="font-bold text-[#22c55e] truncate">
+                  {idx + 1}° {racer.name}
+                </span>
+                <span className="font-mono text-cyan-300 text-[11px]">
+                  {racer.distanceM}m
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <button
+            type="button"
+            onClick={() => moveLane(-1)}
+            disabled={raceStatus !== 'RACING'}
+            className="pixel-btn py-3.5 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
+          >
+            <ChevronUp className="h-5 w-5" /> SUBIR
+          </button>
 
-        <button
-          type="button"
-          onMouseDown={() => activateNitro(true)}
-          onMouseUp={() => activateNitro(false)}
-          onMouseLeave={() => activateNitro(false)}
-          onTouchStart={(e) => {
-            e.preventDefault();
-            activateNitro(true);
-          }}
-          onTouchEnd={() => activateNitro(false)}
-          disabled={raceStatus !== 'RACING'}
-          className="pixel-btn py-3.5 bg-[#9333ea] border-2 border-purple-400 text-white font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
-        >
-          <Zap className="h-4 w-4 fill-current" /> [SHIFT] NITRO
-        </button>
+          <button
+            type="button"
+            onMouseDown={() => activateNitro(true)}
+            onMouseUp={() => activateNitro(false)}
+            onMouseLeave={() => activateNitro(false)}
+            onTouchStart={(e) => {
+              e.preventDefault();
+              activateNitro(true);
+            }}
+            onTouchEnd={() => activateNitro(false)}
+            disabled={raceStatus !== 'RACING'}
+            className="pixel-btn py-3.5 bg-[#9333ea] border-2 border-purple-400 text-white font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+          >
+            <Zap className="h-4 w-4 fill-current" /> [SHIFT] NITRO
+          </button>
 
-        <button
-          type="button"
-          onClick={useHeldItem}
-          disabled={raceStatus !== 'RACING' || !heldItem}
-          className={`pixel-btn py-3.5 border-2 font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer ${
-            heldItem
-              ? 'bg-amber-400 border-amber-200 text-[#090d16] hover:bg-amber-300'
-              : 'bg-slate-800 border-slate-600 text-slate-300'
-          }`}
-        >
-          <Box className="h-4 w-4" />
-          <span>{heldItem ? `[E] ${heldItem.shortLabel}` : '[E] OBJETO'}</span>
-        </button>
+          <button
+            type="button"
+            onClick={useHeldItem}
+            disabled={raceStatus !== 'RACING' || !heldItem}
+            className={`pixel-btn py-3.5 border-2 font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer ${
+              heldItem
+                ? 'bg-amber-400 border-amber-200 text-[#090d16] hover:bg-amber-300'
+                : 'bg-slate-800 border-slate-600 text-slate-300'
+            }`}
+          >
+            <Box className="h-4 w-4" />
+            <span>{heldItem ? `[E] ${heldItem.shortLabel}` : '[E] OBJETO'}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => moveLane(1)}
-          disabled={raceStatus !== 'RACING'}
-          className="pixel-btn py-3.5 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
-        >
-          <ChevronDown className="h-5 w-5" /> BAJAR
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => moveLane(1)}
+            disabled={raceStatus !== 'RACING'}
+            className="pixel-btn py-3.5 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
+          >
+            <ChevronDown className="h-5 w-5" /> BAJAR
+          </button>
+        </div>
+      )}
 
       {/* Leaderboard */}
       <div className="mt-4 pt-3 border-t border-slate-800">

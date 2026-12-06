@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
-import { Sparkles, Gamepad2, Swords, Home, Play, Car, Trophy, Volume2 } from 'lucide-react';
+import { Sparkles, Gamepad2, Swords, Home, Play, Car, Trophy, Volume2, Droplets } from 'lucide-react';
+import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import type { AppTab, SandboxMode } from '../types/game';
 import type { Locale, TranslationDict } from '../i18n/translations';
+import { useSolanaNetwork } from '../contexts/SolanaNetworkContext';
+import { requestDevnetAirdrop } from '../services/pvpService';
 
 interface HeaderBarProps {
   sandboxMode: SandboxMode;
@@ -29,8 +32,28 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onOpenAudio,
   t,
 }) => {
+  const { connection } = useConnection();
+  const { connected, publicKey } = useWallet();
+  const { network, setNetwork } = useSolanaNetwork();
   const [bannerError, setBannerError] = useState(false);
   const [pfpError, setPfpError] = useState(false);
+  const [airdropping, setAirdropping] = useState(false);
+  const [airdropMsg, setAirdropMsg] = useState<string | null>(null);
+
+  const handleFaucet = async () => {
+    if (!connected || !publicKey || airdropping) return;
+    setAirdropping(true);
+    setAirdropMsg(null);
+    try {
+      await requestDevnetAirdrop(connection, publicKey);
+      setAirdropMsg(t.network.faucetOk);
+    } catch {
+      setAirdropMsg(t.network.faucetErr);
+    } finally {
+      setAirdropping(false);
+      setTimeout(() => setAirdropMsg(null), 3500);
+    }
+  };
 
   const tabs: { id: AppTab; label: string; icon: React.ReactNode }[] = [
     { id: 'home', label: t.nav.home, icon: <Home className="h-3.5 w-3.5" /> },
@@ -107,6 +130,47 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Solana Network Selector: DEVNET | MAINNET */}
+            <div className="flex items-center bg-[#090d16]/95 border-2 border-slate-700 p-0.5 text-[10px] font-bold">
+              <button
+                type="button"
+                onClick={() => setNetwork('devnet')}
+                className={`px-2 py-1 cursor-pointer transition ${
+                  network === 'devnet'
+                    ? 'bg-amber-400 text-[#090d16]'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {t.network.devnet}
+              </button>
+              <button
+                type="button"
+                onClick={() => setNetwork('mainnet-beta')}
+                className={`px-2 py-1 cursor-pointer transition ${
+                  network === 'mainnet-beta'
+                    ? 'bg-[#9333ea] text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {t.network.mainnet}
+              </button>
+            </div>
+
+            {network === 'devnet' && connected && publicKey && (
+              <button
+                type="button"
+                disabled={airdropping}
+                onClick={() => void handleFaucet()}
+                className="pixel-btn bg-amber-400/15 border-2 border-amber-400 text-amber-300 px-2 py-1 text-[10px] font-bold flex items-center gap-1 hover:bg-amber-400/25 cursor-pointer disabled:opacity-50"
+                title={t.network.faucet}
+              >
+                <Droplets className="h-3 w-3" />
+                <span className="hidden lg:inline">
+                  {airdropping ? t.network.faucetSending : '+1 DEVNET SOL'}
+                </span>
+              </button>
+            )}
+
             {/* Language Switcher: EN | ES | 中文 */}
             <div className="flex items-center bg-[#090d16]/95 border-2 border-slate-700 p-0.5 text-[10px] font-bold">
               {(['en', 'es', 'zh'] as Locale[]).map((loc) => (
@@ -148,6 +212,11 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
             <WalletMultiButton className="gecko-wallet-btn" />
           </div>
+          {airdropMsg && (
+            <div className="w-full text-right text-[10px] font-bold text-amber-300 mt-1">
+              {airdropMsg}
+            </div>
+          )}
         </div>
 
         {/* Hero Title & Player PFP */}

@@ -116,6 +116,35 @@ export interface TranslationDict {
     behind: string;
     saveForLater: string;
   };
+  network: {
+    devnet: string;
+    mainnet: string;
+    faucet: string;
+    faucetSending: string;
+    faucetOk: string;
+    faucetErr: string;
+    nonCustodialNote: string;
+  };
+  chat: {
+    title: string;
+    live: string;
+    placeholder: string;
+    send: string;
+    collapse: string;
+    expand: string;
+    empty: string;
+    hostBadge: string;
+    racerBadge: string;
+    spectatorBadge: string;
+    systemBadge: string;
+  };
+  spectator: {
+    liveBanner: string;
+    controlsHidden: string;
+    standings: string;
+    playersCount: string;
+    spectatorsCount: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationDict> = {
@@ -232,6 +261,36 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       behind: 'behind',
       saveForLater: '[ESC] SAVE FOR LATER',
     },
+    network: {
+      devnet: 'DEVNET',
+      mainnet: 'MAINNET',
+      faucet: '+1 DEVNET SOL (FAUCET)',
+      faucetSending: 'AIRDROPPING...',
+      faucetOk: '+1 DEVNET SOL received!',
+      faucetErr: 'Devnet faucet rate-limited. Try again shortly.',
+      nonCustodialNote:
+        'Non-custodial PvP: matches use signMessage agreements + direct onchain settlement (SystemProgram.transfer / SPL) with no intermediary escrow contract.',
+    },
+    chat: {
+      title: 'LIVE STREAM CHAT',
+      live: 'LIVE',
+      placeholder: 'Send a message or reaction...',
+      send: 'SEND',
+      collapse: 'Hide Chat',
+      expand: 'Show Chat',
+      empty: 'No messages yet. Drop a reaction!',
+      hostBadge: 'HOST',
+      racerBadge: 'RACER',
+      spectatorBadge: 'SPECTATOR',
+      systemBadge: 'FEED',
+    },
+    spectator: {
+      liveBanner: 'LIVE SPECTATOR MODE',
+      controlsHidden: 'Watching live room standings — racing controls disabled',
+      standings: 'LIVE STANDINGS',
+      playersCount: 'PLAYERS',
+      spectatorsCount: 'SPECTATORS',
+    },
   },
   es: {
     nav: {
@@ -346,6 +405,36 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       behind: 'detrás',
       saveForLater: '[ESC] GUARDAR PARA DESPUÉS',
     },
+    network: {
+      devnet: 'DEVNET',
+      mainnet: 'MAINNET',
+      faucet: '+1 DEVNET SOL (FAUCET)',
+      faucetSending: 'SOLICITANDO...',
+      faucetOk: '¡+1 DEVNET SOL recibido!',
+      faucetErr: 'Faucet de Devnet limitado. Intenta en unos segundos.',
+      nonCustodialNote:
+        'PvP no custodial: las partidas usan acuerdos firmados con signMessage + liquidación directa onchain (SystemProgram.transfer / SPL) sin contrato escrow intermedio.',
+    },
+    chat: {
+      title: 'CHAT EN VIVO (STREAM)',
+      live: 'EN VIVO',
+      placeholder: 'Envía un mensaje o reacción...',
+      send: 'ENVIAR',
+      collapse: 'Ocultar Chat',
+      expand: 'Abrir Chat',
+      empty: 'Aún no hay mensajes. ¡Manda una reacción!',
+      hostBadge: 'HOST',
+      racerBadge: 'RACER',
+      spectatorBadge: 'ESPECTADOR',
+      systemBadge: 'FEED',
+    },
+    spectator: {
+      liveBanner: 'MODO ESPECTADOR EN VIVO',
+      controlsHidden: 'Viendo posiciones de la sala en vivo — controles desactivados',
+      standings: 'POSICIONES EN VIVO',
+      playersCount: 'JUGADORES',
+      spectatorsCount: 'ESPECTADORES',
+    },
   },
   zh: {
     nav: {
@@ -459,6 +548,36 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       ahead: '前方',
       behind: '后方',
       saveForLater: '[ESC] 暂存道具',
+    },
+    network: {
+      devnet: 'DEVNET 测试网',
+      mainnet: 'MAINNET 主网',
+      faucet: '+1 DEVNET SOL (水龙头)',
+      faucetSending: '领取中...',
+      faucetOk: '已领取 +1 DEVNET SOL！',
+      faucetErr: 'Devnet 水龙头限流中，请稍后再试。',
+      nonCustodialNote:
+        '非托管 PvP：对决采用 signMessage 签名协议 + 链上直接结算 (SystemProgram.transfer / SPL)，无中间托管合约。',
+    },
+    chat: {
+      title: '直播弹幕聊天室',
+      live: '直播中',
+      placeholder: '发送消息或表情反应...',
+      send: '发送',
+      collapse: '收起聊天',
+      expand: '展开聊天',
+      empty: '暂无消息，发个表情互动吧！',
+      hostBadge: '房主',
+      racerBadge: '车手',
+      spectatorBadge: '观众',
+      systemBadge: '战况',
+    },
+    spectator: {
+      liveBanner: '实时观战模式',
+      controlsHidden: '正在观看房间实时排名 — 操控已禁用',
+      standings: '实时排名',
+      playersCount: '车手',
+      spectatorsCount: '观众',
     },
   },
 };

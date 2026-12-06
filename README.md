@@ -44,17 +44,22 @@ Play 100% Free-to-Play with **Rookie House Gecko**, or connect Phantom / Solflar
 | **Bangkok Neon Tokay** | *Gekko gecko* | Southeast Asia | `Neon` • `Drift` | <img src="public/geckos/bangkok-tokay.png" width="56" /> |
 | **Tarentola Rooftop** | *Tarentola mauritanica* | Mediterranean | `Urban` • `Tech` | <img src="public/geckos/tarentola-rooftop.png" width="56" /> |
 
-### 5. CoinGecko Alpha Pods, Animated Insects & Wearables
+### 5. CoinGecko Alpha Pods, Bullet Time Target Selector, Insects & Wearables
 - **3 Animated Insects** with wing-flapping pixel animations: **Golden Cricket** (`+10 pts`), **Neon Firefly** (`+25 pts` + Nitro), and **Emerald Beetle** (`+50 pts`).
 - **CoinGecko Alpha Pods** (emerald-green & gold capsules with glowing gecko/leaf emblem) trigger a roulette weighted by `Item Luck`:
-  - **Throwables**: `Red Candle Missile` (homing), `Rug-Pull Banana` (lane trap), `Gas Fee Shockwave` (AoE slow & obstacle clear).
+  - **Throwables + Tactical Bullet Time**: `Red Candle Missile` (homing), `Rug-Pull Banana` (lane trap), `Gas Fee Shockwave` (AoE slow & obstacle clear). Drawing or activating a throwable triggers **Bullet Time (`0.18x` slow-mo)** and opens a **Target Selector Mini-Menu** listing all active racers, their position, and relative distance (`1`–`4` hotkeys or tap, `[ESC]` to save for later).
   - **Instant Boosts**: `Solana Warp Turbo`, `CoinGecko Shield`, `Liquidity Magnet` (6s).
   - **Permanent Wearables**: `Golden Pit Vipers`, `Solana Jet-Pack`, `CoinGecko Crown`, `Neon Cyber-Scarf`, `Diamond Hands Gloves`, and the official **`La Familia Fedora`** (`@LaFamilia_so` — white fedora with black band and Spanish flag detail, `+5% Handling & +5% Score`) — equippable in **Boost + Look** or **Look Only** mode.
 
-### 6. Onchain 1v1 PvP Mode (`PeerJS` + Solana Wallet Adapter)
-- Host creates a 6-character room code & shareable invite link (`https://geckodash.vercel.app/?pvp=CODE`), locking Land, duration (`30s`–`120s`), Nitro (`Allowed`/`Blocked`), NFTs (`Active`/`Equalized`), and Friendly vs Token Wager mode.
-- Wagers verify live CoinGecko liquidity and onchain Solana balances (`getBalance` / `getParsedTokenAccountsByOwner`), require cryptographic `signMessage` agreement signatures from both Host and Rival, sync attacks & positions in real time over WebRTC (`peerjs`), and support direct SOL settlement (`SystemProgram.transfer`).
-- Includes **"PROBAR DUELO (SIMULAR RIVAL)"** for instant solo testing.
+### 6. 16-Bit Chiptune Audio + YouTube / Spotify Persistent Player
+- **Procedural 16-Bit Web Audio Synth (`soundEngine.ts`)**: Zero-asset synthesized retro SFX (lane jump, insect pickup, Nitro, Alpha Pod roulette, Bullet Time slow-mo, throw, impact, victory jingle) + optional chiptune BGM loop with independent SFX/BGM volume sliders and global mute.
+- **YouTube & Spotify Integration**: Paste any YouTube or Spotify URL (track, playlist, album) or pick from 3 quick Gaming/Synthwave presets inside the Audio modal. A minimizable floating player stays active across tabs and races.
+
+### 7. 5-Player PvP Rooms, Automatic Spectator Mode & Live Stream Chat (`PeerJS` + Solana)
+- **Solana Network Switcher (`DEVNET | MAINNET`)**: Defaults to **`DEVNET`** with a built-in **`+1 DEVNET SOL (FAUCET)`** airdrop button so players and judges can test wagers risk-free, with 1-click switching to **`MAINNET`**.
+- **5-Player Rooms + Auto-Spectator**: Host creates a 6-character room code & shareable invite link (`https://geckodash.vercel.app/?pvp=CODE`), locking Land, duration (`30s`–`120s`), Nitro (`Allowed`/`Blocked`), NFTs (`Active`/`Equalized`), and Friendly vs Token Wager mode. Up to **5 racers** (Host + 4 rivals) join the track; slot 6+ or latecomers automatically enter **Live Spectator Mode** with real-time standings.
+- **Non-Custodial Onchain Wagers**: Wagers verify live CoinGecko liquidity and onchain Solana balances (`getBalance` / `getParsedTokenAccountsByOwner`), require cryptographic `signMessage` agreements, and settle directly onchain (`SystemProgram.transfer` / SPL) with no intermediary escrow contract.
+- **Collapsible Live Stream Chat**: Twitch/Pump.fun-style 16-bit chat with role badges (`HOST`, `RACER`, `SPECTATOR`, `FEED`), 1-click emoji reactions (`🦎`, `🚀`, `🔥`, `💎`, `💀`), PeerJS broadcast in PvP, and live match event feeds in Solo/Training.
 
 ---
 
@@ -69,5 +74,5 @@ npm run dev
 ```
 
 ### Controls
-- **PC / Laptop**: `▲` / `▼` (or `W` / `S`) to switch lanes • `Shift` for Nitro • `E` / `Enter` to use Alpha Pod item.
+- **PC / Laptop**: `▲` / `▼` (or `W` / `S`) to switch lanes • `Shift` for Nitro • `E` / `Enter` to use Alpha Pod item • `1`–`4` / `ESC` in Bullet Time Target Selector.
 - **Mobile / Solana Seeker**: Large tactile buttons for Lane Up/Down, `[SHIFT] NITRO`, and `[E] ITEM`.

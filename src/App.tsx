@@ -10,9 +10,11 @@ import type {
   GeckoTrainingProgress,
   InventoryState,
   LeaderboardEntry,
+  PvpPacket,
   PvpRules,
   RaceResult,
   SandboxMode,
+  StreamChatMessage,
   TrackId,
   TrainableStatKey,
   TrainingSessionResult,
@@ -51,6 +53,7 @@ import { RaceCanvas } from './components/RaceCanvas';
 import { PvpLobbyModal } from './components/PvpLobbyModal';
 import { LandingPage } from './components/LandingPage';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
+import { StreamChatBox } from './components/StreamChatBox';
 import {
   AudioSettingsModal,
   PersistentMediaPlayer,
@@ -100,9 +103,21 @@ export function App() {
   const [activeMedia, setActiveMedia] = useState<MediaEmbed | null>(null);
   const [pvpMatch, setPvpMatch] = useState<{
     rules: PvpRules;
-    role: 'HOST' | 'GUEST' | 'SIMULATED';
+    role: 'HOST' | 'GUEST' | 'SIMULATED' | 'SPECTATOR';
     peerSession: PvpPeerSession | null;
   } | null>(null);
+  const [chatMessages, setChatMessages] = useState<StreamChatMessage[]>([
+    {
+      id: 'welcome-feed',
+      sender: 'GECKO FEED',
+      role: 'SYSTEM',
+      geckoColor: '#22c55e',
+      text: '🦎 Welcome to Gecko Dash Live! Drop reactions or join a 5-player PvP room.',
+      timestamp: Date.now(),
+    },
+  ]);
+  const [pvpRacersCount, setPvpRacersCount] = useState<number>(1);
+  const [pvpSpectatorsCount, setPvpSpectatorsCount] = useState<number>(0);
 
   useEffect(() => {
     const unlock = () => soundEngine.unlockAudio();
@@ -441,14 +456,66 @@ export function App() {
 
   const handleStartPvpMatch = (match: {
     rules: PvpRules;
-    role: 'HOST' | 'GUEST' | 'SIMULATED';
+    role: 'HOST' | 'GUEST' | 'SIMULATED' | 'SPECTATOR';
     peerSession: PvpPeerSession | null;
   }) => {
     setSelectedTrackId(match.rules.landId);
     setGameMode('RACE');
     setPvpLobbyOpen(false);
     setPvpMatch(match);
+    setPvpRacersCount(match.rules.participants?.length ?? 2);
     selectTab('play');
+  };
+
+  useEffect(() => {
+    const session = pvpMatch?.peerSession;
+    if (!session) return;
+    const unsub = session.subscribe((packet: PvpPacket) => {
+      if (packet.type === 'CHAT_MSG') {
+        setChatMessages((prev) => [...prev.slice(-49), packet.message]);
+      } else if (packet.type === 'ROOM_ROSTER') {
+        setPvpRacersCount(packet.racers.length);
+        setPvpSpectatorsCount(packet.spectatorCount);
+      }
+    });
+    return () => {
+      unsub();
+    };
+  }, [pvpMatch]);
+
+  const handleSendChat = (text: string) => {
+    const shortSender = walletAddress
+      ? `${walletAddress.slice(0, 4)}...${walletAddress.slice(-4)}`
+      : selectedGecko.name;
+    const role: StreamChatMessage['role'] = pvpMatch
+      ? pvpMatch.role === 'HOST'
+        ? 'HOST'
+        : pvpMatch.role === 'SPECTATOR'
+        ? 'SPECTATOR'
+        : 'RACER'
+      : 'RACER';
+    const msg: StreamChatMessage = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      sender: shortSender,
+      role,
+      geckoColor: selectedGecko.palette.body,
+      text,
+      timestamp: Date.now(),
+    };
+    setChatMessages((prev) => [...prev.slice(-49), msg]);
+    pvpMatch?.peerSession?.send({ type: 'CHAT_MSG', message: msg });
+  };
+
+  const handleStreamEvent = (text: string) => {
+    const msg: StreamChatMessage = {
+      id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      sender: 'LIVE FEED',
+      role: 'SYSTEM',
+      geckoColor: '#f59e0b',
+      text,
+      timestamp: Date.now(),
+    };
+    setChatMessages((prev) => [...prev.slice(-49), msg]);
   };
 
   const handleExitPvp = () => {
@@ -489,6 +556,7 @@ export function App() {
           initialRoomCode={initialPvpCode}
           selectedGeckoId={selectedGeckoId}
           onStartPvpMatch={handleStartPvpMatch}
+          t={t}
         />
         <AudioSettingsModal
           isOpen={audioModalOpen}
@@ -550,6 +618,16 @@ export function App() {
               onVerifyRecord={handleVerifyRecord}
               pvpMatch={pvpMatch}
               onExitPvp={handleExitPvp}
+              onStreamEvent={handleStreamEvent}
+              t={t}
+            />
+
+            <StreamChatBox
+              messages={chatMessages}
+              onSendMessage={handleSendChat}
+              pvpActive={Boolean(pvpMatch)}
+              racersCount={pvpRacersCount}
+              spectatorsCount={pvpSpectatorsCount}
               t={t}
             />
 
@@ -624,6 +702,15 @@ export function App() {
               <Eye className="h-4 w-4 text-cyan-300 shrink-0" />
               <span>{t.pvpView.spectatorNote}</span>
             </div>
+
+            <StreamChatBox
+              messages={chatMessages}
+              onSendMessage={handleSendChat}
+              pvpActive={Boolean(pvpMatch)}
+              racersCount={pvpRacersCount}
+              spectatorsCount={pvpSpectatorsCount}
+              t={t}
+            />
           </section>
         )}
 
@@ -642,6 +729,7 @@ export function App() {
         initialRoomCode={initialPvpCode}
         selectedGeckoId={selectedGeckoId}
         onStartPvpMatch={handleStartPvpMatch}
+        t={t}
       />
 
       <AudioSettingsModal

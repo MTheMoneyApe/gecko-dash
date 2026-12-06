@@ -4,19 +4,24 @@ import type {
   GeckoId,
   PvpDuration,
   PvpPacket,
+  PvpRoomParticipant,
   PvpRules,
   PvpWagerMode,
   PvpWagerToken,
   TrackId,
 } from '../types/game';
-import { TRACKS } from '../data/gameData';
+import type { TranslationDict } from '../i18n/translations';
+import { GECKOS, TRACKS } from '../data/gameData';
 import { fetchLiveSolanaToken, formatUsdPrice } from '../services/coingeckoService';
+import { useSolanaNetwork } from '../contexts/SolanaNetworkContext';
 import {
+  MAX_PVP_RACERS,
   checkSolanaTokenBalance,
   connectGuestPeer,
   createHostPeer,
   extractRoomCode,
   generateRoomCode,
+  requestDevnetAirdrop,
   signPvpAgreement,
   type PvpPeerSession,
 } from '../services/pvpService';
@@ -32,6 +37,9 @@ import {
   Sparkles,
   Bot,
   Users,
+  Eye,
+  Droplets,
+  Play,
 } from 'lucide-react';
 
 interface PvpLobbyModalProps {
@@ -41,9 +49,10 @@ interface PvpLobbyModalProps {
   selectedGeckoId: GeckoId;
   onStartPvpMatch: (params: {
     rules: PvpRules;
-    role: 'HOST' | 'GUEST' | 'SIMULATED';
+    role: 'HOST' | 'GUEST' | 'SIMULATED' | 'SPECTATOR';
     peerSession: PvpPeerSession | null;
   }) => void;
+  t: TranslationDict;
 }
 
 const DURATIONS: PvpDuration[] = [30, 60, 90, 120];
@@ -63,9 +72,11 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   initialRoomCode,
   selectedGeckoId,
   onStartPvpMatch,
+  t,
 }) => {
   const { connection } = useConnection();
   const { connected, publicKey, signMessage } = useWallet();
+  const { network, setNetwork } = useSolanaNetwork();
 
   const [tab, setTab] = useState<'HOST' | 'JOIN'>(initialRoomCode ? 'JOIN' : 'HOST');
   const [roomCode] = useState<string>(() => generateRoomCode());
@@ -80,6 +91,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   const [wagerAmount, setWagerAmount] = useState<number>(0.1);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const [checkingBalance, setCheckingBalance] = useState(false);
+  const [airdropping, setAirdropping] = useState(false);
 
   const [hostSignature, setHostSignature] = useState<string | undefined>(undefined);
   const [hostRoomActive, setHostRoomActive] = useState(false);
@@ -87,13 +99,21 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // 5-player roster & spectator state
+  const [racers, setRacers] = useState<PvpRoomParticipant[]>([]);
+  const [spectatorCount, setSpectatorCount] = useState<number>(0);
+
   // Join tab state
   const [joinInput, setJoinInput] = useState(initialRoomCode ?? '');
   const [joinedRules, setJoinedRules] = useState<PvpRules | null>(null);
   const [guestSignature, setGuestSignature] = useState<string | undefined>(undefined);
+  const [guestConfirmed, setGuestConfirmed] = useState(false);
+  const [assignedSpectator, setAssignedSpectator] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
 
   const peerSessionRef = React.useRef<PvpPeerSession | null>(null);
+  const racersRef = React.useRef<PvpRoomParticipant[]>([]);
+  racersRef.current = racers;
 
   useEffect(() => {
     if (initialRoomCode) {
@@ -187,7 +207,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
 
   const triggerCountdownAndStart = (
     finalRules: PvpRules,
-    role: 'HOST' | 'GUEST' | 'SIMULATED',
+    role: 'HOST' | 'GUEST' | 'SIMULATED' | 'SPECTATOR',
     session: PvpPeerSession | null
   ) => {
     setCountdown(3);
@@ -202,6 +222,24 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
         setCountdown(c);
       }
     }, 800);
+  };
+
+  const handleDevnetAirdrop = async () => {
+    if (!connected || !publicKey) {
+      setErrorMsg('Conecta tu wallet primero para recibir +1 DEVNET SOL.');
+      return;
+    }
+    setAirdropping(true);
+    setErrorMsg(null);
+    try {
+      await requestDevnetAirdrop(connection, publicKey);
+      setStatusMsg(t.network.faucetOk);
+      setWalletBalance(null);
+    } catch {
+      setErrorMsg(t.network.faucetErr);
+    } finally {
+      setAirdropping(false);
+    }
   };
 
   const handleCreateHostRoom = async () => {
@@ -234,22 +272,31 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     }
 
     peerSessionRef.current?.close();
+    const initialHostParticipant: PvpRoomParticipant = {
+      peerId: 'host',
+      wallet: myWalletStr,
+      geckoId: selectedGeckoId,
+      role: 'HOST',
+      signed: Boolean(rules.hostSignature),
+    };
+    setRacers([initialHostParticipant]);
+    setSpectatorCount(0);
+
     const session = createHostPeer({
       roomCode: rules.roomCode,
-      onGuestConnected: () => {
-        setStatusMsg('¡Rival conectado! Sincronizando reglas...');
-        session.send({ type: 'RULES_SYNC', rules });
+      hostWallet: myWalletStr,
+      hostGeckoId: selectedGeckoId,
+      getRules: () => ({
+        ...rules,
+        participants: racersRef.current,
+      }),
+      onRosterChange: (nextRacers, nextSpectators) => {
+        setRacers(nextRacers);
+        setSpectatorCount(nextSpectators);
       },
       onPacket: (packet: PvpPacket) => {
         if (packet.type === 'GUEST_JOIN') {
-          const finalRules: PvpRules = {
-            ...rules,
-            guestWallet: packet.wallet,
-            guestSignature: packet.guestSignature,
-          };
-          setStatusMsg('¡Rival listo y verificado! Iniciando cuenta atrás...');
-          session.send({ type: 'COUNTDOWN_START', startAtMs: Date.now() + 2400 });
-          triggerCountdownAndStart(finalRules, 'HOST', session);
+          setStatusMsg(`¡Corredor conectado! (${racersRef.current.length}/${MAX_PVP_RACERS})`);
         }
       },
       onError: (err) => setErrorMsg(err),
@@ -257,7 +304,26 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
 
     peerSessionRef.current = session;
     setHostRoomActive(true);
-    setStatusMsg(`Sala ${rules.roomCode} abierta. Esperando al rival...`);
+    setStatusMsg(`Sala ${rules.roomCode} abierta (1/5). Comparte el enlace para invitar hasta 4 rivales y espectadores.`);
+  };
+
+  const handleLaunchHostRace = () => {
+    const session = peerSessionRef.current;
+    if (!session) return;
+    const currentRacers = racersRef.current;
+    const firstGuest = currentRacers.find((r) => r.role === 'RACER');
+    const finalRules: PvpRules = {
+      ...buildCurrentHostRules(),
+      guestWallet: firstGuest?.wallet ?? '',
+      participants: currentRacers,
+    };
+    session.markMatchStarted?.();
+    session.send({
+      type: 'COUNTDOWN_START',
+      startAtMs: Date.now() + 2400,
+      participants: currentRacers,
+    });
+    triggerCountdownAndStart(finalRules, 'HOST', session);
   };
 
   const handleCopyInviteLink = async () => {
@@ -278,24 +344,51 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       return;
     }
     setErrorMsg(null);
+    setAssignedSpectator(false);
+    setGuestConfirmed(false);
     setStatusMsg(`Conectando a sala ${code}...`);
     peerSessionRef.current?.close();
 
     const session = connectGuestPeer({
       roomCode: code,
       onConnected: () => {
-        setStatusMsg('Conectado al Host. Esperando reglas de la sala...');
+        setStatusMsg('Conectado al Host. Sincronizando sala...');
       },
       onPacket: (packet: PvpPacket) => {
         if (packet.type === 'RULES_SYNC') {
           setJoinedRules(packet.rules);
-          setStatusMsg('Reglas recibidas. Revisa las condiciones y confirma.');
+          setStatusMsg('Reglas recibidas. Revisa las condiciones y confirma tu cupo.');
+        } else if (packet.type === 'ROOM_ROSTER') {
+          setRacers(packet.racers);
+          setSpectatorCount(packet.spectatorCount);
+          if (packet.rules) {
+            setJoinedRules(packet.rules);
+          }
+          if (packet.assignedRole === 'spectator') {
+            setAssignedSpectator(true);
+            setStatusMsg(
+              packet.matchStarted
+                ? 'La carrera ya inició. Entraste en Modo Espectador automático.'
+                : 'Sala llena (5/5 corredores). Entraste en Modo Espectador automático.'
+            );
+          }
         } else if (packet.type === 'COUNTDOWN_START') {
           setJoinedRules((curr) => {
             if (curr) {
+              const updatedRules: PvpRules = {
+                ...curr,
+                guestWallet: myWalletStr,
+                guestSignature,
+                participants: packet.participants ?? racersRef.current,
+              };
+              const isSpec =
+                assignedSpectator ||
+                !(packet.participants ?? racersRef.current).some(
+                  (p) => p.wallet === myWalletStr && p.role !== 'SPECTATOR'
+                );
               triggerCountdownAndStart(
-                { ...curr, guestWallet: myWalletStr, guestSignature },
-                'GUEST',
+                updatedRules,
+                isSpec ? 'SPECTATOR' : 'GUEST',
                 session
               );
             }
@@ -307,6 +400,18 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     });
 
     peerSessionRef.current = session;
+  };
+
+  const handleEnterSpectatorMode = () => {
+    if (!joinedRules || !peerSessionRef.current) return;
+    onStartPvpMatch({
+      rules: {
+        ...joinedRules,
+        participants: racersRef.current,
+      },
+      role: 'SPECTATOR',
+      peerSession: peerSessionRef.current,
+    });
   };
 
   const handleConfirmGuestJoin = async () => {
@@ -346,7 +451,8 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       guestSignature: sig,
       geckoId: selectedGeckoId,
     });
-    setStatusMsg('Firma enviada al Host. Esperando inicio...');
+    setGuestConfirmed(true);
+    setStatusMsg('¡Cupo confirmado! Esperando a que el Host inicie la carrera...');
   };
 
   const handleSimulateSoloDuel = () => {
@@ -364,6 +470,10 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     peerSessionRef.current = null;
     setHostRoomActive(false);
     setJoinedRules(null);
+    setAssignedSpectator(false);
+    setGuestConfirmed(false);
+    setRacers([]);
+    setSpectatorCount(0);
     setCountdown(null);
     onClose();
   };
@@ -374,20 +484,57 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 overflow-y-auto">
       <div className="w-full max-w-2xl pixel-box-purple bg-[#0f172a] p-4 sm:p-5 relative my-6">
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
           <div className="flex items-center gap-2">
             <Swords className="h-5 w-5 text-[#22c55e]" />
             <h2 className="font-pixel text-xs sm:text-sm text-white">
-              MODO PVP 1V1 (SOLANA P2P)
+              MODO PVP ARENA (5P • SOLANA P2P)
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            className="p-1 text-slate-400 hover:text-white cursor-pointer"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center bg-[#090d16] border border-slate-700 p-0.5 text-[10px] font-bold">
+              <button
+                type="button"
+                onClick={() => setNetwork('devnet')}
+                className={`px-2 py-0.5 cursor-pointer ${
+                  network === 'devnet'
+                    ? 'bg-amber-400 text-[#090d16]'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {t.network.devnet}
+              </button>
+              <button
+                type="button"
+                onClick={() => setNetwork('mainnet-beta')}
+                className={`px-2 py-0.5 cursor-pointer ${
+                  network === 'mainnet-beta'
+                    ? 'bg-[#9333ea] text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {t.network.mainnet}
+              </button>
+            </div>
+            {network === 'devnet' && (
+              <button
+                type="button"
+                disabled={airdropping}
+                onClick={() => void handleDevnetAirdrop()}
+                className="pixel-btn bg-amber-400/15 border border-amber-400 text-amber-300 px-2 py-1 text-[10px] font-bold flex items-center gap-1 hover:bg-amber-400/25 cursor-pointer disabled:opacity-50"
+              >
+                <Droplets className="h-3 w-3" />
+                <span>{airdropping ? t.network.faucetSending : t.network.faucet}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleClose}
+              className="p-1 text-slate-400 hover:text-white cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* Synchronized Countdown Overlay */}
@@ -649,23 +796,93 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                         {checkingBalance ? 'Verificando...' : 'Verificar Saldo'}
                       </button>
                     </div>
+
+                    <div className="p-2 border border-cyan-500/40 bg-cyan-950/25 text-[10px] text-cyan-200 leading-relaxed">
+                      <ShieldCheck className="h-3.5 w-3.5 inline mr-1 text-cyan-300" />
+                      {t.network.nonCustodialNote}
+                    </div>
                   </div>
                 )}
 
-                {/* Room Code & Invite Link */}
+                {/* Room Code, 5-Slot Roster & Invite Link */}
                 {hostRoomActive ? (
-                  <div className="p-3 border-2 border-[#22c55e] bg-[#22c55e]/10 flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="text-[10px] text-slate-300">CÓDIGO DE SALA:</div>
-                      <div className="font-pixel text-base text-[#22c55e]">{roomCode}</div>
+                  <div className="p-3 border-2 border-[#22c55e] bg-[#22c55e]/10 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[10px] text-slate-300">CÓDIGO DE SALA:</div>
+                        <div className="font-pixel text-base text-[#22c55e]">{roomCode}</div>
+                      </div>
+                      <div className="flex items-center gap-3 text-[11px] font-bold">
+                        <span className="px-2 py-1 bg-[#090d16] border border-[#22c55e]/60 text-[#22c55e]">
+                          {t.spectator.playersCount}: {racers.length}/{MAX_PVP_RACERS}
+                        </span>
+                        <span className="px-2 py-1 bg-[#090d16] border border-cyan-400/50 text-cyan-300 flex items-center gap-1">
+                          <Eye className="h-3.5 w-3.5" /> {spectatorCount} {t.spectator.spectatorsCount}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyInviteLink()}
+                        className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-3 py-2 font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {copiedLink ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                        <span>{copiedLink ? 'ENLACE COPIADO' : 'COPIAR ENLACE DE DUELO'}</span>
+                      </button>
                     </div>
+
+                    {/* 5 Racer Slots */}
+                    <div className="grid grid-cols-1 sm:grid-cols-5 gap-1.5">
+                      {Array.from({ length: MAX_PVP_RACERS }).map((_, idx) => {
+                        const p = racers[idx];
+                        const geckoObj = p ? GECKOS.find((g) => g.id === p.geckoId) : null;
+                        return (
+                          <div
+                            key={idx}
+                            className={`p-2 border text-[10px] ${
+                              p
+                                ? 'border-[#22c55e] bg-[#090d16] text-white'
+                                : 'border-dashed border-slate-700 bg-[#090d16]/50 text-slate-500'
+                            }`}
+                          >
+                            <div className="font-bold flex items-center justify-between">
+                              <span>SLOT {idx + 1}</span>
+                              {p && (
+                                <span className="text-[9px] text-[#22c55e]">
+                                  {p.role === 'HOST' ? 'HOST' : 'OK'}
+                                </span>
+                              )}
+                            </div>
+                            {p ? (
+                              <>
+                                <div className="truncate font-mono text-[9px] text-slate-300 mt-0.5">
+                                  {p.wallet.length > 10
+                                    ? `${p.wallet.slice(0, 4)}...${p.wallet.slice(-4)}`
+                                    : p.wallet}
+                                </div>
+                                <div className="truncate text-[9px] text-purple-300">
+                                  {geckoObj?.name ?? p.geckoId}
+                                </div>
+                              </>
+                            ) : (
+                              <div className="text-[9px] mt-1">Esperando...</div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
                     <button
                       type="button"
-                      onClick={() => void handleCopyInviteLink()}
-                      className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-3 py-2 font-bold flex items-center gap-1.5 cursor-pointer"
+                      disabled={racers.length < 2}
+                      onClick={handleLaunchHostRace}
+                      className="pixel-btn w-full py-2.5 bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] font-pixel text-[11px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-45"
                     >
-                      {copiedLink ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                      <span>{copiedLink ? 'ENLACE COPIADO' : 'COPIAR ENLACE DE RETO'}</span>
+                      <Play className="h-4 w-4" />
+                      <span>
+                        {racers.length < 2
+                          ? 'ESPERANDO AL MENOS 1 RIVAL (1/5)...'
+                          : `INICIAR CARRERA PVP (${racers.length}/5)`}
+                      </span>
                     </button>
                   </div>
                 ) : (
@@ -717,10 +934,21 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                 </div>
 
                 {joinedRules && (
-                  <div className="p-3 border-2 border-[#22c55e] bg-[#090d16] space-y-2">
-                    <div className="font-pixel text-[11px] text-[#22c55e]">
-                      REGLAS BLOQUEADAS POR EL HOST ({joinedRules.roomCode})
+                  <div className="p-3 border-2 border-[#22c55e] bg-[#090d16] space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-pixel text-[11px] text-[#22c55e]">
+                        REGLAS DEL HOST ({joinedRules.roomCode})
+                      </div>
+                      <div className="flex items-center gap-2 text-[10px] font-bold">
+                        <span className="text-[#22c55e]">
+                          {t.spectator.playersCount}: {racers.length}/{MAX_PVP_RACERS}
+                        </span>
+                        <span className="text-cyan-300 flex items-center gap-1">
+                          <Eye className="h-3 w-3" /> {spectatorCount}
+                        </span>
+                      </div>
                     </div>
+
                     <div className="grid grid-cols-2 gap-2 text-[11px]">
                       <div>
                         Tierra:{' '}
@@ -755,13 +983,43 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => void handleConfirmGuestJoin()}
-                      className="pixel-btn w-full py-2.5 bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] font-pixel text-[11px] flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Zap className="h-4 w-4" /> FIRMAR Y ACEPTAR DUELO
-                    </button>
+                    {joinedRules.wagerMode === 'wager' && (
+                      <div className="p-2 border border-cyan-500/40 bg-cyan-950/25 text-[10px] text-cyan-200">
+                        {t.network.nonCustodialNote}
+                      </div>
+                    )}
+
+                    {assignedSpectator ? (
+                      <div className="space-y-2">
+                        <div className="p-2 border border-cyan-400 bg-cyan-950/40 text-cyan-200 text-[11px] flex items-center gap-2">
+                          <Eye className="h-4 w-4 text-cyan-300 shrink-0" />
+                          <span>
+                            Cupo 6+ o carrera en curso — Entraste en <strong>MODO ESPECTADOR</strong> automático.
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleEnterSpectatorMode}
+                          className="pixel-btn w-full py-2.5 bg-cyan-400 border-2 border-cyan-200 text-[#090d16] font-pixel text-[11px] flex items-center justify-center gap-2 cursor-pointer"
+                        >
+                          <Eye className="h-4 w-4" /> ENTRAR COMO ESPECTADOR EN VIVO
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={guestConfirmed}
+                        onClick={() => void handleConfirmGuestJoin()}
+                        className="pixel-btn w-full py-2.5 bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] font-pixel text-[11px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                      >
+                        <Zap className="h-4 w-4" />
+                        <span>
+                          {guestConfirmed
+                            ? 'CUPO CONFIRMADO — ESPERANDO AL HOST...'
+                            : 'FIRMAR Y ACEPTAR DUELO'}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

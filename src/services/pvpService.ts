@@ -6,9 +6,10 @@ import {
   SystemProgram,
   Transaction,
 } from '@solana/web3.js';
-import type { PvpPacket, PvpRules } from '../types/game';
+import type { GeckoId, PvpPacket, PvpRoomParticipant, PvpRules } from '../types/game';
 
 const NATIVE_SOL_MINT = 'So11111111111111111111111111111111111111112';
+export const MAX_PVP_RACERS = 5;
 
 export function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -36,6 +37,14 @@ export function extractRoomCode(input: string): string {
     // Fall back to direct code parsing
   }
   return trimmed.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+}
+
+export async function requestDevnetAirdrop(
+  connection: Connection,
+  publicKey: PublicKey
+): Promise<string> {
+  const sig = await connection.requestAirdrop(publicKey, 1 * LAMPORTS_PER_SOL);
+  return sig;
 }
 
 export async function checkSolanaTokenBalance(
@@ -73,7 +82,7 @@ export function buildPvpAgreementMessage(
       ? `${rules.wagerAmount} ${rules.wagerToken.symbol} (${rules.wagerToken.mintAddress || 'SOL'})`
       : 'FRIENDLY (0)';
   return [
-    `Gecko Dash PvP 1v1 Agreement`,
+    `Gecko Dash PvP Agreement`,
     `Role: ${role}`,
     `Room: ${rules.roomCode}`,
     `Land: ${rules.landId}`,
@@ -98,48 +107,177 @@ export async function signPvpAgreement(
 export interface PvpPeerSession {
   peer: Peer;
   send: (packet: PvpPacket) => void;
+  subscribe: (listener: (packet: PvpPacket) => void) => () => void;
+  markMatchStarted?: () => void;
   close: () => void;
 }
 
 export function createHostPeer(params: {
   roomCode: string;
+  hostWallet: string;
+  hostGeckoId: GeckoId;
+  getRules: () => PvpRules;
   onPacket: (packet: PvpPacket) => void;
-  onGuestConnected: () => void;
+  onRosterChange: (racers: PvpRoomParticipant[], spectatorCount: number) => void;
   onError: (err: string) => void;
 }): PvpPeerSession {
   const peerId = getPvpPeerId(params.roomCode);
   const peer = new Peer(peerId);
-  let activeConn: DataConnection | null = null;
+  const connections = new Map<string, DataConnection>();
+  const listeners = new Set<(packet: PvpPacket) => void>();
 
-  peer.on('connection', (conn) => {
-    activeConn = conn;
-    conn.on('open', () => {
-      params.onGuestConnected();
-    });
-    conn.on('data', (raw) => {
-      if (raw && typeof raw === 'object') {
-        params.onPacket(raw as PvpPacket);
+  let matchStarted = false;
+  let racers: PvpRoomParticipant[] = [
+    {
+      peerId: 'host',
+      wallet: params.hostWallet,
+      geckoId: params.hostGeckoId,
+      role: 'HOST',
+      signed: true,
+    },
+  ];
+  const spectators = new Set<string>();
+
+  const emitLocal = (packet: PvpPacket) => {
+    params.onPacket(packet);
+    listeners.forEach((cb) => cb(packet));
+  };
+
+  const broadcastAll = (packet: PvpPacket, excludePeerId?: string) => {
+    connections.forEach((conn, id) => {
+      if (id !== excludePeerId && conn.open) {
+        conn.send(packet);
       }
     });
+  };
+
+  const broadcastRoster = () => {
+    params.onRosterChange([...racers], spectators.size);
+    broadcastAll({
+      type: 'ROOM_ROSTER',
+      racers: [...racers],
+      spectatorCount: spectators.size,
+      matchStarted,
+    });
+  };
+
+  peer.on('connection', (conn) => {
+    connections.set(conn.peer, conn);
+
+    conn.on('open', () => {
+      const currentRules = params.getRules();
+      const canJoinAsRacer = !matchStarted && racers.length < MAX_PVP_RACERS;
+
+      if (canJoinAsRacer) {
+        conn.send({ type: 'RULES_SYNC', rules: currentRules });
+        conn.send({
+          type: 'ROOM_ROSTER',
+          racers: [...racers],
+          spectatorCount: spectators.size,
+          assignedRole: 'racer',
+          matchStarted,
+          rules: currentRules,
+        });
+      } else {
+        spectators.add(conn.peer);
+        conn.send({
+          type: 'ROOM_ROSTER',
+          racers: [...racers],
+          spectatorCount: spectators.size,
+          assignedRole: 'spectator',
+          matchStarted,
+          rules: { ...currentRules, participants: [...racers] },
+        });
+        broadcastRoster();
+      }
+    });
+
+    conn.on('data', (raw) => {
+      if (!raw || typeof raw !== 'object') return;
+      const packet = raw as PvpPacket;
+
+      if (packet.type === 'GUEST_JOIN') {
+        if (!matchStarted && racers.length < MAX_PVP_RACERS) {
+          const existingIdx = racers.findIndex((r) => r.peerId === conn.peer);
+          const participant: PvpRoomParticipant = {
+            peerId: conn.peer,
+            wallet: packet.wallet,
+            geckoId: packet.geckoId,
+            role: 'RACER',
+            signed: Boolean(packet.guestSignature),
+          };
+          if (existingIdx >= 0) {
+            racers[existingIdx] = participant;
+          } else {
+            racers = [...racers, participant];
+          }
+          broadcastRoster();
+          emitLocal({ ...packet, peerId: conn.peer });
+        } else {
+          spectators.add(conn.peer);
+          conn.send({
+            type: 'ROOM_ROSTER',
+            racers: [...racers],
+            spectatorCount: spectators.size,
+            assignedRole: 'spectator',
+            matchStarted,
+            rules: { ...params.getRules(), participants: [...racers] },
+          });
+          broadcastRoster();
+        }
+        return;
+      }
+
+      if (
+        packet.type === 'STATE' ||
+        packet.type === 'ATTACK' ||
+        packet.type === 'FINISH' ||
+        packet.type === 'CHAT_MSG'
+      ) {
+        broadcastAll(packet, conn.peer);
+        emitLocal(packet);
+      } else {
+        emitLocal(packet);
+      }
+    });
+
+    conn.on('close', () => {
+      connections.delete(conn.peer);
+      racers = racers.filter((r) => r.peerId !== conn.peer);
+      spectators.delete(conn.peer);
+      broadcastRoster();
+    });
+
     conn.on('error', (err) => {
-      params.onError(err?.message ?? 'Error de conexión P2P');
+      params.onError(err?.message ?? 'P2P connection error');
     });
   });
 
   peer.on('error', (err) => {
-    params.onError(err?.message ?? 'Error en sala PeerJS');
+    params.onError(err?.message ?? 'PeerJS room error');
   });
 
   return {
     peer,
     send: (packet: PvpPacket) => {
-      if (activeConn && activeConn.open) {
-        activeConn.send(packet);
+      if (packet.type === 'COUNTDOWN_START') {
+        matchStarted = true;
       }
+      broadcastAll(packet);
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    markMatchStarted: () => {
+      matchStarted = true;
     },
     close: () => {
       try {
-        activeConn?.close();
+        connections.forEach((c) => c.close());
+        connections.clear();
         peer.destroy();
       } catch {
         // Ignore cleanup errors
@@ -156,6 +294,7 @@ export function connectGuestPeer(params: {
 }): PvpPeerSession {
   const peer = new Peer();
   let activeConn: DataConnection | null = null;
+  const listeners = new Set<(packet: PvpPacket) => void>();
 
   peer.on('open', () => {
     const hostId = getPvpPeerId(params.roomCode);
@@ -167,16 +306,18 @@ export function connectGuestPeer(params: {
     });
     conn.on('data', (raw) => {
       if (raw && typeof raw === 'object') {
-        params.onPacket(raw as PvpPacket);
+        const packet = raw as PvpPacket;
+        params.onPacket(packet);
+        listeners.forEach((cb) => cb(packet));
       }
     });
     conn.on('error', (err) => {
-      params.onError(err?.message ?? 'No se pudo conectar a la sala');
+      params.onError(err?.message ?? 'Could not connect to room');
     });
   });
 
   peer.on('error', (err) => {
-    params.onError(err?.message ?? 'Error de conexión PeerJS');
+    params.onError(err?.message ?? 'PeerJS connection error');
   });
 
   return {
@@ -185,6 +326,12 @@ export function connectGuestPeer(params: {
       if (activeConn && activeConn.open) {
         activeConn.send(packet);
       }
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
     close: () => {
       try {

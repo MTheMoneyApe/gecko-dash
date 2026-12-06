@@ -241,6 +241,25 @@ export interface PvpWagerToken {
   image: string;
 }
 
+export type PvpParticipantRole = 'HOST' | 'RACER' | 'SPECTATOR';
+
+export interface PvpRoomParticipant {
+  peerId: string;
+  wallet: string;
+  geckoId: GeckoId;
+  role: PvpParticipantRole;
+  signed?: boolean;
+}
+
+export interface StreamChatMessage {
+  id: string;
+  sender: string;
+  role: 'HOST' | 'RACER' | 'SPECTATOR' | 'SYSTEM';
+  geckoColor: string;
+  text: string;
+  timestamp: number;
+}
+
 export interface PvpRules {
   roomCode: string;
   hostWallet: string;
@@ -254,9 +273,11 @@ export interface PvpRules {
   wagerAmount: number;
   hostSignature?: string;
   guestSignature?: string;
+  participants?: PvpRoomParticipant[];
 }
 
 export interface PvpRivalState {
+  peerId?: string;
   wallet: string;
   geckoId: GeckoId;
   lane: number;
@@ -268,8 +289,23 @@ export interface PvpRivalState {
 
 export type PvpPacket =
   | { type: 'RULES_SYNC'; rules: PvpRules }
-  | { type: 'GUEST_JOIN'; wallet: string; guestSignature?: string; geckoId: GeckoId }
-  | { type: 'COUNTDOWN_START'; startAtMs: number }
+  | {
+      type: 'ROOM_ROSTER';
+      racers: PvpRoomParticipant[];
+      spectatorCount: number;
+      assignedRole?: 'racer' | 'spectator';
+      matchStarted?: boolean;
+      rules?: PvpRules;
+    }
+  | {
+      type: 'GUEST_JOIN';
+      peerId?: string;
+      wallet: string;
+      guestSignature?: string;
+      geckoId: GeckoId;
+    }
+  | { type: 'COUNTDOWN_START'; startAtMs: number; participants?: PvpRoomParticipant[] }
   | { type: 'STATE'; state: PvpRivalState }
   | { type: 'ATTACK'; attackId: 'red_candle_missile' | 'rug_pull_banana' | 'gas_fee_shockwave'; lane: number }
-  | { type: 'FINISH'; distanceM: number; score: number };
+  | { type: 'FINISH'; peerId?: string; wallet?: string; distanceM: number; score: number }
+  | { type: 'CHAT_MSG'; message: StreamChatMessage };
