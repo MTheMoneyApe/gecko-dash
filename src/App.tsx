@@ -51,6 +51,12 @@ import { RaceCanvas } from './components/RaceCanvas';
 import { PvpLobbyModal } from './components/PvpLobbyModal';
 import { LandingPage } from './components/LandingPage';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
+import {
+  AudioSettingsModal,
+  PersistentMediaPlayer,
+  type MediaEmbed,
+} from './components/AudioSettingsModal';
+import { soundEngine } from './utils/soundEngine';
 import { Swords, Eye } from 'lucide-react';
 
 const VALID_TABS: AppTab[] = ['home', 'play', 'garage', 'pvp', 'leaderboard'];
@@ -90,11 +96,23 @@ export function App() {
     getInitialTab(Boolean(initialPvpCode))
   );
   const [pvpLobbyOpen, setPvpLobbyOpen] = useState<boolean>(() => Boolean(initialPvpCode));
+  const [audioModalOpen, setAudioModalOpen] = useState<boolean>(false);
+  const [activeMedia, setActiveMedia] = useState<MediaEmbed | null>(null);
   const [pvpMatch, setPvpMatch] = useState<{
     rules: PvpRules;
     role: 'HOST' | 'GUEST' | 'SIMULATED';
     peerSession: PvpPeerSession | null;
   } | null>(null);
+
+  useEffect(() => {
+    const unlock = () => soundEngine.unlockAudio();
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
 
   const [sandboxMode, setSandboxMode] = useState<SandboxMode>('NFT_HOLDER');
   const [gameMode, setGameMode] = useState<GameMode>('RACE');
@@ -472,6 +490,18 @@ export function App() {
           selectedGeckoId={selectedGeckoId}
           onStartPvpMatch={handleStartPvpMatch}
         />
+        <AudioSettingsModal
+          isOpen={audioModalOpen}
+          onClose={() => setAudioModalOpen(false)}
+          activeMedia={activeMedia}
+          onSelectMedia={setActiveMedia}
+          t={t}
+        />
+        <PersistentMediaPlayer
+          media={activeMedia}
+          onClose={() => setActiveMedia(null)}
+          t={t}
+        />
       </>
     );
   }
@@ -487,6 +517,7 @@ export function App() {
         onSelectTab={selectTab}
         locale={locale}
         onChangeLocale={setLocale}
+        onOpenAudio={() => setAudioModalOpen(true)}
         t={t}
       />
 
@@ -611,6 +642,20 @@ export function App() {
         initialRoomCode={initialPvpCode}
         selectedGeckoId={selectedGeckoId}
         onStartPvpMatch={handleStartPvpMatch}
+      />
+
+      <AudioSettingsModal
+        isOpen={audioModalOpen}
+        onClose={() => setAudioModalOpen(false)}
+        activeMedia={activeMedia}
+        onSelectMedia={setActiveMedia}
+        t={t}
+      />
+
+      <PersistentMediaPlayer
+        media={activeMedia}
+        onClose={() => setActiveMedia(null)}
+        t={t}
       />
     </div>
   );

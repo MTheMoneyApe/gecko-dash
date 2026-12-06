@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Gamepad2, Swords, Home, Play, Car, Trophy } from 'lucide-react';
+import { Sparkles, Gamepad2, Swords, Home, Play, Car, Trophy, Volume2 } from 'lucide-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import type { AppTab, SandboxMode } from '../types/game';
 import type { Locale, TranslationDict } from '../i18n/translations';
@@ -13,6 +13,7 @@ interface HeaderBarProps {
   onSelectTab: (tab: AppTab) => void;
   locale: Locale;
   onChangeLocale: (loc: Locale) => void;
+  onOpenAudio: () => void;
   t: TranslationDict;
 }
 
@@ -25,6 +26,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onSelectTab,
   locale,
   onChangeLocale,
+  onOpenAudio,
   t,
 }) => {
   const [bannerError, setBannerError] = useState(false);
@@ -122,6 +124,16 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={onOpenAudio}
+              className="pixel-btn bg-[#090d16]/90 border-2 border-[#22c55e]/80 text-[#22c55e] px-2.5 py-1.5 text-[10px] font-bold flex items-center gap-1 hover:bg-[#22c55e]/15 cursor-pointer"
+              title={t.audio.title}
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{t.audio.button}</span>
+            </button>
 
             <a
               href="https://x.com/geckodashdotfun"

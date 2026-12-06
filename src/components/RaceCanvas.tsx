@@ -24,6 +24,7 @@ import {
   hasLandAffinity,
 } from '../utils/physics';
 import { drawDetailedPixelGecko } from '../utils/geckoSprites';
+import { soundEngine } from '../utils/soundEngine';
 import { GECKOS, MYSTERY_ITEMS, STAT_LABELS, TRACKS } from '../data/gameData';
 import { settleSolWager, type PvpPeerSession } from '../services/pvpService';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
@@ -98,6 +99,8 @@ interface Obstacle {
 }
 
 interface AiRival {
+  id: string;
+  name: string;
   gecko: Gecko;
   lane: number;
   y: number;
@@ -116,6 +119,7 @@ interface Projectile {
   lane: number;
   vx: number;
   type: 'red_candle';
+  targetRivalId?: string;
   active: boolean;
 }
 
@@ -256,15 +260,20 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   });
 
   const heldItemRef = useRef<MysteryItem | null>(null);
+  const timeScaleRef = useRef<number>(1.0);
+  const [bulletTimeActive, setBulletTimeActive] = useState(false);
+  const [rivalSnapshots, setRivalSnapshots] = useState<
+    { id: string; name: string; position: number; relMeters: number; lane: number }[]
+  >([]);
   const rouletteTimerRef = useRef<number | null>(null);
   const trackImagesRef = useRef<Record<string, HTMLImageElement>>({});
 
   useEffect(() => {
-    TRACKS.forEach((t) => {
-      if (!trackImagesRef.current[t.id]) {
+    TRACKS.forEach((tr) => {
+      if (!trackImagesRef.current[tr.id]) {
         const img = new Image();
-        img.src = t.bgImage;
-        trackImagesRef.current[t.id] = img;
+        img.src = tr.bgImage;
+        trackImagesRef.current[tr.id] = img;
       }
     });
   }, []);
@@ -275,6 +284,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       setLastResult(null);
       setLastTrainingResult(null);
     }
+    timeScaleRef.current = 1.0;
+    setBulletTimeActive(false);
     setHeldItem(null);
     heldItemRef.current = null;
     setRouletteLabel(null);
@@ -293,7 +304,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
   const moveLane = useCallback((delta: -1 | 1) => {
     const st = stateRef.current;
+    const prev = st.lane;
     st.lane = Math.max(0, Math.min(2, st.lane + delta));
+    if (st.lane !== prev) {
+      soundEngine.playJump();
+    }
   }, []);
 
   const activateNitro = useCallback(
@@ -302,10 +317,44 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         stateRef.current.isNitro = false;
         return;
       }
+      if (active && !stateRef.current.isNitro && stateRef.current.nitro > 5) {
+        soundEngine.playNitro();
+      }
       stateRef.current.isNitro = active;
     },
     [nitroAllowed]
   );
+
+  const openBulletTimeSelector = useCallback(() => {
+    const st = stateRef.current;
+    if (st.rivals.length === 0) return;
+
+    const allRacers = [
+      { id: 'player', dist: st.distanceM },
+      ...st.rivals.map((r) => ({ id: r.id, dist: r.distanceM })),
+    ].sort((a, b) => b.dist - a.dist);
+
+    const snaps = st.rivals.map((r) => {
+      const pos = allRacers.findIndex((x) => x.id === r.id) + 1;
+      return {
+        id: r.id,
+        name: r.name,
+        position: pos,
+        relMeters: Math.round(r.distanceM - st.distanceM),
+        lane: r.lane,
+      };
+    });
+
+    setRivalSnapshots(snaps);
+    timeScaleRef.current = 0.18;
+    setBulletTimeActive(true);
+    soundEngine.playSlowMo();
+  }, []);
+
+  const dismissBulletTime = useCallback(() => {
+    timeScaleRef.current = 1.0;
+    setBulletTimeActive(false);
+  }, []);
 
   const rollMysteryItem = useCallback((): MysteryItem => {
     const luckBoost = Math.max(0, (activeStats.itemLuck - 50) * 0.35);
@@ -335,6 +384,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   }, [activeStats.itemLuck, unlockedCollectibles]);
 
   const triggerMysteryRoulette = useCallback(() => {
+    soundEngine.playPodPickup();
     if (rouletteTimerRef.current) {
       window.clearInterval(rouletteTimerRef.current);
       rouletteTimerRef.current = null;
@@ -355,79 +405,111 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           const newlyUnlocked = onUnlockCollectible(chosen.id as CollectibleId);
           setUnlockedBanner(
             newlyUnlocked
-              ? `COLECCIONABLE DESBLOQUEADO: ${chosen.name.toUpperCase()}!`
-              : `COLECCIONABLE ENCONTRADO: ${chosen.name} (+200 PTS)`
+              ? `WEARABLE DESBLOQUEADO: ${chosen.name.toUpperCase()}!`
+              : `ALPHA POD: ${chosen.name} (+200 PTS)`
           );
           stateRef.current.bonusScore += 200;
           window.setTimeout(() => setUnlockedBanner(null), 4000);
         } else {
           setHeldItem(chosen);
           heldItemRef.current = chosen;
+          if (chosen.category === 'THROWABLE' && stateRef.current.rivals.length > 0) {
+            openBulletTimeSelector();
+          }
         }
       }
     }, 90);
-  }, [rollMysteryItem, onUnlockCollectible]);
+  }, [rollMysteryItem, onUnlockCollectible, openBulletTimeSelector]);
+
+  const fireThrowableAtTarget = useCallback(
+    (targetRivalId?: string) => {
+      const item = heldItemRef.current;
+      if (!item) return;
+
+      const st = stateRef.current;
+      setHeldItem(null);
+      heldItemRef.current = null;
+      timeScaleRef.current = 1.0;
+      setBulletTimeActive(false);
+      soundEngine.playThrow();
+
+      if (
+        pvpMatch?.peerSession &&
+        (item.id === 'red_candle_missile' ||
+          item.id === 'rug_pull_banana' ||
+          item.id === 'gas_fee_shockwave')
+      ) {
+        pvpMatch.peerSession.send({
+          type: 'ATTACK',
+          attackId: item.id,
+          lane: st.lane,
+        });
+      }
+
+      const targetRival = st.rivals.find((r) => r.id === targetRivalId) ?? st.rivals[0];
+
+      if (item.id === 'red_candle_missile') {
+        st.projectiles.push({
+          x: 135,
+          y: st.y,
+          lane: st.lane,
+          vx: 540,
+          type: 'red_candle',
+          targetRivalId: targetRival?.id,
+          active: true,
+        });
+      } else if (item.id === 'rug_pull_banana') {
+        st.obstacles.push({
+          x: 70,
+          lane: targetRival ? targetRival.lane : st.lane,
+          type: 'banana_trap',
+        });
+      } else if (item.id === 'gas_fee_shockwave') {
+        st.shockwaves.push({
+          x: 115,
+          y: st.y,
+          radius: 16,
+          maxRadius: 280,
+          alpha: 1,
+        });
+        st.obstacles = st.obstacles.filter(
+          (o) =>
+            o.x < 90 ||
+            o.x > 460 ||
+            o.type === 'turbo' ||
+            o.type === 'insect' ||
+            o.type === 'alpha_pod'
+        );
+        if (targetRival) {
+          targetRival.slowTimer = 2.2;
+          targetRival.spinTimer = 1.1;
+          st.bonusScore += 180;
+        }
+      }
+    },
+    [pvpMatch]
+  );
 
   const useHeldItem = useCallback(() => {
     if (raceStatus !== 'RACING') return;
     const item = heldItemRef.current;
     if (!item) return;
 
+    if (item.category === 'THROWABLE') {
+      if (stateRef.current.rivals.length > 0) {
+        openBulletTimeSelector();
+      } else {
+        fireThrowableAtTarget();
+      }
+      return;
+    }
+
     const st = stateRef.current;
     setHeldItem(null);
     heldItemRef.current = null;
+    soundEngine.playPodPickup();
 
-    if (
-      pvpMatch?.peerSession &&
-      (item.id === 'red_candle_missile' ||
-        item.id === 'rug_pull_banana' ||
-        item.id === 'gas_fee_shockwave')
-    ) {
-      pvpMatch.peerSession.send({
-        type: 'ATTACK',
-        attackId: item.id,
-        lane: st.lane,
-      });
-    }
-
-    if (item.id === 'red_candle_missile') {
-      st.projectiles.push({
-        x: 135,
-        y: st.y,
-        lane: st.lane,
-        vx: 520,
-        type: 'red_candle',
-        active: true,
-      });
-    } else if (item.id === 'rug_pull_banana') {
-      st.obstacles.push({
-        x: 70,
-        lane: st.lane,
-        type: 'banana_trap',
-      });
-    } else if (item.id === 'gas_fee_shockwave') {
-      st.shockwaves.push({
-        x: 115,
-        y: st.y,
-        radius: 16,
-        maxRadius: 280,
-        alpha: 1,
-      });
-      st.obstacles = st.obstacles.filter(
-        (o) =>
-          o.x < 90 ||
-          o.x > 460 ||
-          o.type === 'turbo' ||
-          o.type === 'insect' ||
-          o.type === 'alpha_pod'
-      );
-      st.rivals.forEach((rv) => {
-        if (Math.abs(rv.distanceM - st.distanceM) < 60) {
-          rv.slowTimer = 2.0;
-          rv.spinTimer = 1.0;
-        }
-      });
-    } else if (item.id === 'solana_warp_turbo') {
+    if (item.id === 'solana_warp_turbo') {
       st.warpTimer = 3.2;
       st.nitro = Math.min(100, st.nitro + 40);
     } else if (item.id === 'coingecko_shield') {
@@ -435,7 +517,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     } else if (item.id === 'liquidity_magnet') {
       st.magnetTimer = 6.0;
     }
-  }, [raceStatus, pvpMatch]);
+  }, [raceStatus, openBulletTimeSelector, fireThrowableAtTarget]);
 
   const computeSessionXp = useCallback(
     (distanceM: number, turboPadsHit: number, orbsCollected: number, elapsedMs: number) => {
@@ -456,9 +538,19 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     const rival1 = rivalPool[0] ?? GECKOS[0];
     const rival2 = rivalPool[1] ?? GECKOS[1];
 
+    const pvpRivalAddr =
+      pvpMatch?.role === 'HOST'
+        ? pvpMatch.rules.guestWallet
+        : pvpMatch?.rules.hostWallet;
+    const pvpRivalName = pvpRivalAddr
+      ? `${pvpRivalAddr.slice(0, 4)}...${pvpRivalAddr.slice(-4)}`
+      : '1V1 RIVAL';
+
     const rivals: AiRival[] = pvpMatch
       ? [
           {
+            id: 'pvp-rival-1',
+            name: pvpRivalName,
             gecko: rival1,
             lane: 0,
             y: LANE_Y[0],
@@ -474,6 +566,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       : gameMode === 'RACE'
       ? [
           {
+            id: 'cpu-1',
+            name: rival1.name,
             gecko: rival1,
             lane: 0,
             y: LANE_Y[0],
@@ -485,6 +579,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             label: 'CPU',
           },
           {
+            id: 'cpu-2',
+            name: rival2.name,
             gecko: rival2,
             lane: 2,
             y: LANE_Y[2],
@@ -497,6 +593,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           },
         ]
       : [];
+
+    timeScaleRef.current = 1.0;
+    setBulletTimeActive(false);
 
     stateRef.current = {
       lane: 1,
@@ -697,10 +796,25 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     }
   };
 
-  // Keyboard controls: Arrows/WS for lanes, Shift for Nitro, E/Enter for Mystery Item
+  // Keyboard controls: Arrows/WS for lanes, Shift for Nitro, E/Enter for Alpha Pod, 1-4/Esc for Bullet Time
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (raceStatus !== 'RACING') return;
+
+      if (bulletTimeActive) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          dismissBulletTime();
+          return;
+        }
+        const idx = ['1', '2', '3', '4'].indexOf(e.key);
+        if (idx !== -1 && rivalSnapshots[idx]) {
+          e.preventDefault();
+          fireThrowableAtTarget(rivalSnapshots[idx].id);
+          return;
+        }
+      }
+
       if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
         e.preventDefault();
         moveLane(-1);
@@ -737,7 +851,16 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [raceStatus, moveLane, activateNitro, useHeldItem]);
+  }, [
+    raceStatus,
+    bulletTimeActive,
+    rivalSnapshots,
+    dismissBulletTime,
+    fireThrowableAtTarget,
+    moveLane,
+    activateNitro,
+    useHeldItem,
+  ]);
 
   // Main 60 FPS Canvas Loop
   useEffect(() => {
@@ -752,7 +875,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     const candyColors = ['#22c55e', '#9333ea', '#facc15', '#ec4899', '#38bdf8'];
 
     const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+      const dt = rawDt * timeScaleRef.current;
       lastTime = now;
       const st = stateRef.current;
 
@@ -872,6 +996,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               st.turboPadsHit += 1;
             } else if (obs.type === 'insect') {
               st.orbsCollected += 1;
+              soundEngine.playInsect(obs.insectType);
               if (obs.insectType === 'beetle') {
                 st.bonusScore += 50;
                 st.nitro = Math.min(100, st.nitro + 10);
@@ -891,10 +1016,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               } else if (st.hasShield) {
                 st.hasShield = false;
                 st.bonusScore += 250;
+                soundEngine.playHit();
               } else {
                 st.slowTimer = 1.0;
                 st.spinTimer = 0.5;
                 st.obstaclesHit += 1;
+                soundEngine.playHit();
               }
             }
           }
@@ -941,9 +1068,14 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         // Update Projectiles (Red Candle Missile)
         for (const proj of st.projectiles) {
           if (!proj.active) continue;
-          const targetRival = st.rivals
-            .filter((r) => px + (r.distanceM - st.distanceM) * 4.5 > proj.x - 20)
-            .sort((a, b) => a.distanceM - b.distanceM)[0];
+          const explicitTarget = proj.targetRivalId
+            ? st.rivals.find((r) => r.id === proj.targetRivalId)
+            : undefined;
+          const targetRival =
+            explicitTarget ||
+            st.rivals
+              .filter((r) => px + (r.distanceM - st.distanceM) * 4.5 > proj.x - 20)
+              .sort((a, b) => a.distanceM - b.distanceM)[0];
           if (targetRival) {
             proj.y += (targetRival.y - proj.y) * Math.min(1, 6 * dt);
           }
@@ -956,6 +1088,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               rv.slowTimer = 2.5;
               rv.spinTimer = 1.2;
               st.bonusScore += 220;
+              soundEngine.playHit();
             }
           }
           if (proj.x > CANVAS_W + 40) proj.active = false;
@@ -1037,6 +1170,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         if ((gameMode === 'RACE' || pvpMatch) && remainingMs <= 0) {
           st.finishedTriggered = true;
           st.isNitro = false;
+          soundEngine.playVictory();
           const placementBonus = placement === 1 ? 500 : placement === 2 ? 250 : 0;
           const rawScore = Math.max(
             500,
@@ -1509,6 +1643,73 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           height={CANVAS_H}
           className="w-full h-auto block"
         />
+
+        {bulletTimeActive && heldItem && (
+          <div className="absolute inset-0 z-20 bg-[#050811]/80 backdrop-blur-[1px] flex flex-col items-center justify-center p-3">
+            <div className="w-full max-w-lg border-2 border-[#06b6d4] bg-[#090d16]/95 p-3 shadow-[0_0_24px_rgba(6,182,212,0.35)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-2 mb-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-base">🎯</span>
+                  <div>
+                    <p className="text-[11px] font-black tracking-wider text-[#06b6d4] uppercase">
+                      {t.bulletTime.activeTitle}
+                    </p>
+                    <p className="text-[10px] text-amber-300 font-bold">
+                      {heldItem.name}
+                    </p>
+                  </div>
+                </div>
+                <span className="px-2 py-0.5 text-[10px] font-bold bg-emerald-950/80 border border-[#22c55e]/60 text-[#22c55e]">
+                  👥 {1 + rivalSnapshots.length} {t.bulletTime.racersOnTrack}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
+                {rivalSnapshots.slice(0, 4).map((rv, idx) => (
+                  <button
+                    key={rv.id}
+                    type="button"
+                    onClick={() => fireThrowableAtTarget(rv.id)}
+                    className="flex items-center justify-between gap-2 p-2 border-2 border-slate-700 hover:border-[#22c55e] bg-slate-900/90 hover:bg-emerald-950/40 text-left transition-colors cursor-pointer group"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="px-1.5 py-0.5 text-[10px] font-black bg-[#06b6d4] text-[#090d16] shrink-0">
+                        [{idx + 1}]
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold text-white truncate group-hover:text-[#22c55e]">
+                          {rv.position}° • {rv.name}
+                        </p>
+                        <p
+                          className={`text-[10px] font-mono ${
+                            rv.relMeters >= 0 ? 'text-amber-400' : 'text-cyan-400'
+                          }`}
+                        >
+                          {rv.relMeters >= 0
+                            ? `+${rv.relMeters}m ${t.bulletTime.ahead}`
+                            : `${rv.relMeters}m ${t.bulletTime.behind}`}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold text-slate-400 group-hover:text-[#22c55e] shrink-0">
+                      🎯
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={dismissBulletTime}
+                  className="px-3 py-1 text-[10px] font-bold border border-slate-600 text-slate-300 hover:text-white hover:border-slate-400 bg-slate-900 cursor-pointer"
+                >
+                  {t.bulletTime.saveForLater}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {raceStatus === 'IDLE' && !pvpMatch && (
           <div className="absolute inset-0 bg-[#090d16]/85 flex flex-col items-center justify-center p-4 text-center">

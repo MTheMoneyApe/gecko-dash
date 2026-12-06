@@ -96,6 +96,26 @@ export interface TranslationDict {
     openLobby: string;
     spectatorNote: string;
   };
+  audio: {
+    button: string;
+    title: string;
+    muteAll: string;
+    sfxLabel: string;
+    chiptuneLabel: string;
+    mediaTitle: string;
+    mediaPlaceholder: string;
+    loadMedia: string;
+    quickPresets: string;
+    minimize: string;
+    closePlayer: string;
+  };
+  bulletTime: {
+    activeTitle: string;
+    racersOnTrack: string;
+    ahead: string;
+    behind: string;
+    saveForLater: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationDict> = {
@@ -192,6 +212,26 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       openLobby: 'OPEN PVP LOBBY',
       spectatorNote: 'Spectator mode & 5-player room sync ready for live matches.',
     },
+    audio: {
+      button: 'AUDIO / MUSIC',
+      title: '16-BIT AUDIO & MUSIC PLAYER',
+      muteAll: 'MUTE ALL',
+      sfxLabel: '16-Bit SFX Volume',
+      chiptuneLabel: 'Internal Chiptune BGM',
+      mediaTitle: 'CONNECT YOUTUBE / SPOTIFY',
+      mediaPlaceholder: 'Paste YouTube or Spotify URL (track, playlist, album)...',
+      loadMedia: 'Load',
+      quickPresets: 'Quick Gaming / Synthwave Playlists:',
+      minimize: 'Minimize',
+      closePlayer: 'Close',
+    },
+    bulletTime: {
+      activeTitle: 'BULLET TIME — SELECT TARGET',
+      racersOnTrack: 'RACERS ON TRACK',
+      ahead: 'ahead',
+      behind: 'behind',
+      saveForLater: '[ESC] SAVE FOR LATER',
+    },
   },
   es: {
     nav: {
@@ -286,6 +326,26 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       openLobby: 'ABRIR LOBBY PVP',
       spectatorNote: 'Modo espectador y sincronización de salas hasta 5 jugadores listo.',
     },
+    audio: {
+      button: 'AUDIO / MÚSICA',
+      title: 'AUDIO 16-BIT Y REPRODUCTOR DE MÚSICA',
+      muteAll: 'SILENCIAR TODO',
+      sfxLabel: 'Volumen SFX 16-Bit',
+      chiptuneLabel: 'Música Chiptune Interna',
+      mediaTitle: 'CONECTAR YOUTUBE / SPOTIFY',
+      mediaPlaceholder: 'Pega enlace de YouTube o Spotify (canción, playlist, álbum)...',
+      loadMedia: 'Cargar',
+      quickPresets: 'Playlists rápidas Gaming / Synthwave:',
+      minimize: 'Minimizar',
+      closePlayer: 'Cerrar',
+    },
+    bulletTime: {
+      activeTitle: 'CÁMARA LENTA — ELIGE OBJETIVO',
+      racersOnTrack: 'CORREDORES EN PISTA',
+      ahead: 'delante',
+      behind: 'detrás',
+      saveForLater: '[ESC] GUARDAR PARA DESPUÉS',
+    },
   },
   zh: {
     nav: {
@@ -379,6 +439,26 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       subtitle: '最多支持 5 人同场竞速或 1v1 Solana 代币对决。',
       openLobby: '打开 PVP 大厅',
       spectatorNote: '观战模式与最多 5 人房间同步已就绪。',
+    },
+    audio: {
+      button: '音效 / 音乐',
+      title: '16位音效与音乐播放器',
+      muteAll: '全部静音',
+      sfxLabel: '16位音效音量',
+      chiptuneLabel: '内置 Chiptune 背景音乐',
+      mediaTitle: '连接 YOUTUBE / SPOTIFY',
+      mediaPlaceholder: '粘贴 YouTube 或 Spotify 链接（歌曲、歌单、专辑）...',
+      loadMedia: '加载',
+      quickPresets: '快速游戏 / Synthwave 歌单：',
+      minimize: '最小化',
+      closePlayer: '关闭',
+    },
+    bulletTime: {
+      activeTitle: '子弹时间 — 选择攻击目标',
+      racersOnTrack: '赛道车手',
+      ahead: '前方',
+      behind: '后方',
+      saveForLater: '[ESC] 暂存道具',
     },
   },
 };
