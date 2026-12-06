@@ -974,8 +974,8 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                         <div className="flex items-center gap-1.5">
                           <input
                             type="number"
-                            min={0.001}
-                            step={0.01}
+                            min={wagerToken.symbol === 'SOL' ? 0.002 : 0.001}
+                            step={0.001}
                             value={wagerAmount}
                             onChange={(e) => setWagerAmount(Math.max(0, parseFloat(e.target.value) || 0))}
                             className="w-20 bg-slate-900 border border-slate-700 px-1.5 py-1 text-white font-bold text-right text-[11px]"
@@ -985,6 +985,12 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                           </span>
                         </div>
                       </div>
+
+                      {wagerToken.symbol === 'SOL' && (
+                        <div className="text-[9px] text-slate-400">
+                          Mínimo 0.002 SOL para cubrir el rent-exempt de wallets nuevas en Solana
+                        </div>
+                      )}
 
                       <div className="flex items-center justify-between text-[10px]">
                         <span className="text-slate-400 truncate">

@@ -746,6 +746,14 @@ export function isValidSolanaPublicKey(addr?: string): boolean {
   }
 }
 
+function formatSolanaTxError(errVal: unknown): string {
+  const raw = JSON.stringify(errVal);
+  if (raw.includes('InsufficientFundsForRent')) {
+    return 'Error de renta en Solana (InsufficientFundsForRent): una de las cuentas receptoras tiene 0 SOL y el monto enviado no alcanza el mínimo rent-exempt (~0.00089 SOL).';
+  }
+  return `Transacción fallida en Solana: ${raw}`;
+}
+
 async function waitForSignatureConfirmation(
   connection: Connection,
   signature: string,
@@ -771,7 +779,7 @@ async function waitForSignatureConfirmation(
       });
       const st = res?.value?.[0];
       if (st?.err) {
-        throw new Error(`Transacción fallida en Solana: ${JSON.stringify(st.err)}`);
+        throw new Error(formatSolanaTxError(st.err));
       }
       if (
         st?.confirmationStatus === 'confirmed' ||
@@ -780,7 +788,11 @@ async function waitForSignatureConfirmation(
         return;
       }
     } catch (err) {
-      if (err instanceof Error && err.message.startsWith('Transacción fallida')) {
+      if (
+        err instanceof Error &&
+        (err.message.startsWith('Transacción fallida') ||
+          err.message.startsWith('Error de renta'))
+      ) {
         throw err;
       }
     }
@@ -794,7 +806,7 @@ async function waitForSignatureConfirmation(
   });
   const finalSt = finalRes?.value?.[0];
   if (finalSt?.err) {
-    throw new Error(`Transacción fallida en Solana: ${JSON.stringify(finalSt.err)}`);
+    throw new Error(formatSolanaTxError(finalSt.err));
   }
   if (
     finalSt?.confirmationStatus === 'confirmed' ||
@@ -837,6 +849,36 @@ export async function settlePvpWager(params: {
   const winnerPubkey = new PublicKey(params.winnerAddress);
   const treasuryPubkey = new PublicKey(TREASURY_WALLET);
 
+  let totalLamports = 0;
+  let feeLamports = 0;
+  let winnerLamports = 0;
+  let skipTreasuryFeeForRent = false;
+
+  if (isSol) {
+    totalLamports = Math.max(1, Math.floor(params.amount * LAMPORTS_PER_SOL));
+    feeLamports = Math.max(1, Math.floor((totalLamports * feeBps) / 10_000));
+    winnerLamports = Math.max(1, totalLamports - feeLamports);
+
+    const [rentExemptMin, winnerBalance, treasuryBalance] = await Promise.all([
+      params.connection.getMinimumBalanceForRentExemption(0),
+      params.connection.getBalance(winnerPubkey),
+      params.connection.getBalance(treasuryPubkey),
+    ]);
+
+    if (winnerBalance + winnerLamports < rentExemptMin) {
+      throw new Error(
+        'La wallet ganadora está vacía (0 SOL) y necesita recibir al menos 0.001 SOL para cumplir el mínimo rent-exempt de Solana.'
+      );
+    }
+
+    if (treasuryBalance + feeLamports < rentExemptMin) {
+      // Micro-wager on an unfunded Treasury: send 100% to winner to avoid InsufficientFundsForRent
+      skipTreasuryFeeForRent = true;
+      winnerLamports = totalLamports;
+      feeLamports = 0;
+    }
+  }
+
   // Resolve decimals before fetching blockhash so blockhash is as fresh as possible
   const decimals = isSol
     ? 9
@@ -860,22 +902,23 @@ export async function settlePvpWager(params: {
   let feeAmount = 0;
 
   if (isSol) {
-    const totalLamports = Math.max(1, Math.floor(params.amount * LAMPORTS_PER_SOL));
-    const feeLamports = Math.max(1, Math.floor((totalLamports * feeBps) / 10_000));
-    const winnerLamports = Math.max(1, totalLamports - feeLamports);
-
     tx.add(
       SystemProgram.transfer({
         fromPubkey: params.fromPubkey,
         toPubkey: winnerPubkey,
         lamports: winnerLamports,
-      }),
-      SystemProgram.transfer({
-        fromPubkey: params.fromPubkey,
-        toPubkey: treasuryPubkey,
-        lamports: feeLamports,
       })
     );
+
+    if (!skipTreasuryFeeForRent && feeLamports > 0) {
+      tx.add(
+        SystemProgram.transfer({
+          fromPubkey: params.fromPubkey,
+          toPubkey: treasuryPubkey,
+          lamports: feeLamports,
+        })
+      );
+    }
 
     winnerAmount = winnerLamports / LAMPORTS_PER_SOL;
     feeAmount = feeLamports / LAMPORTS_PER_SOL;
