@@ -9,12 +9,14 @@ import type {
   GeckoTrainingProgress,
   InventoryState,
   LeaderboardEntry,
+  PvpRules,
   RaceResult,
   SandboxMode,
   TrackId,
   TrainableStatKey,
   TrainingSessionResult,
 } from './types/game';
+import type { PvpPeerSession } from './services/pvpService';
 import {
   GECKOS,
   INITIAL_LEADERBOARD,
@@ -40,12 +42,28 @@ import { TokenFuelPanel } from './components/TokenFuelPanel';
 import { GeckoGarage } from './components/GeckoGarage';
 import { TrainingStatusPanel } from './components/TrainingStatusPanel';
 import { RaceCanvas } from './components/RaceCanvas';
+import { PvpLobbyModal } from './components/PvpLobbyModal';
 
 export function App() {
   const { connected, publicKey } = useWallet();
   const walletAddress = connected && publicKey ? publicKey.toBase58() : null;
   const trainingStorageKey = getTrainingStorageKey(walletAddress);
   const inventoryStorageKey = getInventoryStorageKey(walletAddress);
+
+  const [initialPvpCode] = useState<string | null>(() => {
+    try {
+      const code = new URLSearchParams(window.location.search).get('pvp');
+      return code ? code.trim().toUpperCase().slice(0, 6) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [pvpLobbyOpen, setPvpLobbyOpen] = useState<boolean>(() => Boolean(initialPvpCode));
+  const [pvpMatch, setPvpMatch] = useState<{
+    rules: PvpRules;
+    role: 'HOST' | 'GUEST' | 'SIMULATED';
+    peerSession: PvpPeerSession | null;
+  } | null>(null);
 
   const [sandboxMode, setSandboxMode] = useState<SandboxMode>('NFT_HOLDER');
   const [gameMode, setGameMode] = useState<GameMode>('RACE');
@@ -362,6 +380,23 @@ export function App() {
     raceSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const handleStartPvpMatch = (match: {
+    rules: PvpRules;
+    role: 'HOST' | 'GUEST' | 'SIMULATED';
+    peerSession: PvpPeerSession | null;
+  }) => {
+    setSelectedTrackId(match.rules.landId);
+    setGameMode('RACE');
+    setPvpLobbyOpen(false);
+    setPvpMatch(match);
+    raceSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleExitPvp = () => {
+    pvpMatch?.peerSession?.close();
+    setPvpMatch(null);
+  };
+
   return (
     <div className="min-h-screen bg-[#090d16] text-slate-100 pb-12">
       <HeaderBar
@@ -369,6 +404,7 @@ export function App() {
         onToggleSandbox={handleToggleSandbox}
         candyBalance={candyState.candyBalance}
         sugarRushActive={candyState.sugarRushActive}
+        onOpenPvp={() => setPvpLobbyOpen(true)}
       />
 
       <main className="max-w-7xl mx-auto px-3 sm:px-6 mt-5 space-y-5">
@@ -397,6 +433,8 @@ export function App() {
             onTrainingComplete={handleTrainingComplete}
             onUnlockCollectible={handleUnlockCollectible}
             onVerifyRecord={handleVerifyRecord}
+            pvpMatch={pvpMatch}
+            onExitPvp={handleExitPvp}
           />
         </div>
 
@@ -440,6 +478,14 @@ export function App() {
           onChangeEquipMode={handleChangeEquipMode}
         />
       </main>
+
+      <PvpLobbyModal
+        isOpen={pvpLobbyOpen}
+        onClose={() => setPvpLobbyOpen(false)}
+        initialRoomCode={initialPvpCode}
+        selectedGeckoId={selectedGeckoId}
+        onStartPvpMatch={handleStartPvpMatch}
+      />
     </div>
   );
 }

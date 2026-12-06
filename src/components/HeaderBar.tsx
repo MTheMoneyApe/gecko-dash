@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Gamepad2 } from 'lucide-react';
+import { Sparkles, Gamepad2, Swords } from 'lucide-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import type { SandboxMode } from '../types/game';
 
@@ -8,6 +8,7 @@ interface HeaderBarProps {
   onToggleSandbox: (mode: SandboxMode) => void;
   candyBalance: number;
   sugarRushActive: boolean;
+  onOpenPvp: () => void;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -15,6 +16,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onToggleSandbox,
   candyBalance,
   sugarRushActive,
+  onOpenPvp,
 }) => {
   const [bannerError, setBannerError] = useState(false);
   const [pfpError, setPfpError] = useState(false);
@@ -52,7 +54,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         <div className="absolute inset-0 bg-gradient-to-t from-[#090d16] via-[#090d16]/60 to-transparent" />
         <div className="crt-scanlines pointer-events-none absolute inset-0" />
 
-        {/* Top-right Demo Sandbox Switcher & Wallet */}
+        {/* Top-right Demo Sandbox Switcher, PvP 1v1 & Wallet */}
         <div className="absolute top-3 right-3 left-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 bg-[#090d16]/90 px-2.5 py-1.5 pixel-box border-[#9333ea]">
             <Gamepad2 className="h-4 w-4 text-[#22c55e]" />
@@ -86,7 +88,17 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             </div>
           </div>
 
-          <WalletMultiButton className="gecko-wallet-btn" />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenPvp}
+              className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-3 py-1.5 font-pixel text-[10px] flex items-center gap-1.5 hover:bg-emerald-400 cursor-pointer"
+            >
+              <Swords className="h-3.5 w-3.5" />
+              <span>MODO PVP 1V1</span>
+            </button>
+            <WalletMultiButton className="gecko-wallet-btn" />
+          </div>
         </div>
 
         {/* Hero Title & Player PFP */}

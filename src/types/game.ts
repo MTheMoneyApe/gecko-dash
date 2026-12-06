@@ -222,3 +222,48 @@ export interface LeaderboardEntry {
   verified?: boolean;
   signature?: string;
 }
+
+export type PvpDuration = 30 | 60 | 90 | 120;
+export type PvpWagerMode = 'friendly' | 'wager';
+
+export interface PvpWagerToken {
+  id: string;
+  symbol: string;
+  name: string;
+  mintAddress: string;
+  priceUsd: number;
+  image: string;
+}
+
+export interface PvpRules {
+  roomCode: string;
+  hostWallet: string;
+  guestWallet: string;
+  landId: TrackId;
+  durationSeconds: PvpDuration;
+  allowNitro: boolean;
+  allowNftTraits: boolean;
+  wagerMode: PvpWagerMode;
+  wagerToken?: PvpWagerToken;
+  wagerAmount: number;
+  hostSignature?: string;
+  guestSignature?: string;
+}
+
+export interface PvpRivalState {
+  wallet: string;
+  geckoId: GeckoId;
+  lane: number;
+  distanceM: number;
+  score: number;
+  isNitro: boolean;
+  isSpinning: boolean;
+}
+
+export type PvpPacket =
+  | { type: 'RULES_SYNC'; rules: PvpRules }
+  | { type: 'GUEST_JOIN'; wallet: string; guestSignature?: string; geckoId: GeckoId }
+  | { type: 'COUNTDOWN_START'; startAtMs: number }
+  | { type: 'STATE'; state: PvpRivalState }
+  | { type: 'ATTACK'; attackId: 'red_candle_missile' | 'rug_pull_banana' | 'gas_fee_shockwave'; lane: number }
+  | { type: 'FINISH'; distanceM: number; score: number };

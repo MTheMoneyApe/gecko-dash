@@ -1,0 +1,785 @@
+import React, { useEffect, useState } from 'react';
+import { useConnection, useWallet } from '@solana/wallet-adapter-react';
+import type {
+  GeckoId,
+  PvpDuration,
+  PvpPacket,
+  PvpRules,
+  PvpWagerMode,
+  PvpWagerToken,
+  TrackId,
+} from '../types/game';
+import { TRACKS } from '../data/gameData';
+import { fetchLiveSolanaToken, formatUsdPrice } from '../services/coingeckoService';
+import {
+  checkSolanaTokenBalance,
+  connectGuestPeer,
+  createHostPeer,
+  extractRoomCode,
+  generateRoomCode,
+  signPvpAgreement,
+  type PvpPeerSession,
+} from '../services/pvpService';
+import {
+  Swords,
+  X,
+  Copy,
+  Check,
+  ShieldCheck,
+  Search,
+  Coins,
+  Zap,
+  Sparkles,
+  Bot,
+  Users,
+} from 'lucide-react';
+
+interface PvpLobbyModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  initialRoomCode?: string | null;
+  selectedGeckoId: GeckoId;
+  onStartPvpMatch: (params: {
+    rules: PvpRules;
+    role: 'HOST' | 'GUEST' | 'SIMULATED';
+    peerSession: PvpPeerSession | null;
+  }) => void;
+}
+
+const DURATIONS: PvpDuration[] = [30, 60, 90, 120];
+
+const DEFAULT_WAGER_TOKEN: PvpWagerToken = {
+  id: 'solana',
+  symbol: 'SOL',
+  name: 'Solana',
+  mintAddress: 'So11111111111111111111111111111111111111112',
+  priceUsd: 184.2,
+  image: 'https://assets.coingecko.com/coins/images/4128/small/solana.png',
+};
+
+export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
+  isOpen,
+  onClose,
+  initialRoomCode,
+  selectedGeckoId,
+  onStartPvpMatch,
+}) => {
+  const { connection } = useConnection();
+  const { connected, publicKey, signMessage } = useWallet();
+
+  const [tab, setTab] = useState<'HOST' | 'JOIN'>(initialRoomCode ? 'JOIN' : 'HOST');
+  const [roomCode, setRoomCode] = useState<string>(() => generateRoomCode());
+  const [landId, setLandId] = useState<TrackId>('candy_street');
+  const [durationSeconds, setDurationSeconds] = useState<PvpDuration>(60);
+  const [allowNitro, setAllowNitro] = useState<boolean>(true);
+  const [allowNftTraits, setAllowNftTraits] = useState<boolean>(true);
+  const [wagerMode, setWagerMode] = useState<PvpWagerMode>('friendly');
+
+  const [tokenQuery, setTokenQuery] = useState('');
+  const [wagerToken, setWagerToken] = useState<PvpWagerToken>(DEFAULT_WAGER_TOKEN);
+  const [wagerAmount, setWagerAmount] = useState<number>(0.1);
+  const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  const [checkingBalance, setCheckingBalance] = useState(false);
+
+  const [hostSignature, setHostSignature] = useState<string | undefined>(undefined);
+  const [hostRoomActive, setHostRoomActive] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Join tab state
+  const [joinInput, setJoinInput] = useState(initialRoomCode ?? '');
+  const [joinedRules, setJoinedRules] = useState<PvpRules | null>(null);
+  const [guestSignature, setGuestSignature] = useState<string | undefined>(undefined);
+  const [countdown, setCountdown] = useState<number | null>(null);
+
+  const peerSessionRef = React.useRef<PvpPeerSession | null>(null);
+
+  useEffect(() => {
+    if (initialRoomCode) {
+      setTab('JOIN');
+      setJoinInput(initialRoomCode);
+    }
+  }, [initialRoomCode]);
+
+  useEffect(() => {
+    if (!isOpen && peerSessionRef.current && countdown === null) {
+      // Keep peerSession if match is starting; otherwise clean up on manual close
+    }
+  }, [isOpen, countdown]);
+
+  if (!isOpen) return null;
+
+  const myWalletStr =
+    connected && publicKey ? publicKey.toBase58() : 'DemoPlayer.sol';
+
+  const buildCurrentHostRules = (): PvpRules => ({
+    roomCode,
+    hostWallet: myWalletStr,
+    guestWallet: '',
+    landId,
+    durationSeconds,
+    allowNitro,
+    allowNftTraits,
+    wagerMode,
+    wagerToken: wagerMode === 'wager' ? wagerToken : undefined,
+    wagerAmount: wagerMode === 'wager' ? wagerAmount : 0,
+    hostSignature,
+  });
+
+  const handleSearchWagerToken = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tokenQuery.trim()) return;
+    setErrorMsg(null);
+    setStatusMsg('Buscando liquidez en CoinGecko / Solana...');
+    try {
+      const live = await fetchLiveSolanaToken(tokenQuery.trim());
+      if (!live.address && live.symbol !== 'SOL') {
+        setErrorMsg('Token encontrado sin contrato SPL verificado en Solana.');
+      }
+      setWagerToken({
+        id: live.id,
+        symbol: live.symbol,
+        name: live.name,
+        mintAddress: live.address || DEFAULT_WAGER_TOKEN.mintAddress,
+        priceUsd: live.priceUsd,
+        image: live.image,
+      });
+      setWalletBalance(null);
+      setStatusMsg(`Token validado: ${live.symbol} (${formatUsdPrice(live.priceUsd)})`);
+    } catch {
+      setErrorMsg('No se pudo validar el token en CoinGecko.');
+      setStatusMsg(null);
+    }
+  };
+
+  const handleVerifyBalance = async (targetToken: PvpWagerToken, requiredAmount: number) => {
+    if (!connected || !publicKey) {
+      setErrorMsg('Conecta tu wallet de Solana para verificar saldo onchain.');
+      return false;
+    }
+    setCheckingBalance(true);
+    setErrorMsg(null);
+    try {
+      const bal = await checkSolanaTokenBalance(
+        connection,
+        publicKey,
+        targetToken.mintAddress
+      );
+      setWalletBalance(bal);
+      if (bal < requiredAmount) {
+        setErrorMsg(
+          `Saldo insuficiente: tienes ${bal.toFixed(4)} ${targetToken.symbol} y se requieren ${requiredAmount}.`
+        );
+        return false;
+      }
+      setStatusMsg(
+        `Saldo verificado: ${bal.toFixed(4)} ${targetToken.symbol} disponibles.`
+      );
+      return true;
+    } catch {
+      setErrorMsg('Error consultando RPC de Solana.');
+      return false;
+    } finally {
+      setCheckingBalance(false);
+    }
+  };
+
+  const triggerCountdownAndStart = (
+    finalRules: PvpRules,
+    role: 'HOST' | 'GUEST' | 'SIMULATED',
+    session: PvpPeerSession | null
+  ) => {
+    setCountdown(3);
+    let c = 3;
+    const id = window.setInterval(() => {
+      c -= 1;
+      if (c <= 0) {
+        window.clearInterval(id);
+        setCountdown(null);
+        onStartPvpMatch({ rules: finalRules, role, peerSession: session });
+      } else {
+        setCountdown(c);
+      }
+    }, 800);
+  };
+
+  const handleCreateHostRoom = async () => {
+    setErrorMsg(null);
+    let rules = buildCurrentHostRules();
+
+    if (wagerMode === 'wager') {
+      const okBal = await handleVerifyBalance(wagerToken, wagerAmount);
+      if (!okBal) return;
+      if (!signMessage) {
+        setErrorMsg('Tu wallet debe soportar firma de mensajes (signMessage) para apostar.');
+        return;
+      }
+      try {
+        const sig = await signPvpAgreement(signMessage, rules, 'HOST');
+        setHostSignature(sig);
+        rules = { ...rules, hostSignature: sig };
+      } catch {
+        setErrorMsg('Firma de contrato cancelada.');
+        return;
+      }
+    } else if (connected && signMessage) {
+      try {
+        const sig = await signPvpAgreement(signMessage, rules, 'HOST');
+        setHostSignature(sig);
+        rules = { ...rules, hostSignature: sig };
+      } catch {
+        // Optional in friendly mode
+      }
+    }
+
+    peerSessionRef.current?.close();
+    const session = createHostPeer({
+      roomCode: rules.roomCode,
+      onGuestConnected: () => {
+        setStatusMsg('¡Rival conectado! Sincronizando reglas...');
+        session.send({ type: 'RULES_SYNC', rules });
+      },
+      onPacket: (packet: PvpPacket) => {
+        if (packet.type === 'GUEST_JOIN') {
+          const finalRules: PvpRules = {
+            ...rules,
+            guestWallet: packet.wallet,
+            guestSignature: packet.guestSignature,
+          };
+          setStatusMsg('¡Rival listo y verificado! Iniciando cuenta atrás...');
+          session.send({ type: 'COUNTDOWN_START', startAtMs: Date.now() + 2400 });
+          triggerCountdownAndStart(finalRules, 'HOST', session);
+        }
+      },
+      onError: (err) => setErrorMsg(err),
+    });
+
+    peerSessionRef.current = session;
+    setHostRoomActive(true);
+    setStatusMsg(`Sala ${rules.roomCode} abierta. Esperando al rival...`);
+  };
+
+  const handleCopyInviteLink = async () => {
+    const link = `${window.location.origin}/?pvp=${roomCode}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      setStatusMsg(`Enlace: ${link}`);
+    }
+  };
+
+  const handleConnectAsGuest = () => {
+    const code = extractRoomCode(joinInput);
+    if (code.length < 4) {
+      setErrorMsg('Ingresa un código de sala válido (6 caracteres) o enlace ?pvp=');
+      return;
+    }
+    setErrorMsg(null);
+    setStatusMsg(`Conectando a sala ${code}...`);
+    peerSessionRef.current?.close();
+
+    const session = connectGuestPeer({
+      roomCode: code,
+      onConnected: () => {
+        setStatusMsg('Conectado al Host. Esperando reglas de la sala...');
+      },
+      onPacket: (packet: PvpPacket) => {
+        if (packet.type === 'RULES_SYNC') {
+          setJoinedRules(packet.rules);
+          setStatusMsg('Reglas recibidas. Revisa las condiciones y confirma.');
+        } else if (packet.type === 'COUNTDOWN_START') {
+          setJoinedRules((curr) => {
+            if (curr) {
+              triggerCountdownAndStart(
+                { ...curr, guestWallet: myWalletStr, guestSignature },
+                'GUEST',
+                session
+              );
+            }
+            return curr;
+          });
+        }
+      },
+      onError: (err) => setErrorMsg(err),
+    });
+
+    peerSessionRef.current = session;
+  };
+
+  const handleConfirmGuestJoin = async () => {
+    if (!joinedRules) return;
+    setErrorMsg(null);
+    let sig = guestSignature;
+
+    if (joinedRules.wagerMode === 'wager' && joinedRules.wagerToken) {
+      const okBal = await handleVerifyBalance(
+        joinedRules.wagerToken,
+        joinedRules.wagerAmount
+      );
+      if (!okBal) return;
+      if (!signMessage) {
+        setErrorMsg('Tu wallet debe soportar signMessage para aceptar apuestas.');
+        return;
+      }
+      try {
+        sig = await signPvpAgreement(signMessage, joinedRules, 'GUEST');
+        setGuestSignature(sig);
+      } catch {
+        setErrorMsg('Firma de contrato cancelada.');
+        return;
+      }
+    } else if (connected && signMessage) {
+      try {
+        sig = await signPvpAgreement(signMessage, joinedRules, 'GUEST');
+        setGuestSignature(sig);
+      } catch {
+        // Optional in friendly mode
+      }
+    }
+
+    peerSessionRef.current?.send({
+      type: 'GUEST_JOIN',
+      wallet: myWalletStr,
+      guestSignature: sig,
+      geckoId: selectedGeckoId,
+    });
+    setStatusMsg('Firma enviada al Host. Esperando inicio...');
+  };
+
+  const handleSimulateSoloDuel = () => {
+    const rules: PvpRules = {
+      ...buildCurrentHostRules(),
+      guestWallet: 'SimRival9xKpSeeker777',
+      hostSignature: hostSignature ?? 'sim_host_sig_verified',
+      guestSignature: 'sim_guest_sig_verified',
+    };
+    triggerCountdownAndStart(rules, 'SIMULATED', null);
+  };
+
+  const handleClose = () => {
+    peerSessionRef.current?.close();
+    peerSessionRef.current = null;
+    setHostRoomActive(false);
+    setJoinedRules(null);
+    setCountdown(null);
+    onClose();
+  };
+
+  const selectedLand = TRACKS.find((t) => t.id === landId) ?? TRACKS[0];
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 overflow-y-auto">
+      <div className="w-full max-w-2xl pixel-box-purple bg-[#0f172a] p-4 sm:p-5 relative my-6">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+          <div className="flex items-center gap-2">
+            <Swords className="h-5 w-5 text-[#22c55e]" />
+            <h2 className="font-pixel text-xs sm:text-sm text-white">
+              MODO PVP 1V1 (SOLANA P2P)
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={handleClose}
+            className="p-1 text-slate-400 hover:text-white cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Synchronized Countdown Overlay */}
+        {countdown !== null && (
+          <div className="my-6 py-8 border-2 border-[#22c55e] bg-[#090d16] text-center">
+            <div className="text-xs text-slate-400 mb-2">DUELO SINCRONIZADO</div>
+            <div className="font-pixel text-4xl text-[#22c55e] animate-pulse">
+              {countdown}
+            </div>
+          </div>
+        )}
+
+        {countdown === null && (
+          <>
+            {/* Tabs */}
+            <div className="grid grid-cols-2 gap-2 my-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('HOST');
+                  setErrorMsg(null);
+                }}
+                className={`py-2 text-xs font-bold border-2 cursor-pointer flex items-center justify-center gap-1.5 ${
+                  tab === 'HOST'
+                    ? 'bg-[#22c55e] border-emerald-300 text-[#090d16]'
+                    : 'bg-[#090d16] border-slate-700 text-slate-300'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Crear Sala (Host)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('JOIN');
+                  setErrorMsg(null);
+                }}
+                className={`py-2 text-xs font-bold border-2 cursor-pointer flex items-center justify-center gap-1.5 ${
+                  tab === 'JOIN'
+                    ? 'bg-[#9333ea] border-purple-400 text-white'
+                    : 'bg-[#090d16] border-slate-700 text-slate-300'
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" /> Unirse a Sala (Rival)
+              </button>
+            </div>
+
+            {tab === 'HOST' ? (
+              <div className="space-y-3 text-xs">
+                {/* Land & Duration */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      Tierra (Circuito):
+                    </label>
+                    <select
+                      value={landId}
+                      onChange={(e) => setLandId(e.target.value as TrackId)}
+                      disabled={hostRoomActive}
+                      className="w-full bg-[#090d16] border-2 border-slate-700 px-2.5 py-2 text-xs text-white"
+                    >
+                      {TRACKS.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({t.difficulty})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      Tiempo de Carrera:
+                    </label>
+                    <div className="grid grid-cols-4 gap-1">
+                      {DURATIONS.map((sec) => (
+                        <button
+                          key={sec}
+                          type="button"
+                          disabled={hostRoomActive}
+                          onClick={() => setDurationSeconds(sec)}
+                          className={`py-2 border-2 font-bold cursor-pointer ${
+                            durationSeconds === sec
+                              ? 'border-[#22c55e] bg-[#22c55e]/20 text-[#22c55e]'
+                              : 'border-slate-700 bg-[#090d16] text-slate-400'
+                          }`}
+                        >
+                          {sec}s
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Nitro & NFTs/Traits Toggles */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      Nitro Boost:
+                    </label>
+                    <div className="grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        disabled={hostRoomActive}
+                        onClick={() => setAllowNitro(true)}
+                        className={`py-1.5 border-2 font-bold cursor-pointer ${
+                          allowNitro
+                            ? 'border-[#22c55e] bg-[#22c55e]/20 text-[#22c55e]'
+                            : 'border-slate-700 bg-[#090d16] text-slate-400'
+                        }`}
+                      >
+                        Permitido
+                      </button>
+                      <button
+                        type="button"
+                        disabled={hostRoomActive}
+                        onClick={() => setAllowNitro(false)}
+                        className={`py-1.5 border-2 font-bold cursor-pointer ${
+                          !allowNitro
+                            ? 'border-rose-500 bg-rose-500/20 text-rose-300'
+                            : 'border-slate-700 bg-[#090d16] text-slate-400'
+                        }`}
+                      >
+                        Prohibido
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] text-slate-400 mb-1">
+                      NFTs & Traits:
+                    </label>
+                    <div className="grid grid-cols-2 gap-1">
+                      <button
+                        type="button"
+                        disabled={hostRoomActive}
+                        onClick={() => setAllowNftTraits(true)}
+                        className={`py-1.5 border-2 font-bold cursor-pointer ${
+                          allowNftTraits
+                            ? 'border-[#9333ea] bg-[#9333ea]/25 text-purple-200'
+                            : 'border-slate-700 bg-[#090d16] text-slate-400'
+                        }`}
+                      >
+                        Activos
+                      </button>
+                      <button
+                        type="button"
+                        disabled={hostRoomActive}
+                        onClick={() => setAllowNftTraits(false)}
+                        className={`py-1.5 border-2 font-bold cursor-pointer ${
+                          !allowNftTraits
+                            ? 'border-amber-400 bg-amber-400/20 text-amber-300'
+                            : 'border-slate-700 bg-[#090d16] text-slate-400'
+                        }`}
+                      >
+                        Igualado (Sin NFTs)
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Friendly vs Wager Mode */}
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">
+                    Modalidad del Duelo:
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={hostRoomActive}
+                      onClick={() => setWagerMode('friendly')}
+                      className={`py-2 border-2 font-bold cursor-pointer ${
+                        wagerMode === 'friendly'
+                          ? 'border-[#22c55e] bg-[#22c55e]/20 text-[#22c55e]'
+                          : 'border-slate-700 bg-[#090d16] text-slate-400'
+                      }`}
+                    >
+                      Duelo Amistoso (Gratis)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={hostRoomActive}
+                      onClick={() => setWagerMode('wager')}
+                      className={`py-2 border-2 font-bold cursor-pointer flex items-center justify-center gap-1.5 ${
+                        wagerMode === 'wager'
+                          ? 'border-amber-400 bg-amber-400/20 text-amber-300'
+                          : 'border-slate-700 bg-[#090d16] text-slate-400'
+                      }`}
+                    >
+                      <Coins className="h-3.5 w-3.5" /> Apuesta de Tokens
+                    </button>
+                  </div>
+                </div>
+
+                {/* Wager Token Search & Balance Check */}
+                {wagerMode === 'wager' && (
+                  <div className="p-3 border-2 border-amber-400/50 bg-[#090d16] space-y-2.5">
+                    <form onSubmit={handleSearchWagerToken} className="flex gap-2">
+                      <div className="relative flex-1">
+                        <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={tokenQuery}
+                          onChange={(e) => setTokenQuery(e.target.value)}
+                          placeholder="Token Solana en CoinGecko (SOL, BONK, JUP o Mint)..."
+                          className="w-full bg-slate-900 border border-slate-700 pl-8 pr-2 py-1.5 text-xs text-white"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="pixel-btn bg-[#9333ea] border border-purple-400 px-3 py-1.5 font-bold text-white cursor-pointer"
+                      >
+                        Validar
+                      </button>
+                    </form>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        {wagerToken.image && (
+                          <img
+                            src={wagerToken.image}
+                            alt={wagerToken.symbol}
+                            className="w-6 h-6 border border-slate-700"
+                          />
+                        )}
+                        <div>
+                          <span className="font-bold text-white">{wagerToken.symbol}</span>{' '}
+                          <span className="text-slate-400">
+                            ({formatUsdPrice(wagerToken.priceUsd)})
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={0.001}
+                          step={0.01}
+                          value={wagerAmount}
+                          onChange={(e) => setWagerAmount(Math.max(0, parseFloat(e.target.value) || 0))}
+                          className="w-24 bg-slate-900 border border-slate-700 px-2 py-1 text-white font-bold text-right"
+                        />
+                        <span className="text-[#22c55e] font-bold">
+                          ≈ ${(wagerAmount * wagerToken.priceUsd).toFixed(2)} USD
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-400">
+                        {walletBalance !== null
+                          ? `Saldo: ${walletBalance.toFixed(4)} ${wagerToken.symbol}`
+                          : 'Verifica tu saldo onchain antes de abrir sala'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={checkingBalance}
+                        onClick={() => void handleVerifyBalance(wagerToken, wagerAmount)}
+                        className="text-cyan-300 underline cursor-pointer"
+                      >
+                        {checkingBalance ? 'Verificando...' : 'Verificar Saldo'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Room Code & Invite Link */}
+                {hostRoomActive ? (
+                  <div className="p-3 border-2 border-[#22c55e] bg-[#22c55e]/10 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[10px] text-slate-300">CÓDIGO DE SALA:</div>
+                      <div className="font-pixel text-base text-[#22c55e]">{roomCode}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyInviteLink()}
+                      className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-3 py-2 font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedLink ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                      <span>{copiedLink ? 'ENLACE COPIADO' : 'COPIAR ENLACE DE RETO'}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleCreateHostRoom()}
+                      className="pixel-btn py-2.5 bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] font-pixel text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <ShieldCheck className="h-4 w-4" />
+                      <span>ABRIR SALA ({roomCode})</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleSimulateSoloDuel}
+                      className="pixel-btn py-2.5 bg-[#9333ea] border-2 border-purple-400 text-white font-pixel text-[10px] flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Bot className="h-4 w-4" />
+                      <span>PROBAR DUELO (SIMULAR RIVAL)</span>
+                    </button>
+                  </div>
+                )}
+
+                <div className="text-[10px] text-slate-400">
+                  Tierra elegida: <strong className="text-white">{selectedLand.name}</strong> •{' '}
+                  {allowNitro ? 'Nitro Permitido' : 'Sin Nitro'} •{' '}
+                  {allowNftTraits ? 'NFTs Activos' : 'Modo Igualado'}
+                </div>
+              </div>
+            ) : (
+              /* JOIN TAB */
+              <div className="space-y-3 text-xs">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={joinInput}
+                    onChange={(e) => setJoinInput(e.target.value)}
+                    placeholder="Pega código de 6 letras o enlace ?pvp=..."
+                    className="flex-1 bg-[#090d16] border-2 border-slate-700 focus:border-[#9333ea] outline-none px-3 py-2 text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleConnectAsGuest}
+                    className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-4 py-2 font-bold cursor-pointer"
+                  >
+                    Conectar
+                  </button>
+                </div>
+
+                {joinedRules && (
+                  <div className="p-3 border-2 border-[#22c55e] bg-[#090d16] space-y-2">
+                    <div className="font-pixel text-[11px] text-[#22c55e]">
+                      REGLAS BLOQUEADAS POR EL HOST ({joinedRules.roomCode})
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <div>
+                        Tierra:{' '}
+                        <strong className="text-white">
+                          {TRACKS.find((t) => t.id === joinedRules.landId)?.name}
+                        </strong>
+                      </div>
+                      <div>
+                        Tiempo: <strong className="text-white">{joinedRules.durationSeconds}s</strong>
+                      </div>
+                      <div>
+                        Nitro:{' '}
+                        <strong className={joinedRules.allowNitro ? 'text-[#22c55e]' : 'text-rose-400'}>
+                          {joinedRules.allowNitro ? 'Permitido' : 'Prohibido'}
+                        </strong>
+                      </div>
+                      <div>
+                        NFTs & Traits:{' '}
+                        <strong className="text-purple-300">
+                          {joinedRules.allowNftTraits ? 'Activos' : 'Igualado (Sin NFTs)'}
+                        </strong>
+                      </div>
+                      <div className="col-span-2">
+                        Modalidad:{' '}
+                        <strong className="text-amber-300">
+                          {joinedRules.wagerMode === 'wager' && joinedRules.wagerToken
+                            ? `Apuesta ${joinedRules.wagerAmount} ${joinedRules.wagerToken.symbol} (≈ $${(
+                                joinedRules.wagerAmount * joinedRules.wagerToken.priceUsd
+                              ).toFixed(2)} USD)`
+                            : 'Duelo Amistoso (Gratis)'}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleConfirmGuestJoin()}
+                      className="pixel-btn w-full py-2.5 bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] font-pixel text-[11px] flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Zap className="h-4 w-4" /> FIRMAR Y ACEPTAR DUELO
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {statusMsg && (
+              <div className="mt-3 px-3 py-1.5 border border-[#22c55e]/50 bg-[#22c55e]/10 text-[#22c55e] text-xs">
+                {statusMsg}
+              </div>
+            )}
+            {errorMsg && (
+              <div className="mt-2 px-3 py-1.5 border border-rose-500/50 bg-rose-500/10 text-rose-300 text-xs">
+                {errorMsg}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
