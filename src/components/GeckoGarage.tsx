@@ -1,5 +1,11 @@
 import React, { useEffect, useRef } from 'react';
-import type { Gecko, GeckoId, GeckoStats, SandboxMode } from '../types/game';
+import type {
+  Gecko,
+  GeckoId,
+  GeckoTrainingProgress,
+  SandboxMode,
+  TrainableStatKey,
+} from '../types/game';
 import { computeEffectiveStats } from '../utils/physics';
 import { drawPixelGecko } from '../utils/geckoRenderer';
 import { Lock, Sparkles, Check } from 'lucide-react';
@@ -19,11 +25,7 @@ const GeckoPreviewCanvas: React.FC<GeckoPreviewCanvasProps> = ({ gecko, isLocked
     if (!ctx) return;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (isLocked) {
-      ctx.globalAlpha = 0.35;
-    } else {
-      ctx.globalAlpha = 1;
-    }
+    ctx.globalAlpha = isLocked ? 0.35 : 1;
     drawPixelGecko(ctx, gecko, 36, 28, 3.2, 0, false);
   }, [gecko, isLocked]);
 
@@ -44,8 +46,15 @@ interface GeckoGarageProps {
   sandboxMode: SandboxMode;
   walletConnected: boolean;
   onSwitchToNftHolder: () => void;
-  trainedBonuses: Record<GeckoId, Partial<GeckoStats>>;
+  trainingProgressMap: Record<GeckoId, GeckoTrainingProgress>;
 }
+
+const MINI_STATS: { key: TrainableStatKey; short: string; barColor: string; textColor: string }[] = [
+  { key: 'topSpeed', short: 'SPD', barColor: 'bg-[#22c55e]', textColor: 'text-[#22c55e]' },
+  { key: 'nitroRegen', short: 'NTR', barColor: 'bg-amber-400', textColor: 'text-amber-300' },
+  { key: 'handling', short: 'HND', barColor: 'bg-cyan-400', textColor: 'text-cyan-400' },
+  { key: 'itemLuck', short: 'LCK', barColor: 'bg-[#9333ea]', textColor: 'text-purple-300' },
+];
 
 export const GeckoGarage: React.FC<GeckoGarageProps> = ({
   geckos,
@@ -54,7 +63,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
   sandboxMode,
   walletConnected,
   onSwitchToNftHolder,
-  trainedBonuses,
+  trainingProgressMap,
 }) => {
   return (
     <section className="pixel-box bg-[#0f172a] p-4">
@@ -71,7 +80,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
             )}
           </div>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            Todos los NFTs incluyen lentes Pit Viper neón y habilidades únicas de pista.
+            Cada Gecko tiene traits nativos que otorgan XP x2 en su Tierra natal.
           </p>
         </div>
         {!walletConnected && sandboxMode === 'F2P' && (
@@ -89,7 +98,14 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
         {geckos.map((gecko) => {
           const isLocked = gecko.isNft && !walletConnected && sandboxMode === 'F2P';
           const isSelected = gecko.id === selectedGeckoId;
-          const stats = computeEffectiveStats(gecko, trainedBonuses[gecko.id]);
+          const progress = trainingProgressMap[gecko.id];
+          const bonuses = progress?.bonuses ?? {
+            topSpeed: 0,
+            nitroRegen: 0,
+            handling: 0,
+            itemLuck: 0,
+          };
+          const stats = computeEffectiveStats(gecko, bonuses);
 
           return (
             <div
@@ -131,7 +147,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                   <div className="text-[10px] italic text-slate-400 truncate">
                     {gecko.species}
                   </div>
-                  <div className="flex items-center gap-1.5 mt-1">
+                  <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                     <span
                       className={`text-[9px] font-bold px-1.5 py-0.5 ${
                         gecko.isNft
@@ -141,9 +157,17 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                     >
                       {gecko.culturalTag}
                     </span>
-                    <span className="text-[10px] text-slate-400 truncate">
-                      {gecko.origin}
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 bg-[#22c55e]/15 border border-[#22c55e]/40 text-[#22c55e]">
+                      LV.{progress?.level ?? 1}
                     </span>
+                    {gecko.traits.map((trait) => (
+                      <span
+                        key={trait}
+                        className="text-[9px] px-1 py-0.5 bg-slate-900 border border-slate-700 text-amber-300"
+                      >
+                        {trait}
+                      </span>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -152,44 +176,29 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                 {gecko.ability}
               </p>
 
-              {/* Stats bars */}
-              <div className="mt-2.5 grid grid-cols-3 gap-2 text-[10px]">
-                <div>
-                  <div className="flex justify-between text-slate-400">
-                    <span>SPD</span>
-                    <span className="text-[#22c55e] font-bold">{stats.speed}</span>
-                  </div>
-                  <div className="h-1.5 bg-slate-800 mt-0.5">
-                    <div
-                      className="h-full bg-[#22c55e]"
-                      style={{ width: `${Math.min(100, stats.speed)}%` }}
-                    />
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between text-slate-400">
-                    <span>HND</span>
-                    <span className="text-cyan-400 font-bold">{stats.handling}</span>
-                  </div>
-                  <div className="h-1.5 bg-slate-800 mt-0.5">
-                    <div
-                      className="h-full bg-cyan-400"
-                      style={{ width: `${Math.min(100, stats.handling)}%` }}
-                    />
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between text-slate-400">
-                    <span>WGT</span>
-                    <span className="text-[#9333ea] font-bold">{stats.weight}</span>
-                  </div>
-                  <div className="h-1.5 bg-slate-800 mt-0.5">
-                    <div
-                      className="h-full bg-[#9333ea]"
-                      style={{ width: `${Math.min(100, stats.weight)}%` }}
-                    />
-                  </div>
-                </div>
+              {/* 4 Stats bars: Top Speed, Nitro Regen, Handling, Item Luck */}
+              <div className="mt-2.5 grid grid-cols-4 gap-1.5 text-[10px]">
+                {MINI_STATS.map((item) => {
+                  const val = stats[item.key];
+                  const bonus = bonuses[item.key] ?? 0;
+                  return (
+                    <div key={item.key}>
+                      <div className="flex justify-between text-slate-400">
+                        <span>{item.short}</span>
+                        <span className={`${item.textColor} font-bold`}>
+                          {val}
+                          {bonus > 0 ? `+` : ''}
+                        </span>
+                      </div>
+                      <div className="h-1.5 bg-slate-800 mt-0.5">
+                        <div
+                          className={`h-full ${item.barColor}`}
+                          style={{ width: `${Math.min(100, val)}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );

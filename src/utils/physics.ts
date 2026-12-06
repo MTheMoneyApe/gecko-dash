@@ -1,4 +1,110 @@
-import type { Gecko, GeckoStats, Track } from '../types/game';
+import type {
+  Gecko,
+  GeckoId,
+  GeckoStats,
+  GeckoTrainingProgress,
+  Track,
+  TrainableStatKey,
+} from '../types/game';
+
+export const DEFAULT_TRAINING_PROGRESS: Record<GeckoId, GeckoTrainingProgress> = {
+  rookie_house: {
+    level: 1,
+    xp: 0,
+    bonuses: { topSpeed: 0, nitroRegen: 0, handling: 0, itemLuck: 0 },
+  },
+  flow_caribeno: {
+    level: 1,
+    xp: 0,
+    bonuses: { topSpeed: 0, nitroRegen: 0, handling: 0, itemLuck: 0 },
+  },
+  selva_striker: {
+    level: 1,
+    xp: 0,
+    bonuses: { topSpeed: 0, nitroRegen: 0, handling: 0, itemLuck: 0 },
+  },
+  condor_andino: {
+    level: 1,
+    xp: 0,
+    bonuses: { topSpeed: 0, nitroRegen: 0, handling: 0, itemLuck: 0 },
+  },
+  bangkok_tokay: {
+    level: 1,
+    xp: 0,
+    bonuses: { topSpeed: 0, nitroRegen: 0, handling: 0, itemLuck: 0 },
+  },
+  tarentola_rooftop: {
+    level: 1,
+    xp: 0,
+    bonuses: { topSpeed: 0, nitroRegen: 0, handling: 0, itemLuck: 0 },
+  },
+};
+
+export function createEmptyTrainingRecord(): Record<GeckoId, GeckoTrainingProgress> {
+  return {
+    rookie_house: { level: 1, xp: 0, bonuses: { ...DEFAULT_TRAINING_PROGRESS.rookie_house.bonuses } },
+    flow_caribeno: { level: 1, xp: 0, bonuses: { ...DEFAULT_TRAINING_PROGRESS.flow_caribeno.bonuses } },
+    selva_striker: { level: 1, xp: 0, bonuses: { ...DEFAULT_TRAINING_PROGRESS.selva_striker.bonuses } },
+    condor_andino: { level: 1, xp: 0, bonuses: { ...DEFAULT_TRAINING_PROGRESS.condor_andino.bonuses } },
+    bangkok_tokay: { level: 1, xp: 0, bonuses: { ...DEFAULT_TRAINING_PROGRESS.bangkok_tokay.bonuses } },
+    tarentola_rooftop: { level: 1, xp: 0, bonuses: { ...DEFAULT_TRAINING_PROGRESS.tarentola_rooftop.bonuses } },
+  };
+}
+
+export function getTrainingStorageKey(walletAddress?: string | null): string {
+  return walletAddress
+    ? `gecko-dash:training:${walletAddress}`
+    : 'gecko-dash:training:local';
+}
+
+export function loadTrainingProgress(
+  storageKey: string
+): Record<GeckoId, GeckoTrainingProgress> {
+  const base = createEmptyTrainingRecord();
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw) as Partial<Record<GeckoId, Partial<GeckoTrainingProgress>>>;
+    (Object.keys(base) as GeckoId[]).forEach((id) => {
+      const saved = parsed?.[id];
+      if (saved) {
+        base[id] = {
+          level: typeof saved.level === 'number' && saved.level >= 1 ? saved.level : 1,
+          xp: typeof saved.xp === 'number' && saved.xp >= 0 ? saved.xp : 0,
+          bonuses: {
+            topSpeed: saved.bonuses?.topSpeed ?? 0,
+            nitroRegen: saved.bonuses?.nitroRegen ?? 0,
+            handling: saved.bonuses?.handling ?? 0,
+            itemLuck: saved.bonuses?.itemLuck ?? 0,
+          },
+        };
+      }
+    });
+  } catch {
+    return base;
+  }
+  return base;
+}
+
+export function saveTrainingProgress(
+  storageKey: string,
+  progress: Record<GeckoId, GeckoTrainingProgress>
+): void {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(progress));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function xpForNextLevel(level: number): number {
+  return level * 100;
+}
+
+export function hasLandAffinity(gecko: Gecko, track: Track): boolean {
+  if (gecko.homeLandId === track.id) return true;
+  return gecko.traits.some((t) => track.affinityTraits.includes(t));
+}
 
 export function getDailyCandyBonusPct(streakDay: number): number {
   // Day 1: +15% up to Day 7: +25%
@@ -8,12 +114,14 @@ export function getDailyCandyBonusPct(streakDay: number): number {
 
 export function computeEffectiveStats(
   gecko: Gecko,
-  trainedBonus: Partial<GeckoStats> = {}
+  trainedBonus: Partial<Record<TrainableStatKey, number>> = {}
 ): GeckoStats {
   return {
-    speed: gecko.baseStats.speed + (trainedBonus.speed ?? 0),
+    topSpeed: gecko.baseStats.topSpeed + (trainedBonus.topSpeed ?? 0),
+    nitroRegen: gecko.baseStats.nitroRegen + (trainedBonus.nitroRegen ?? 0),
     handling: gecko.baseStats.handling + (trainedBonus.handling ?? 0),
-    weight: gecko.baseStats.weight + (trainedBonus.weight ?? 0),
+    itemLuck: gecko.baseStats.itemLuck + (trainedBonus.itemLuck ?? 0),
+    weight: gecko.baseStats.weight,
   };
 }
 
@@ -27,23 +135,28 @@ export function computeRaceModifiers(params: {
 }) {
   const { gecko, effectiveStats, track, tokenChange1hPct, sugarRushActive, streakDay } = params;
 
-  // Base speed from gecko stat (50 -> 1.0x, 85 -> 1.28x)
-  let speedMultiplier = 0.72 + effectiveStats.speed * 0.0065;
+  // Base speed from gecko topSpeed stat (50 -> 1.045x, 85 -> 1.27x)
+  let speedMultiplier = 0.72 + effectiveStats.topSpeed * 0.0065;
 
   // Track-specific bonuses/penalties
-  let trackNote = 'Sin modificadores de pista';
+  let trackNote = 'Pista estándar';
   if (track.id === 'malecon_caribeno' && gecko.id === 'flow_caribeno') {
     speedMultiplier *= 1.1;
     trackNote = '+10% Bono Caribeño';
-  } else if (track.id === 'ruinas_neo_andinas') {
+  } else if (track.id === 'selva_bioluminiscente' && gecko.id === 'selva_striker') {
+    speedMultiplier *= 1.07;
+    trackNote = '+7% Agilidad Amazónica';
+  } else if (track.id === 'ruinas_andinas') {
     if (gecko.id === 'condor_andino') {
       trackNote = 'Inmune a rocas (Cóndor Andino)';
     } else if (effectiveStats.weight < 65) {
       speedMultiplier *= 0.88;
       trackNote = '-12% por peso ligero en rocas';
     }
-  } else if (track.id === 'bangkok_night_market') {
+  } else if (track.id === 'bangkok_night') {
     trackNote = 'Lluvia: +Derrape / +Turbos';
+  } else if (track.id === 'azoteas_nocturnas') {
+    trackNote = gecko.id === 'tarentola_rooftop' ? '+15% Tech Item Luck' : 'Azoteas +Tech Pads';
   }
 
   // Token Fuel Long Tail modifier: clamp between -35% and +50%
@@ -55,9 +168,16 @@ export function computeRaceModifiers(params: {
   const degenScoreMultiplier = isDegenVolatility
     ? Number((1 + Math.min(0.75, Math.abs(tokenChange1hPct) / 35)).toFixed(2))
     : 1;
-  const nitroRechargeMultiplier = !isDegenVolatility
-    ? Number((1 + Math.min(0.8, tokenChange1hPct / 50)).toFixed(2))
+
+  // Nitro regen combines gecko nitroRegen stat and green token boost
+  const statNitroMult = 0.75 + effectiveStats.nitroRegen * 0.006;
+  const tokenNitroMult = !isDegenVolatility
+    ? 1 + Math.min(0.8, tokenChange1hPct / 50)
     : 1;
+  const nitroRechargeMultiplier = Number((statNitroMult * tokenNitroMult).toFixed(2));
+
+  // Item luck affects spawn bonus for turbo & candy orbs
+  const itemLuckMultiplier = Number((0.8 + effectiveStats.itemLuck * 0.006).toFixed(2));
 
   // Sugar Rush Candy Boost
   const candyBonusPct = sugarRushActive ? getDailyCandyBonusPct(streakDay) : 0;
@@ -73,6 +193,7 @@ export function computeRaceModifiers(params: {
     isDegenVolatility,
     degenScoreMultiplier,
     nitroRechargeMultiplier,
+    itemLuckMultiplier,
   };
 }
 
@@ -84,6 +205,24 @@ export function formatTimeMs(ms: number): string {
   return `${minutes.toString().padStart(2, '0')}:${seconds
     .toString()
     .padStart(2, '0')}.${centis.toString().padStart(2, '0')}`;
+}
+
+export function formatClockMmSs(ms: number): string {
+  const safe = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(safe / 60);
+  const seconds = safe % 60;
+  return `${minutes.toString().padStart(2, '0')}:${seconds
+    .toString()
+    .padStart(2, '0')}`;
+}
+
+export function formatElapsedMmSs(ms: number): string {
+  const safe = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(safe / 60);
+  const seconds = safe % 60;
+  return `${minutes.toString().padStart(2, '0')}:${seconds
+    .toString()
+    .padStart(2, '0')}`;
 }
 
 export function formatCountdown(msRemaining: number): string {

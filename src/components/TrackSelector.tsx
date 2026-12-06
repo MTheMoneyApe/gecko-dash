@@ -1,85 +1,176 @@
 import React from 'react';
-import type { Track, TrackId } from '../types/game';
-import { MapPin, CloudRain, Zap } from 'lucide-react';
+import type { GameMode, Gecko, Track, TrackId } from '../types/game';
+import { STAT_LABELS } from '../data/gameData';
+import { hasLandAffinity } from '../utils/physics';
+import { MapPin, CloudRain, Zap, Sparkles, Timer, Dumbbell } from 'lucide-react';
 
 interface TrackSelectorProps {
   tracks: Track[];
   selectedTrackId: TrackId;
   onSelectTrack: (id: TrackId) => void;
+  selectedGecko: Gecko;
+  gameMode: GameMode;
+  onChangeGameMode: (mode: GameMode) => void;
 }
 
 export const TrackSelector: React.FC<TrackSelectorProps> = ({
   tracks,
   selectedTrackId,
   onSelectTrack,
+  selectedGecko,
+  gameMode,
+  onChangeGameMode,
 }) => {
   return (
     <section className="pixel-box bg-[#0f172a] p-4">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <MapPin className="h-4 w-4 text-[#22c55e]" />
-          <h2 className="font-pixel text-xs sm:text-sm text-white">
-            SELECTOR DE PISTA (4 CIRCUITOS)
-          </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <MapPin className="h-4 w-4 text-[#22c55e]" />
+            <h2 className="font-pixel text-xs sm:text-sm text-white">
+              6 TIERRAS UNIFICADAS (TRACK + TRAINING LAND)
+            </h2>
+          </div>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            Cada Tierra es 1 solo NFT de Circuito y Sala de Training. Elige modo antes de correr:
+          </p>
         </div>
-        <span className="text-[11px] text-slate-400">Paleta & Obstáculos Dinámicos</span>
+
+        {/* Mode selector: CARRERA (1:00) vs TRAINING LAND (LIBRE) */}
+        <div className="flex items-center gap-1 bg-[#090d16] p-1 border-2 border-slate-700">
+          <button
+            type="button"
+            onClick={() => onChangeGameMode('RACE')}
+            className={`px-2.5 py-1.5 text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer ${
+              gameMode === 'RACE'
+                ? 'bg-[#22c55e] text-[#090d16]'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Timer className="h-3.5 w-3.5" />
+            <span>CARRERA (1:00)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeGameMode('TRAINING')}
+            className={`px-2.5 py-1.5 text-[11px] font-bold flex items-center gap-1.5 transition cursor-pointer ${
+              gameMode === 'TRAINING'
+                ? 'bg-[#9333ea] text-white'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            <Dumbbell className="h-3.5 w-3.5" />
+            <span>TRAINING LAND (LIBRE)</span>
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {tracks.map((track) => {
           const isSelected = track.id === selectedTrackId;
+          const affinityMatch = hasLandAffinity(selectedGecko, track);
+
           return (
             <button
               key={track.id}
               type="button"
               onClick={() => onSelectTrack(track.id)}
-              className={`text-left p-3 border-2 transition cursor-pointer relative overflow-hidden ${
+              className={`text-left p-3 border-2 transition cursor-pointer relative overflow-hidden flex flex-col justify-between ${
                 isSelected
                   ? 'border-[#22c55e] bg-[#090d16] shadow-[3px_3px_0px_#14532d]'
-                  : 'border-slate-700 bg-[#090d16]/70 hover:border-slate-500'
+                  : 'border-slate-700 bg-[#090d16]/75 hover:border-slate-500'
               }`}
             >
-              {/* Mini palette preview bar */}
-              <div
-                className="h-2 w-full mb-2.5 flex"
-                style={{
-                  background: `linear-gradient(90deg, ${track.bgTop}, ${track.bgBottom}, ${track.accentColor})`,
-                }}
-              />
+              <div>
+                {/* Track thumbnail preview + Land NFT Badge */}
+                <div className="relative h-20 w-full mb-2.5 border border-slate-800 overflow-hidden bg-slate-950">
+                  <img
+                    src={track.bgImage}
+                    alt={track.name}
+                    style={{ imageRendering: 'pixelated' }}
+                    className="h-full w-full object-cover opacity-85"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#090d16] via-transparent to-transparent" />
+                  <div className="absolute top-1.5 left-1.5 flex items-center gap-1 flex-wrap">
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 bg-[#090d16]/90 border border-[#9333ea] text-purple-200">
+                      LAND NFT (TRACK + TRAINING)
+                    </span>
+                    <span
+                      className={`text-[9px] font-bold px-1.5 py-0.5 ${
+                        track.isNftLand
+                          ? 'bg-[#9333ea]/90 text-white'
+                          : 'bg-[#22c55e] text-[#090d16]'
+                      }`}
+                    >
+                      {track.isNftLand ? 'NFT LAND' : 'F2P BASE'}
+                    </span>
+                  </div>
+                  <span
+                    className={`absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 ${
+                      track.difficulty === 'EASY'
+                        ? 'bg-[#22c55e]/90 text-[#090d16]'
+                        : track.difficulty === 'MEDIUM'
+                        ? 'bg-amber-400/90 text-[#090d16]'
+                        : 'bg-rose-500/90 text-white'
+                    }`}
+                  >
+                    {track.difficulty}
+                  </span>
+                </div>
 
-              <div className="flex items-start justify-between gap-2">
-                <div className="font-bold text-xs text-white leading-snug">{track.name}</div>
-                <span
-                  className={`text-[9px] font-bold px-1.5 py-0.5 shrink-0 ${
-                    track.difficulty === 'EASY'
-                      ? 'bg-[#22c55e]/20 text-[#22c55e]'
-                      : track.difficulty === 'MEDIUM'
-                      ? 'bg-amber-500/20 text-amber-300'
-                      : 'bg-rose-500/20 text-rose-300'
-                  }`}
-                >
-                  {track.difficulty}
-                </span>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-xs sm:text-sm text-white leading-snug">
+                      {track.name}
+                    </div>
+                    <div className="text-[11px] text-[#9333ea] font-semibold">
+                      {track.subtitle}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-[10px] text-slate-400 mt-1">
+                  Gecko Natal: <span className="text-slate-200 font-semibold">{track.nativeGeckoName}</span>
+                </div>
+
+                <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
+                  {track.description}
+                </p>
               </div>
 
-              <div className="text-[11px] text-[#9333ea] font-semibold mt-0.5">
-                {track.subtitle}
-              </div>
-              <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
-                {track.description}
-              </p>
+              {/* Affinity Traits & Accelerated Stat Training */}
+              <div className="mt-3 pt-2 border-t border-slate-800 space-y-1.5">
+                <div className="flex items-center justify-between gap-1 flex-wrap">
+                  <span className="text-[10px] text-slate-400">
+                    Traits XP x2:{' '}
+                    <strong className="text-amber-300">
+                      {track.affinityTraits.join(' / ')}
+                    </strong>
+                  </span>
+                  {affinityMatch && (
+                    <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 bg-[#22c55e]/20 border border-[#22c55e] text-[#22c55e]">
+                      <Sparkles className="h-2.5 w-2.5" /> XP x2 ACTIVO
+                    </span>
+                  )}
+                </div>
 
-              <div className="mt-2.5 flex items-center gap-2 text-[10px] text-slate-300">
-                {track.hasRain && (
-                  <span className="inline-flex items-center gap-1 bg-cyan-950/70 border border-cyan-700 px-1.5 py-0.5 text-cyan-300">
-                    <CloudRain className="h-3 w-3" /> Lluvia
+                <div className="flex items-center justify-between gap-2 text-[10px] flex-wrap">
+                  <span className="text-cyan-300 font-semibold">
+                    Boost: {STAT_LABELS[track.primaryStat]} + {STAT_LABELS[track.secondaryStat]}
                   </span>
-                )}
-                {track.turboFrequency > 1.2 && (
-                  <span className="inline-flex items-center gap-1 bg-purple-950/70 border border-purple-700 px-1.5 py-0.5 text-purple-300">
-                    <Zap className="h-3 w-3" /> +Turbos
-                  </span>
-                )}
+                  <div className="flex items-center gap-1">
+                    {track.hasRain && (
+                      <span className="inline-flex items-center gap-0.5 bg-cyan-950/70 border border-cyan-700 px-1 py-0.5 text-[9px] text-cyan-300">
+                        <CloudRain className="h-2.5 w-2.5" /> Lluvia
+                      </span>
+                    )}
+                    {track.turboFrequency > 1.2 && (
+                      <span className="inline-flex items-center gap-0.5 bg-purple-950/70 border border-purple-700 px-1 py-0.5 text-[9px] text-purple-300">
+                        <Zap className="h-2.5 w-2.5" /> +Turbos
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
             </button>
           );

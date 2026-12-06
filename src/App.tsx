@@ -1,34 +1,47 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useWallet } from '@solana/wallet-adapter-react';
 import type {
   CandyState,
+  GameMode,
   GeckoId,
-  GeckoStats,
+  GeckoTrainingProgress,
   LeaderboardEntry,
   RaceResult,
   SandboxMode,
   TrackId,
-  TrainingRoom,
+  TrainableStatKey,
+  TrainingSessionResult,
 } from './types/game';
 import {
   GECKOS,
   INITIAL_LEADERBOARD,
   TRACKS,
-  TRAINING_ROOMS,
   VALID_REWARD_CODES,
 } from './data/gameData';
-import { computeEffectiveStats, getDailyCandyBonusPct } from './utils/physics';
+import {
+  computeEffectiveStats,
+  createEmptyTrainingRecord,
+  getDailyCandyBonusPct,
+  getTrainingStorageKey,
+  loadTrainingProgress,
+  saveTrainingProgress,
+  xpForNextLevel,
+} from './utils/physics';
 import { HeaderBar } from './components/HeaderBar';
 import { CandyBoostBar } from './components/CandyBoostBar';
 import { TrackSelector } from './components/TrackSelector';
 import { TokenFuelPanel } from './components/TokenFuelPanel';
 import { GeckoGarage } from './components/GeckoGarage';
-import { TrainingRooms } from './components/TrainingRooms';
+import { TrainingStatusPanel } from './components/TrainingStatusPanel';
 import { RaceCanvas } from './components/RaceCanvas';
 
 export function App() {
   const { connected, publicKey } = useWallet();
+  const walletAddress = connected && publicKey ? publicKey.toBase58() : null;
+  const trainingStorageKey = getTrainingStorageKey(walletAddress);
+
   const [sandboxMode, setSandboxMode] = useState<SandboxMode>('NFT_HOLDER');
+  const [gameMode, setGameMode] = useState<GameMode>('RACE');
   const [selectedTrackId, setSelectedTrackId] = useState<TrackId>('candy_street');
   const [selectedGeckoId, setSelectedGeckoId] = useState<GeckoId>('flow_caribeno');
   const [selectedTokenSymbol, setSelectedTokenSymbol] = useState<string>('SOL');
@@ -43,23 +56,34 @@ export function App() {
     candyBalance: 60,
   });
 
-  const [trainedBonuses, setTrainedBonuses] = useState<
-    Record<GeckoId, Partial<GeckoStats>>
-  >({
-    rookie_house: {},
-    flow_caribeno: {},
-    selva_striker: {},
-    condor_andino: {},
-    bangkok_tokay: {},
-    tarentola_rooftop: {},
-  });
+  const [trainingProgressMap, setTrainingProgressMap] = useState<
+    Record<GeckoId, GeckoTrainingProgress>
+  >(() => loadTrainingProgress(trainingStorageKey));
+
+  const loadedKeyRef = useRef<string>(trainingStorageKey);
+
+  // Reload wallet/session-scoped training progress when wallet connects/disconnects
+  useEffect(() => {
+    const loaded = loadTrainingProgress(trainingStorageKey);
+    loadedKeyRef.current = trainingStorageKey;
+    setTrainingProgressMap(loaded);
+  }, [trainingStorageKey]);
+
+  // Persist training progress whenever it updates for the active storageKey
+  useEffect(() => {
+    if (loadedKeyRef.current === trainingStorageKey) {
+      saveTrainingProgress(trainingStorageKey, trainingProgressMap);
+    }
+  }, [trainingProgressMap, trainingStorageKey]);
 
   const [leaderboard, setLeaderboard] =
     useState<LeaderboardEntry[]>(INITIAL_LEADERBOARD);
 
+  const raceSectionRef = useRef<HTMLDivElement | null>(null);
+
   const handleToggleSandbox = (mode: SandboxMode) => {
     setSandboxMode(mode);
-    if (mode === 'F2P') {
+    if (mode === 'F2P' && !connected) {
       setSelectedGeckoId('rookie_house');
     }
   };
@@ -74,9 +98,16 @@ export function App() {
     [selectedTrackId]
   );
 
+  const activeTrainingProgress = useMemo(
+    () =>
+      trainingProgressMap[selectedGecko.id] ??
+      createEmptyTrainingRecord()[selectedGecko.id],
+    [trainingProgressMap, selectedGecko.id]
+  );
+
   const effectiveStats = useMemo(
-    () => computeEffectiveStats(selectedGecko, trainedBonuses[selectedGecko.id]),
-    [selectedGecko, trainedBonuses]
+    () => computeEffectiveStats(selectedGecko, activeTrainingProgress.bonuses),
+    [selectedGecko, activeTrainingProgress]
   );
 
   const handleClaimDaily = () => {
@@ -115,44 +146,69 @@ export function App() {
     };
   };
 
-  const handleTrainGecko = (room: TrainingRoom) => {
-    if (candyState.candyBalance < room.rentCostCandy) {
-      return { ok: false, message: 'No tienes suficientes 🍬 Caramelos.' };
+  const handleTrainingComplete = (session: {
+    geckoId: GeckoId;
+    landId: TrackId;
+    durationMs: number;
+    distanceM: number;
+    xpGained: number;
+    hasAffinityBonus: boolean;
+    statGains: Record<TrainableStatKey, number>;
+  }): TrainingSessionResult => {
+    const current =
+      trainingProgressMap[session.geckoId] ??
+      createEmptyTrainingRecord()[session.geckoId];
+
+    let totalXp = current.xp + session.xpGained;
+    let level = current.level;
+    while (totalXp >= xpForNextLevel(level)) {
+      totalXp -= xpForNextLevel(level);
+      level += 1;
     }
-    const gain = candyState.sugarRushActive ? 4 : 2;
-    setCandyState((prev) => ({
-      ...prev,
-      candyBalance: prev.candyBalance - room.rentCostCandy,
-    }));
-    setTrainedBonuses((prev) => {
-      const current = prev[selectedGecko.id] ?? {};
-      return {
-        ...prev,
-        [selectedGecko.id]: {
-          ...current,
-          [room.focusStat]: (current[room.focusStat] ?? 0) + gain,
-        },
-      };
-    });
+
+    const nextEntry: GeckoTrainingProgress = {
+      level,
+      xp: totalXp,
+      bonuses: {
+        topSpeed: current.bonuses.topSpeed + session.statGains.topSpeed,
+        nitroRegen: current.bonuses.nitroRegen + session.statGains.nitroRegen,
+        handling: current.bonuses.handling + session.statGains.handling,
+        itemLuck: current.bonuses.itemLuck + session.statGains.itemLuck,
+      },
+    };
+
+    const nextMap = {
+      ...trainingProgressMap,
+      [session.geckoId]: nextEntry,
+    };
+    setTrainingProgressMap(nextMap);
+    saveTrainingProgress(trainingStorageKey, nextMap);
+
     return {
-      ok: true,
-      message: `¡${selectedGecko.name} entrenó en ${room.name}! +${gain} ${room.focusStat.toUpperCase()} permanente.`,
+      geckoId: session.geckoId,
+      landId: session.landId,
+      durationMs: session.durationMs,
+      distanceM: session.distanceM,
+      xpGained: session.xpGained,
+      hasAffinityBonus: session.hasAffinityBonus,
+      statGains: session.statGains,
+      newLevel: level,
     };
   };
 
   const handleRaceComplete = (result: RaceResult) => {
-    const shortAddr =
-      connected && publicKey
-        ? `${publicKey.toBase58().slice(0, 4)}...${publicKey.toBase58().slice(-4)}`
-        : sandboxMode === 'NFT_HOLDER'
-        ? 'You (Seeker.sol)'
-        : 'You (F2P)';
+    const shortAddr = walletAddress
+      ? `${walletAddress.slice(0, 4)}...${walletAddress.slice(-4)}`
+      : sandboxMode === 'NFT_HOLDER'
+      ? 'You (Seeker.sol)'
+      : 'You (F2P)';
     const newEntry: LeaderboardEntry = {
       id: `${Date.now()}`,
       player: shortAddr,
       geckoName: selectedGecko.name,
       trackName: selectedTrack.name,
       timeMs: result.timeMs,
+      distanceM: result.distanceM,
       score: result.score,
       isNft: selectedGecko.isNft,
       tokenSymbol: result.tokenSymbol,
@@ -171,10 +227,10 @@ export function App() {
 
   const handleVerifyRecord = (
     result: RaceResult,
-    walletAddress: string,
+    addr: string,
     signature: string
   ) => {
-    const shortAddr = `${walletAddress.slice(0, 4)}...${walletAddress.slice(-4)}`;
+    const shortAddr = `${addr.slice(0, 4)}...${addr.slice(-4)}`;
     setLeaderboard((prev) => {
       let updated = false;
       const next = prev.map((entry) => {
@@ -202,6 +258,7 @@ export function App() {
           geckoName: selectedGecko.name,
           trackName: selectedTrack.name,
           timeMs: result.timeMs,
+          distanceM: result.distanceM,
           score: result.score,
           isNft: selectedGecko.isNft,
           tokenSymbol: result.tokenSymbol,
@@ -211,6 +268,11 @@ export function App() {
       }
       return next.sort((a, b) => b.score - a.score);
     });
+  };
+
+  const handleActivateTrainingMode = () => {
+    setGameMode('TRAINING');
+    raceSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   return (
@@ -229,18 +291,24 @@ export function App() {
           onRedeemCode={handleRedeemCode}
         />
 
-        <RaceCanvas
-          gecko={selectedGecko}
-          effectiveStats={effectiveStats}
-          track={selectedTrack}
-          tokenSymbol={selectedTokenSymbol}
-          tokenChange1hPct={simulatedChangePct}
-          sugarRushActive={candyState.sugarRushActive}
-          streakDay={candyState.streakDay}
-          leaderboard={leaderboard}
-          onRaceComplete={handleRaceComplete}
-          onVerifyRecord={handleVerifyRecord}
-        />
+        <div ref={raceSectionRef}>
+          <RaceCanvas
+            gecko={selectedGecko}
+            effectiveStats={effectiveStats}
+            track={selectedTrack}
+            gameMode={gameMode}
+            onChangeGameMode={setGameMode}
+            trainingProgress={activeTrainingProgress}
+            tokenSymbol={selectedTokenSymbol}
+            tokenChange1hPct={simulatedChangePct}
+            sugarRushActive={candyState.sugarRushActive}
+            streakDay={candyState.streakDay}
+            leaderboard={leaderboard}
+            onRaceComplete={handleRaceComplete}
+            onTrainingComplete={handleTrainingComplete}
+            onVerifyRecord={handleVerifyRecord}
+          />
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <TokenFuelPanel
@@ -249,12 +317,14 @@ export function App() {
             simulatedChangePct={simulatedChangePct}
             onChangeSimulatedPct={setSimulatedChangePct}
           />
-          <TrainingRooms
-            rooms={TRAINING_ROOMS}
+          <TrainingStatusPanel
             selectedGecko={selectedGecko}
+            selectedTrack={selectedTrack}
+            trainingProgress={activeTrainingProgress}
             sugarRushActive={candyState.sugarRushActive}
-            candyBalance={candyState.candyBalance}
-            onTrainGecko={handleTrainGecko}
+            walletAddress={walletAddress}
+            gameMode={gameMode}
+            onStartTrainingMode={handleActivateTrainingMode}
           />
         </div>
 
@@ -262,6 +332,9 @@ export function App() {
           tracks={TRACKS}
           selectedTrackId={selectedTrackId}
           onSelectTrack={setSelectedTrackId}
+          selectedGecko={selectedGecko}
+          gameMode={gameMode}
+          onChangeGameMode={setGameMode}
         />
 
         <GeckoGarage
@@ -271,7 +344,7 @@ export function App() {
           sandboxMode={sandboxMode}
           walletConnected={connected}
           onSwitchToNftHolder={() => handleToggleSandbox('NFT_HOLDER')}
-          trainedBonuses={trainedBonuses}
+          trainingProgressMap={trainingProgressMap}
         />
       </main>
     </div>
