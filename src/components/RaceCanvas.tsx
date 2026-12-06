@@ -8,6 +8,7 @@ import type {
 } from '../types/game';
 import { computeRaceModifiers, formatTimeMs } from '../utils/physics';
 import { drawPixelGecko } from '../utils/geckoRenderer';
+import { TRACKS } from '../data/gameData';
 import {
   Play,
   RotateCcw,
@@ -95,11 +96,24 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     slowTimer: 0,
     turboTimer: 0,
     roadOffset: 0,
+    bgOffset: 0,
     animFrame: 0,
     obstacles: [] as Obstacle[],
     particles: [] as CandyParticle[],
     spawnTimer: 0,
   });
+
+  const trackImagesRef = useRef<Record<string, HTMLImageElement>>({});
+
+  useEffect(() => {
+    TRACKS.forEach((t) => {
+      if (!trackImagesRef.current[t.id]) {
+        const img = new Image();
+        img.src = t.bgImage;
+        trackImagesRef.current[t.id] = img;
+      }
+    });
+  }, []);
 
   const moveLane = useCallback((delta: -1 | 1) => {
     const st = stateRef.current;
@@ -124,6 +138,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       slowTimer: 0,
       turboTimer: 0,
       roadOffset: 0,
+      bgOffset: 0,
       animFrame: 0,
       obstacles: [],
       particles: [],
@@ -206,6 +221,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         st.distanceM += baseMps * dt;
         st.roadOffset = (st.roadOffset + baseMps * 7 * dt) % 64;
+        st.bgOffset = (st.bgOffset + baseMps * 2.5 * dt) % CANVAS_W;
 
         // Smooth lane interpolation
         const targetY = LANE_Y[st.lane];
@@ -302,22 +318,36 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       }
 
       // --- RENDER ---
-      // Sky / Cityscape background
-      const grad = ctx.createLinearGradient(0, 0, 0, 70);
-      grad.addColorStop(0, track.bgTop);
-      grad.addColorStop(1, track.bgBottom);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, CANVAS_W, 70);
+      ctx.imageSmoothingEnabled = false;
 
-      // Pixel skyline silhouettes
-      ctx.fillStyle = 'rgba(9, 13, 22, 0.55)';
-      for (let bx = 0; bx < CANVAS_W; bx += 44) {
-        const bh = 18 + ((bx * 17) % 34);
-        ctx.fillRect(bx, 70 - bh, 34, bh);
+      const bgImg = trackImagesRef.current[track.id];
+      if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+        const bgX = Math.floor(st.bgOffset);
+        ctx.drawImage(bgImg, -bgX, 0, CANVAS_W, CANVAS_H);
+        ctx.drawImage(bgImg, CANVAS_W - bgX, 0, CANVAS_W, CANVAS_H);
+        // Subtle dark overlay so lanes, obstacles, and gecko stay crisp
+        ctx.fillStyle = 'rgba(9, 13, 22, 0.35)';
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      } else {
+        // Fallback Sky / Cityscape background
+        const grad = ctx.createLinearGradient(0, 0, 0, 70);
+        grad.addColorStop(0, track.bgTop);
+        grad.addColorStop(1, track.bgBottom);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, CANVAS_W, 70);
+
+        ctx.fillStyle = 'rgba(9, 13, 22, 0.55)';
+        for (let bx = 0; bx < CANVAS_W; bx += 44) {
+          const bh = 18 + ((bx * 17) % 34);
+          ctx.fillRect(bx, 70 - bh, 34, bh);
+        }
+
+        ctx.fillStyle = track.roadColor;
+        ctx.fillRect(0, 70, CANVAS_W, CANVAS_H - 70);
       }
 
-      // Road
-      ctx.fillStyle = track.roadColor;
+      // Semi-transparent road lane band for clear 3-lane visibility
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.45)';
       ctx.fillRect(0, 70, CANVAS_W, CANVAS_H - 70);
 
       // Top & Bottom Neon Curbs

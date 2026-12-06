@@ -49,6 +49,7 @@ export interface Track {
   difficulty: 'EASY' | 'MEDIUM' | 'HARD';
   bgTop: string;
   bgBottom: string;
+  bgImage: string;
   roadColor: string;
   laneLineColor: string;
   accentColor: string;
