@@ -1,6 +1,10 @@
 export type SandboxMode = 'F2P' | 'NFT_HOLDER';
 
+export type AppTab = 'home' | 'play' | 'garage' | 'pvp' | 'leaderboard';
+
 export type GameMode = 'RACE' | 'TRAINING';
+
+export type InsectType = 'cricket' | 'firefly' | 'beetle';
 
 export type TrackId =
   | 'candy_street'
@@ -43,7 +47,8 @@ export type CollectibleId =
   | 'solana_jetpack'
   | 'coingecko_crown'
   | 'neon_cyber_scarf'
-  | 'diamond_hands_gloves';
+  | 'diamond_hands_gloves'
+  | 'la_familia_fedora';
 
 export type EquipMode = 'BOOST_AND_LOOK' | 'LOOK_ONLY';
 
@@ -56,6 +61,7 @@ export interface CollectibleItem {
   scorePct?: number;
   color: string;
   icon: string;
+  socialUrl?: string;
 }
 
 export interface EquippedCollectible {

@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useWallet } from '@solana/wallet-adapter-react';
 import type {
+  AppTab,
   CandyState,
   CollectibleId,
   EquipMode,
@@ -16,6 +17,11 @@ import type {
   TrainableStatKey,
   TrainingSessionResult,
 } from './types/game';
+import {
+  detectBrowserLocale,
+  TRANSLATIONS,
+  type Locale,
+} from './i18n/translations';
 import type { PvpPeerSession } from './services/pvpService';
 import {
   GECKOS,
@@ -44,12 +50,32 @@ import { TrainingStatusPanel } from './components/TrainingStatusPanel';
 import { RaceCanvas } from './components/RaceCanvas';
 import { PvpLobbyModal } from './components/PvpLobbyModal';
 import { LandingPage } from './components/LandingPage';
+import { LeaderboardPanel } from './components/LeaderboardPanel';
+import { Swords, Eye } from 'lucide-react';
+
+const VALID_TABS: AppTab[] = ['home', 'play', 'garage', 'pvp', 'leaderboard'];
+
+function getInitialTab(hasPvpParam: boolean): AppTab {
+  if (hasPvpParam) return 'pvp';
+  try {
+    const tabParam = new URLSearchParams(window.location.search).get('tab') as AppTab | null;
+    if (tabParam && VALID_TABS.includes(tabParam)) {
+      return tabParam;
+    }
+  } catch {
+    // ignore
+  }
+  return 'home';
+}
 
 export function App() {
   const { connected, publicKey } = useWallet();
   const walletAddress = connected && publicKey ? publicKey.toBase58() : null;
   const trainingStorageKey = getTrainingStorageKey(walletAddress);
   const inventoryStorageKey = getInventoryStorageKey(walletAddress);
+
+  const [locale, setLocale] = useState<Locale>(() => detectBrowserLocale());
+  const t = TRANSLATIONS[locale];
 
   const [initialPvpCode] = useState<string | null>(() => {
     try {
@@ -59,7 +85,10 @@ export function App() {
       return null;
     }
   });
-  const [showLanding, setShowLanding] = useState<boolean>(() => !initialPvpCode);
+
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    getInitialTab(Boolean(initialPvpCode))
+  );
   const [pvpLobbyOpen, setPvpLobbyOpen] = useState<boolean>(() => Boolean(initialPvpCode));
   const [pvpMatch, setPvpMatch] = useState<{
     rules: PvpRules;
@@ -94,7 +123,21 @@ export function App() {
   const loadedTrainingKeyRef = useRef<string>(trainingStorageKey);
   const loadedInventoryKeyRef = useRef<string>(inventoryStorageKey);
 
-  // Reload wallet/session-scoped training & inventory when wallet connects/disconnects
+  // Sync activeTab with URL ?tab=...
+  const selectTab = (nextTab: AppTab) => {
+    setActiveTab(nextTab);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', nextTab);
+      if (nextTab !== 'pvp') {
+        url.searchParams.delete('pvp');
+      }
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // ignore
+    }
+  };
+
   useEffect(() => {
     const loadedTraining = loadTrainingProgress(trainingStorageKey);
     loadedTrainingKeyRef.current = trainingStorageKey;
@@ -105,14 +148,12 @@ export function App() {
     setInventory(loadedInv);
   }, [trainingStorageKey, inventoryStorageKey]);
 
-  // Persist training progress
   useEffect(() => {
     if (loadedTrainingKeyRef.current === trainingStorageKey) {
       saveTrainingProgress(trainingStorageKey, trainingProgressMap);
     }
   }, [trainingProgressMap, trainingStorageKey]);
 
-  // Persist inventory
   useEffect(() => {
     if (loadedInventoryKeyRef.current === inventoryStorageKey) {
       saveInventory(inventoryStorageKey, inventory);
@@ -121,8 +162,6 @@ export function App() {
 
   const [leaderboard, setLeaderboard] =
     useState<LeaderboardEntry[]>(INITIAL_LEADERBOARD);
-
-  const raceSectionRef = useRef<HTMLDivElement | null>(null);
 
   const handleToggleSandbox = (mode: SandboxMode) => {
     setSandboxMode(mode);
@@ -137,7 +176,7 @@ export function App() {
   );
 
   const selectedTrack = useMemo(
-    () => TRACKS.find((t) => t.id === selectedTrackId) ?? TRACKS[0],
+    () => TRACKS.find((tr) => tr.id === selectedTrackId) ?? TRACKS[0],
     [selectedTrackId]
   );
 
@@ -379,7 +418,7 @@ export function App() {
 
   const handleActivateTrainingMode = () => {
     setGameMode('TRAINING');
-    raceSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    selectTab('play');
   };
 
   const handleStartPvpMatch = (match: {
@@ -391,7 +430,7 @@ export function App() {
     setGameMode('RACE');
     setPvpLobbyOpen(false);
     setPvpMatch(match);
-    raceSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    selectTab('play');
   };
 
   const handleExitPvp = () => {
@@ -402,25 +441,29 @@ export function App() {
   const handleSelectGeckoFromLanding = (geckoId: GeckoId) => {
     setSelectedGeckoId(geckoId);
     setSandboxMode('NFT_HOLDER');
-    setShowLanding(false);
+    selectTab('play');
   };
 
   const handleSelectTrackFromLanding = (trackId: TrackId) => {
     setSelectedTrackId(trackId);
-    setShowLanding(false);
+    selectTab('play');
   };
 
-  if (showLanding) {
+  // HOME TAB: 16-bit Landing Page
+  if (activeTab === 'home') {
     return (
       <>
         <LandingPage
-          onStartGame={() => setShowLanding(false)}
+          onStartGame={() => selectTab('play')}
           onOpenPvp={() => {
-            setShowLanding(false);
+            selectTab('pvp');
             setPvpLobbyOpen(true);
           }}
           onSelectGeckoAndPlay={handleSelectGeckoFromLanding}
           onSelectTrackAndPlay={handleSelectTrackFromLanding}
+          locale={locale}
+          onChangeLocale={setLocale}
+          t={t}
         />
         <PvpLobbyModal
           isOpen={pvpLobbyOpen}
@@ -440,80 +483,126 @@ export function App() {
         onToggleSandbox={handleToggleSandbox}
         candyBalance={candyState.candyBalance}
         sugarRushActive={candyState.sugarRushActive}
-        onOpenPvp={() => setPvpLobbyOpen(true)}
-        onGoHome={() => setShowLanding(true)}
+        activeTab={activeTab}
+        onSelectTab={selectTab}
+        locale={locale}
+        onChangeLocale={setLocale}
+        t={t}
       />
 
       <main className="max-w-7xl mx-auto px-3 sm:px-6 mt-5 space-y-5">
-        <CandyBoostBar
-          candyState={candyState}
-          onClaimDaily={handleClaimDaily}
-          onRedeemCode={handleRedeemCode}
-        />
+        {activeTab === 'play' && (
+          <>
+            <CandyBoostBar
+              candyState={candyState}
+              onClaimDaily={handleClaimDaily}
+              onRedeemCode={handleRedeemCode}
+            />
 
-        <div ref={raceSectionRef}>
-          <RaceCanvas
-            gecko={selectedGecko}
-            effectiveStats={effectiveStats}
-            track={selectedTrack}
-            gameMode={gameMode}
-            onChangeGameMode={setGameMode}
-            trainingProgress={activeTrainingProgress}
-            equippedCollectible={activeEquipped}
-            unlockedCollectibles={inventory.unlocked}
-            tokenSymbol={selectedTokenSymbol}
-            tokenChange1hPct={simulatedChangePct}
-            sugarRushActive={candyState.sugarRushActive}
-            streakDay={candyState.streakDay}
+            <RaceCanvas
+              gecko={selectedGecko}
+              effectiveStats={effectiveStats}
+              track={selectedTrack}
+              gameMode={gameMode}
+              onChangeGameMode={setGameMode}
+              trainingProgress={activeTrainingProgress}
+              equippedCollectible={activeEquipped}
+              unlockedCollectibles={inventory.unlocked}
+              tokenSymbol={selectedTokenSymbol}
+              tokenChange1hPct={simulatedChangePct}
+              sugarRushActive={candyState.sugarRushActive}
+              streakDay={candyState.streakDay}
+              leaderboard={leaderboard}
+              onRaceComplete={handleRaceComplete}
+              onTrainingComplete={handleTrainingComplete}
+              onUnlockCollectible={handleUnlockCollectible}
+              onVerifyRecord={handleVerifyRecord}
+              pvpMatch={pvpMatch}
+              onExitPvp={handleExitPvp}
+              t={t}
+            />
+
+            <TokenFuelPanel
+              selectedSymbol={selectedTokenSymbol}
+              onSelectToken={setSelectedTokenSymbol}
+              simulatedChangePct={simulatedChangePct}
+              onChangeSimulatedPct={setSimulatedChangePct}
+            />
+
+            <TrackSelector
+              tracks={TRACKS}
+              selectedTrackId={selectedTrackId}
+              onSelectTrack={setSelectedTrackId}
+              selectedGecko={selectedGecko}
+              gameMode={gameMode}
+              onChangeGameMode={setGameMode}
+            />
+          </>
+        )}
+
+        {activeTab === 'garage' && (
+          <div className="space-y-5">
+            <TrainingStatusPanel
+              selectedGecko={selectedGecko}
+              selectedTrack={selectedTrack}
+              trainingProgress={activeTrainingProgress}
+              sugarRushActive={candyState.sugarRushActive}
+              walletAddress={walletAddress}
+              gameMode={gameMode}
+              onStartTrainingMode={handleActivateTrainingMode}
+            />
+            <GeckoGarage
+              geckos={GECKOS}
+              selectedGeckoId={selectedGeckoId}
+              onSelectGecko={setSelectedGeckoId}
+              sandboxMode={sandboxMode}
+              walletConnected={connected}
+              onSwitchToNftHolder={() => handleToggleSandbox('NFT_HOLDER')}
+              trainingProgressMap={trainingProgressMap}
+              inventory={inventory}
+              onEquipCollectible={handleEquipCollectible}
+              onChangeEquipMode={handleChangeEquipMode}
+              t={t}
+            />
+          </div>
+        )}
+
+        {activeTab === 'pvp' && (
+          <section className="pixel-box-purple bg-[#0f172a] p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Swords className="h-5 w-5 text-[#22c55e]" />
+                  <h2 className="font-pixel text-xs sm:text-sm text-white">
+                    {t.pvpView.title}
+                  </h2>
+                </div>
+                <p className="text-xs text-slate-300 mt-1">{t.pvpView.subtitle}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPvpLobbyOpen(true)}
+                className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-5 py-2.5 font-pixel text-xs flex items-center gap-2 hover:bg-emerald-400 cursor-pointer"
+              >
+                <Swords className="h-4 w-4" />
+                <span>{t.pvpView.openLobby}</span>
+              </button>
+            </div>
+
+            <div className="p-3 border border-slate-700 bg-[#090d16] text-xs text-slate-300 flex items-center gap-2">
+              <Eye className="h-4 w-4 text-cyan-300 shrink-0" />
+              <span>{t.pvpView.spectatorNote}</span>
+            </div>
+          </section>
+        )}
+
+        {activeTab === 'leaderboard' && (
+          <LeaderboardPanel
             leaderboard={leaderboard}
-            onRaceComplete={handleRaceComplete}
-            onTrainingComplete={handleTrainingComplete}
-            onUnlockCollectible={handleUnlockCollectible}
-            onVerifyRecord={handleVerifyRecord}
-            pvpMatch={pvpMatch}
-            onExitPvp={handleExitPvp}
+            onGoToPlay={() => selectTab('play')}
+            t={t}
           />
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <TokenFuelPanel
-            selectedSymbol={selectedTokenSymbol}
-            onSelectToken={setSelectedTokenSymbol}
-            simulatedChangePct={simulatedChangePct}
-            onChangeSimulatedPct={setSimulatedChangePct}
-          />
-          <TrainingStatusPanel
-            selectedGecko={selectedGecko}
-            selectedTrack={selectedTrack}
-            trainingProgress={activeTrainingProgress}
-            sugarRushActive={candyState.sugarRushActive}
-            walletAddress={walletAddress}
-            gameMode={gameMode}
-            onStartTrainingMode={handleActivateTrainingMode}
-          />
-        </div>
-
-        <TrackSelector
-          tracks={TRACKS}
-          selectedTrackId={selectedTrackId}
-          onSelectTrack={setSelectedTrackId}
-          selectedGecko={selectedGecko}
-          gameMode={gameMode}
-          onChangeGameMode={setGameMode}
-        />
-
-        <GeckoGarage
-          geckos={GECKOS}
-          selectedGeckoId={selectedGeckoId}
-          onSelectGecko={setSelectedGeckoId}
-          sandboxMode={sandboxMode}
-          walletConnected={connected}
-          onSwitchToNftHolder={() => handleToggleSandbox('NFT_HOLDER')}
-          trainingProgressMap={trainingProgressMap}
-          inventory={inventory}
-          onEquipCollectible={handleEquipCollectible}
-          onChangeEquipMode={handleChangeEquipMode}
-        />
+        )}
       </main>
 
       <PvpLobbyModal

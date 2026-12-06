@@ -5,7 +5,7 @@
 > **X (Twitter):** https://x.com/geckodashdotfun (`@geckodashdotfun`)  
 > **Built for:** Solana × CoinGecko Long Tail Hackathon (Superteam Earn)
 
-**Gecko Dash** is a 16-bit cyberpunk arcade racer on Solana powered by **real-time CoinGecko Analyst & Solana Onchain API market data**. Every race is dynamically driven by live token price action, cultural NFT Geckos, unified Track + Training Lands, Mario Kart-style `?` mystery boxes, and P2P 1v1 Solana wallet duels.
+**Gecko Dash** is a 16-bit cyberpunk arcade racer on Solana powered by **real-time CoinGecko Analyst & Solana Onchain API market data**. Built with a clean 5-view tabbed navigation (`Home`, `Play`, `Garage`, `PvP`, `Ranking`) and full **EN / ES / 中文** i18n support, every race is dynamically driven by live token price action, cultural NFT Geckos, unified Track + Training Lands, **CoinGecko Alpha Pods**, animated pixel insects, and P2P Solana wallet duels.
 
 ---
 
@@ -44,11 +44,12 @@ Play 100% Free-to-Play with **Rookie House Gecko**, or connect Phantom / Solflar
 | **Bangkok Neon Tokay** | *Gekko gecko* | Southeast Asia | `Neon` • `Drift` | <img src="public/geckos/bangkok-tokay.png" width="56" /> |
 | **Tarentola Rooftop** | *Tarentola mauritanica* | Mediterranean | `Urban` • `Tech` | <img src="public/geckos/tarentola-rooftop.png" width="56" /> |
 
-### 5. Mario Kart-Style `?` Mystery Boxes & Collectibles
-Floating `?` boxes trigger a roulette weighted by `Item Luck`:
-- **Throwables**: `Red Candle Missile` (homing), `Rug-Pull Banana` (lane trap), `Gas Fee Shockwave` (AoE slow & obstacle clear).
-- **Instant Boosts**: `Solana Warp Turbo`, `CoinGecko Shield`, `Liquidity Magnet` (6s).
-- **Permanent Collectibles**: `Golden Pit Vipers`, `Solana Jet-Pack`, `CoinGecko Crown`, `Neon Cyber-Scarf`, `Diamond Hands Gloves` — equippable in the Garage in **Boost + Apariencia** or **Solo Apariencia** (cosmetic-only) mode.
+### 5. CoinGecko Alpha Pods, Animated Insects & Wearables
+- **3 Animated Insects** with wing-flapping pixel animations: **Golden Cricket** (`+10 pts`), **Neon Firefly** (`+25 pts` + Nitro), and **Emerald Beetle** (`+50 pts`).
+- **CoinGecko Alpha Pods** (emerald-green & gold capsules with glowing gecko/leaf emblem) trigger a roulette weighted by `Item Luck`:
+  - **Throwables**: `Red Candle Missile` (homing), `Rug-Pull Banana` (lane trap), `Gas Fee Shockwave` (AoE slow & obstacle clear).
+  - **Instant Boosts**: `Solana Warp Turbo`, `CoinGecko Shield`, `Liquidity Magnet` (6s).
+  - **Permanent Wearables**: `Golden Pit Vipers`, `Solana Jet-Pack`, `CoinGecko Crown`, `Neon Cyber-Scarf`, `Diamond Hands Gloves`, and the official **`La Familia Fedora`** (`@LaFamilia_so` — white fedora with black band and Spanish flag detail, `+5% Handling & +5% Score`) — equippable in **Boost + Look** or **Look Only** mode.
 
 ### 6. Onchain 1v1 PvP Mode (`PeerJS` + Solana Wallet Adapter)
 - Host creates a 6-character room code & shareable invite link (`https://geckodash.vercel.app/?pvp=CODE`), locking Land, duration (`30s`–`120s`), Nitro (`Allowed`/`Blocked`), NFTs (`Active`/`Equalized`), and Friendly vs Token Wager mode.
@@ -68,5 +69,5 @@ npm run dev
 ```
 
 ### Controls
-- **PC / Laptop**: `▲` / `▼` (or `W` / `S`) to switch lanes • `Shift` for Nitro • `E` / `Enter` to use `?` Box item.
-- **Mobile / Solana Seeker**: Large tactile buttons for Lane Up/Down, `[SHIFT] NITRO`, and `[E] OBJETO`.
+- **PC / Laptop**: `▲` / `▼` (or `W` / `S`) to switch lanes • `Shift` for Nitro • `E` / `Enter` to use Alpha Pod item.
+- **Mobile / Solana Seeker**: Large tactile buttons for Lane Up/Down, `[SHIFT] NITRO`, and `[E] ITEM`.

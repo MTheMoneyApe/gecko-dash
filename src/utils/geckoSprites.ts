@@ -326,5 +326,26 @@ export function drawDetailedPixelGecko(
     ctx.fillRect(7.4 * s, -7.4 * s, 1 * s, 1 * s);
   }
 
+  // La Familia Fedora (@LaFamilia_so): white fedora, black ribbon, white outline, Spanish flag (red-yellow-red) on side
+  if (equippedCollectibleId === 'la_familia_fedora') {
+    // Crisp white outline & brim
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(3.2 * s, -5.0 * s, 9.4 * s, 1.4 * s); // wide brim
+    ctx.fillRect(4.6 * s, -7.6 * s, 6.4 * s, 2.7 * s); // crown
+    // Subtle light-grey shading for 16-bit fedora crease
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(6.4 * s, -7.8 * s, 2.8 * s, 0.7 * s);
+    // Black ribbon band
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(4.6 * s, -5.8 * s, 6.4 * s, 0.9 * s);
+    // Spanish flag detail (red - yellow - red) on the side of the ribbon
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(5.1 * s, -6.0 * s, 2.1 * s, 0.45 * s);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(5.1 * s, -5.55 * s, 2.1 * s, 0.45 * s);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(5.1 * s, -5.1 * s, 2.1 * s, 0.45 * s);
+  }
+
   ctx.restore();
 }

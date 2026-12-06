@@ -6,6 +6,7 @@ import type {
   Gecko,
   GeckoStats,
   GeckoTrainingProgress,
+  InsectType,
   LeaderboardEntry,
   MysteryItem,
   PvpPacket,
@@ -15,6 +16,7 @@ import type {
   TrainableStatKey,
   TrainingSessionResult,
 } from '../types/game';
+import type { TranslationDict } from '../i18n/translations';
 import {
   computeRaceModifiers,
   formatClockMmSs,
@@ -75,6 +77,7 @@ interface RaceCanvasProps {
     peerSession: PvpPeerSession | null;
   } | null;
   onExitPvp?: () => void;
+  t: TranslationDict;
 }
 
 interface Obstacle {
@@ -87,9 +90,10 @@ interface Obstacle {
     | 'crystal'
     | 'puddle'
     | 'turbo'
-    | 'candy_orb'
-    | 'mystery_box'
+    | 'insect'
+    | 'alpha_pod'
     | 'banana_trap';
+  insectType?: InsectType;
   hit?: boolean;
 }
 
@@ -157,6 +161,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   onVerifyRecord,
   pvpMatch = null,
   onExitPvp,
+  t,
 }) => {
   const { connection } = useConnection();
   const { connected, publicKey, signMessage, sendTransaction } = useWallet();
@@ -167,7 +172,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     ? pvpMatch.rules.durationSeconds * 1000
     : RACE_DURATION_MS;
   const activeTrack = pvpMatch
-    ? TRACKS.find((t) => t.id === pvpMatch.rules.landId) ?? track
+    ? TRACKS.find((tItem) => tItem.id === pvpMatch.rules.landId) ?? track
     : track;
   const nitroAllowed = pvpMatch ? pvpMatch.rules.allowNitro : true;
   const activeStats: GeckoStats =
@@ -188,6 +193,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     hasShield: false,
     magnetSec: 0,
     warpSec: 0,
+    insectsCaught: 0,
   });
 
   const [heldItem, setHeldItem] = useState<MysteryItem | null>(null);
@@ -281,6 +287,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       hasShield: false,
       magnetSec: 0,
       warpSec: 0,
+      insectsCaught: 0,
     }));
   }, [gameMode, track.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -411,8 +418,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           o.x < 90 ||
           o.x > 460 ||
           o.type === 'turbo' ||
-          o.type === 'candy_orb' ||
-          o.type === 'mystery_box'
+          o.type === 'insect' ||
+          o.type === 'alpha_pod'
       );
       st.rivals.forEach((rv) => {
         if (Math.abs(rv.distanceM - st.distanceM) < 60) {
@@ -538,6 +545,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       hasShield: false,
       magnetSec: 0,
       warpSec: 0,
+      insectsCaught: 0,
     });
     setSettledTxSig(null);
     setSettleError(null);
@@ -790,32 +798,42 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           (10 + effectiveStats.handling * 0.08) / track.laneDriftMultiplier;
         st.y += (targetY - st.y) * Math.min(1, laneLerp * dt);
 
-        // Spawn obstacles, turbo pads & candy orbs
+        // Spawn obstacles, turbo pads & animated insects
         st.spawnTimer -= dt;
         if (st.spawnTimer <= 0) {
           st.spawnTimer = 0.54 + Math.random() * 0.5;
           const lane = Math.floor(Math.random() * 3);
           const roll = Math.random();
-          const turboThreshold = 0.18 * track.turboFrequency;
-          const orbThreshold = turboThreshold + 0.18 * modifiers.itemLuckMultiplier;
+          const turboThreshold = 0.18 * activeTrack.turboFrequency;
+          const insectThreshold = turboThreshold + 0.22 * modifiers.itemLuckMultiplier;
 
-          const obsType: Obstacle['type'] =
-            roll < turboThreshold
-              ? 'turbo'
-              : roll < orbThreshold
-              ? 'candy_orb'
-              : track.obstacleTypes[
-                  Math.floor(Math.random() * track.obstacleTypes.length)
-                ];
-          st.obstacles.push({ x: CANVAS_W + 40, lane, type: obsType });
+          if (roll < turboThreshold) {
+            st.obstacles.push({ x: CANVAS_W + 40, lane, type: 'turbo' });
+          } else if (roll < insectThreshold) {
+            const insectRoll = Math.random();
+            const insectType: InsectType =
+              insectRoll < 0.55 ? 'cricket' : insectRoll < 0.85 ? 'firefly' : 'beetle';
+            st.obstacles.push({
+              x: CANVAS_W + 40,
+              lane,
+              type: 'insect',
+              insectType,
+            });
+          } else {
+            const obsType =
+              activeTrack.obstacleTypes[
+                Math.floor(Math.random() * activeTrack.obstacleTypes.length)
+              ];
+            st.obstacles.push({ x: CANVAS_W + 40, lane, type: obsType });
+          }
         }
 
-        // Spawn ? Mystery Boxes
+        // Spawn CoinGecko Alpha Pods
         st.boxSpawnTimer -= dt;
         if (st.boxSpawnTimer <= 0) {
           st.boxSpawnTimer = 4.2 + Math.random() * 2.5;
           const lane = Math.floor(Math.random() * 3);
-          st.obstacles.push({ x: CANVAS_W + 40, lane, type: 'mystery_box' });
+          st.obstacles.push({ x: CANVAS_W + 40, lane, type: 'alpha_pod' });
         }
 
         const px = 115;
@@ -828,10 +846,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             obs.x -= baseMps * 7 * dt;
           }
 
-          // Liquidity Magnet pulls candy_orb toward player lane
+          // Liquidity Magnet pulls insects toward player lane
           if (
             st.magnetTimer > 0 &&
-            obs.type === 'candy_orb' &&
+            obs.type === 'insect' &&
             obs.x < 340 &&
             obs.x > 60
           ) {
@@ -852,16 +870,23 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               st.turboTimer = 1.4;
               st.nitro = Math.min(100, st.nitro + 25);
               st.turboPadsHit += 1;
-            } else if (obs.type === 'candy_orb') {
-              st.nitro = Math.min(100, st.nitro + 18);
+            } else if (obs.type === 'insect') {
               st.orbsCollected += 1;
-              st.bonusScore += 60;
-            } else if (obs.type === 'mystery_box') {
+              if (obs.insectType === 'beetle') {
+                st.bonusScore += 50;
+                st.nitro = Math.min(100, st.nitro + 10);
+              } else if (obs.insectType === 'firefly') {
+                st.bonusScore += 25;
+                st.nitro = Math.min(100, st.nitro + 22);
+              } else {
+                st.bonusScore += 10;
+                st.nitro = Math.min(100, st.nitro + 8);
+              }
+            } else if (obs.type === 'alpha_pod') {
               triggerMysteryRoulette();
             } else {
               // Hazard obstacle
               if (st.warpTimer > 0) {
-                // Invulnerable during Warp Turbo
                 st.bonusScore += 50;
               } else if (st.hasShield) {
                 st.hasShield = false;
@@ -1005,6 +1030,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           hasShield: st.hasShield,
           magnetSec: Math.ceil(st.magnetTimer),
           warpSec: Math.ceil(st.warpTimer),
+          insectsCaught: st.orbsCollected,
         });
 
         // Finish when countdown reaches 00:00 in RACE or PvP mode
@@ -1105,18 +1131,26 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         }
       }
 
-      // Obstacles, Turbo Pads, Candy Orbs, Mystery Boxes, Banana Traps
+      // Obstacles, Turbo Pads, Animated Insects, CoinGecko Alpha Pods, Banana Traps
+      const wingUp = Math.sin(now * 0.028) > 0;
       for (const obs of st.obstacles) {
         const oy = LANE_Y[obs.lane];
-        if (obs.type === 'mystery_box') {
+        if (obs.type === 'alpha_pod') {
+          // CoinGecko Alpha Pod: pulsing/rotating emerald-green & gold capsule with gecko/leaf emblem
           const floatY = Math.sin(now * 0.008 + obs.x * 0.05) * 4;
-          ctx.fillStyle = '#facc15';
-          ctx.fillRect(obs.x - 13, oy - 13 + floatY, 26, 26);
-          ctx.fillStyle = '#9333ea';
-          ctx.fillRect(obs.x - 10, oy - 10 + floatY, 20, 20);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 14px monospace';
-          ctx.fillText('?', obs.x - 4, oy + 5 + floatY);
+          const pulse = Math.sin(now * 0.012) > 0 ? 1 : 0;
+          ctx.fillStyle = '#facc15'; // gold outer rim
+          ctx.fillRect(obs.x - 14 - pulse, oy - 14 - pulse + floatY, 28 + pulse * 2, 28 + pulse * 2);
+          ctx.fillStyle = '#065f46'; // deep emerald pod body
+          ctx.fillRect(obs.x - 11, oy - 11 + floatY, 22, 22);
+          ctx.fillStyle = '#22c55e'; // bright CoinGecko green core
+          ctx.fillRect(obs.x - 8, oy - 8 + floatY, 16, 16);
+          // Gecko/leaf emblem inside
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(obs.x - 4, oy - 4 + floatY, 8, 5);
+          ctx.fillRect(obs.x - 2, oy + 1 + floatY, 4, 4);
+          ctx.fillStyle = '#090d16';
+          ctx.fillRect(obs.x + 1, oy - 3 + floatY, 2, 2);
         } else if (obs.type === 'banana_trap') {
           ctx.fillStyle = '#facc15';
           ctx.fillRect(obs.x - 10, oy - 6, 20, 12);
@@ -1129,13 +1163,34 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           ctx.fillRect(obs.x - 10, oy - 5, 20, 10);
           ctx.fillStyle = '#facc15';
           ctx.fillRect(obs.x - 4, oy - 2, 8, 4);
-        } else if (obs.type === 'candy_orb') {
-          ctx.fillStyle = '#ec4899';
-          ctx.fillRect(obs.x - 9, oy - 9, 18, 18);
-          ctx.fillStyle = '#facc15';
-          ctx.fillRect(obs.x - 5, oy - 5, 10, 10);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(obs.x - 2, oy - 2, 4, 4);
+        } else if (obs.type === 'insect') {
+          const flutter = Math.sin(now * 0.02 + obs.x * 0.1) * 3;
+          const wy = wingUp ? -7 : -3;
+          if (obs.insectType === 'beetle') {
+            // Escarabajo Esmeralda (+50 pts)
+            ctx.fillStyle = '#a7f3d0';
+            ctx.fillRect(obs.x - 6, oy + wy + flutter, 10, 4); // wings
+            ctx.fillStyle = '#10b981';
+            ctx.fillRect(obs.x - 9, oy - 5 + flutter, 18, 10); // emerald shell
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(obs.x + 6, oy - 3 + flutter, 5, 5); // gold horn/head
+          } else if (obs.insectType === 'firefly') {
+            // Luciérnaga Neón (+25 pts + Nitro)
+            ctx.fillStyle = '#e0f2fe';
+            ctx.fillRect(obs.x - 5, oy + wy + flutter, 9, 4); // wings
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(obs.x - 7, oy - 4 + flutter, 14, 8); // body
+            ctx.fillStyle = wingUp ? '#22d3ee' : '#a3e635';
+            ctx.fillRect(obs.x - 10, oy - 3 + flutter, 6, 6); // neon tail glow
+          } else {
+            // Grillo Dorado (+10 pts)
+            ctx.fillStyle = '#fef9c3';
+            ctx.fillRect(obs.x - 5, oy + wy + flutter, 9, 4); // wings
+            ctx.fillStyle = '#eab308';
+            ctx.fillRect(obs.x - 8, oy - 4 + flutter, 16, 8); // golden body
+            ctx.fillStyle = '#ca8a04';
+            ctx.fillRect(obs.x - 9, oy + 2 + flutter, 6, 4); // hind jumping leg
+          }
         } else if (obs.type === 'oil' || obs.type === 'puddle') {
           ctx.fillStyle = obs.type === 'oil' ? '#020617' : '#0284c7';
           ctx.fillRect(obs.x - 16, oy - 8, 32, 16);
@@ -1287,8 +1342,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             {pvpMatch
               ? `PVP 1V1 (${pvpMatch.rules.durationSeconds}s)`
               : gameMode === 'RACE'
-              ? 'CARRERA 2D (01:00)'
-              : 'TRAINING LAND (LIBRE)'}
+              ? t.race.titleRace
+              : t.race.titleTraining}
           </h2>
           <span className="text-[11px] bg-[#090d16] border border-slate-700 px-2 py-0.5 text-slate-300">
             {gecko.name} (LV.{trainingProgress.level}) • {activeTrack.name} • {modifiers.trackNote}
@@ -1323,6 +1378,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
+          <div className="flex items-center gap-1 text-amber-300 bg-[#090d16] border border-amber-400/40 px-2 py-0.5">
+            <span>🦗</span>
+            <span>
+              {t.race.insectsLabel}: {hud.insectsCaught}
+            </span>
+          </div>
+
           <div className="flex items-center gap-1 text-slate-200">
             <Gauge className="h-4 w-4 text-[#22c55e]" />
             <span>{hud.speedKmh} km/h</span>
@@ -1350,7 +1412,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                   className="pixel-btn bg-amber-400 border-2 border-amber-200 text-[#090d16] px-2.5 py-1 text-[10px] font-pixel flex items-center gap-1 hover:bg-amber-300 cursor-pointer"
                 >
                   <Square className="h-3 w-3 fill-current" />
-                  <span>TERMINAR ENTRENAMIENTO</span>
+                  <span>{t.race.endTraining}</span>
                 </button>
               )}
             </div>
@@ -1368,14 +1430,14 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </div>
       )}
 
-      {/* Progress, Nitro & Mystery Item Slot */}
+      {/* Progress, Nitro & CoinGecko Alpha Pod Slot */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
         <div>
           {gameMode === 'RACE' || pvpMatch ? (
             <>
               <div className="flex justify-between text-[10px] text-slate-400 mb-1">
                 <span>
-                  TIEMPO ({pvpMatch ? pvpMatch.rules.durationSeconds : 60}s) • DIST: {hud.distanceM}m
+                  ({pvpMatch ? pvpMatch.rules.durationSeconds : 60}s) • DIST: {hud.distanceM}m
                 </span>
                 <span>{Math.round(raceTimePct)}%</span>
               </div>
@@ -1408,7 +1470,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         <div>
           <div className="flex justify-between text-[10px] text-slate-400 mb-1">
-            <span>{nitroAllowed ? '[SHIFT] NITRO' : 'NITRO PROHIBIDO (PVP)'}</span>
+            <span>{nitroAllowed ? '[SHIFT] NITRO' : 'NITRO LOCKED (PVP)'}</span>
             <span className="text-cyan-400">{nitroAllowed ? `${hud.nitro}%` : 'LOCKED'}</span>
           </div>
           <div className="h-2.5 bg-[#090d16] border border-slate-700">
@@ -1419,19 +1481,19 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           </div>
         </div>
 
-        {/* Mystery Box Item Slot */}
+        {/* CoinGecko Alpha Pod Item Slot */}
         <div className="flex items-center justify-between gap-2 bg-[#090d16] border border-slate-700 px-2.5 py-1">
           <div className="flex items-center gap-2 min-w-0">
-            <Box className="h-4 w-4 text-amber-400 shrink-0" />
+            <Box className="h-4 w-4 text-[#22c55e] shrink-0" />
             <div className="truncate text-[11px]">
               {rouletteLabel ? (
                 <span className="font-pixel text-[10px] text-amber-300 animate-pulse">
-                  🎲 {rouletteLabel}
+                  🦎 {rouletteLabel}
                 </span>
               ) : heldItem ? (
                 <span className="font-bold text-[#22c55e]">{heldItem.name}</span>
               ) : (
-                <span className="text-slate-500">Caja ? vacía</span>
+                <span className="text-slate-500">{t.race.alphaPodEmpty}</span>
               )}
             </div>
           </div>
@@ -1460,7 +1522,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                <Timer className="h-3.5 w-3.5" /> CARRERA (1:00)
+                <Timer className="h-3.5 w-3.5" /> {t.race.titleRace}
               </button>
               <button
                 type="button"
@@ -1471,31 +1533,28 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                <Dumbbell className="h-3.5 w-3.5" /> TRAINING LAND (LIBRE)
+                <Dumbbell className="h-3.5 w-3.5" /> {t.race.titleTraining}
               </button>
             </div>
 
             <div className="font-pixel text-sm sm:text-base text-[#22c55e] mb-1.5">
-              {gameMode === 'RACE'
-                ? `CARRERA 60s — ${activeTrack.name.toUpperCase()}`
-                : `TRAINING LAND — ${activeTrack.name.toUpperCase()}`}
+              {activeTrack.name.toUpperCase()}
             </div>
 
             <p className="text-xs text-slate-300 max-w-lg mb-3">
               {gameMode === 'RACE' ? (
                 <>
-                  <strong>▲/▼</strong> carril • <strong className="text-cyan-300">[SHIFT] NITRO</strong> •{' '}
-                  <strong className="text-amber-300">[E] USAR CAJA ?</strong>. Compite contra 2 Geckos IA en{' '}
-                  <strong>01:00</strong>.
+                  <strong>▲/▼</strong> • <strong className="text-cyan-300">[SHIFT] NITRO</strong> •{' '}
+                  <strong className="text-[#22c55e]">[E] {t.race.alphaPodLabel}</strong> • 🦗{' '}
+                  {t.race.insectsLabel}
                 </>
               ) : (
                 <>
-                  Entrenamiento libre sin límite para subir{' '}
-                  <strong className="text-cyan-300">{STAT_LABELS[activeTrack.primaryStat]}</strong> y{' '}
-                  <strong className="text-cyan-300">{STAT_LABELS[activeTrack.secondaryStat]}</strong>.{' '}
+                  <strong className="text-cyan-300">{STAT_LABELS[activeTrack.primaryStat]}</strong> +{' '}
+                  <strong className="text-cyan-300">{STAT_LABELS[activeTrack.secondaryStat]}</strong>
                   {affinityActive && (
-                    <span className="text-[#22c55e] font-bold">
-                      ¡Affinity XP x2 activa!
+                    <span className="text-[#22c55e] font-bold ml-1.5">
+                      • XP x2 Affinity!
                     </span>
                   )}
                 </>
@@ -1513,7 +1572,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             >
               <Play className="h-4 w-4 fill-current" />
               <span>
-                {gameMode === 'RACE' ? 'START RACE (01:00)' : 'INICIAR TRAINING LAND'}
+                {gameMode === 'RACE' ? t.race.startRace : t.race.startTraining}
               </span>
             </button>
           </div>

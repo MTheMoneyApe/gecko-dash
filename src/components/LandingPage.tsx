@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { GeckoId, LiveTokenData, TrackId } from '../types/game';
+import type { Locale, TranslationDict } from '../i18n/translations';
 import { GECKOS, TRACKS } from '../data/gameData';
 import { fetchQuickTokens, formatUsdPrice } from '../services/coingeckoService';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
@@ -20,6 +21,9 @@ interface LandingPageProps {
   onOpenPvp: () => void;
   onSelectGeckoAndPlay: (geckoId: GeckoId) => void;
   onSelectTrackAndPlay: (trackId: TrackId) => void;
+  locale: Locale;
+  onChangeLocale: (loc: Locale) => void;
+  t: TranslationDict;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
@@ -27,6 +31,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenPvp,
   onSelectGeckoAndPlay,
   onSelectTrackAndPlay,
+  locale,
+  onChangeLocale,
+  t,
 }) => {
   const [liveTokens, setLiveTokens] = useState<LiveTokenData[]>([]);
 
@@ -46,15 +53,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               LIVE TOKEN FUEL
             </span>
             {liveTokens.length > 0 ? (
-              liveTokens.map((t) => {
-                const pos = t.priceChange24h >= 0;
+              liveTokens.map((tItem) => {
+                const pos = tItem.priceChange24h >= 0;
                 return (
                   <span
-                    key={t.symbol}
+                    key={tItem.symbol}
                     className="inline-flex items-center gap-1.5 px-2 py-0.5 border border-slate-800 bg-[#090d16] shrink-0"
                   >
-                    <span className="text-white">{t.symbol}</span>
-                    <span className="text-slate-400">{formatUsdPrice(t.priceUsd)}</span>
+                    <span className="text-white">{tItem.symbol}</span>
+                    <span className="text-slate-400">{formatUsdPrice(tItem.priceUsd)}</span>
                     <span
                       className={`inline-flex items-center gap-0.5 ${
                         pos ? 'text-[#22c55e]' : 'text-rose-400'
@@ -66,19 +73,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                         <TrendingDown className="h-3 w-3" />
                       )}
                       {pos ? '+' : ''}
-                      {t.priceChange24h.toFixed(1)}%
+                      {tItem.priceChange24h.toFixed(1)}%
                     </span>
                   </span>
                 );
               })
             ) : (
               <span className="text-slate-400">
-                Conectando con CoinGecko Analyst &amp; Solana Onchain API...
+                CoinGecko Analyst &amp; Solana Onchain API...
               </span>
             )}
           </div>
 
-          <div className="shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center bg-[#090d16] border-2 border-slate-700 p-0.5 text-[10px] font-bold">
+              {(['en', 'es', 'zh'] as Locale[]).map((loc) => (
+                <button
+                  key={loc}
+                  type="button"
+                  onClick={() => onChangeLocale(loc)}
+                  className={`px-2 py-1 cursor-pointer transition ${
+                    locale === loc
+                      ? 'bg-[#22c55e] text-[#090d16]'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {loc === 'en' ? 'EN' : loc === 'es' ? 'ES' : '中文'}
+                </button>
+              ))}
+            </div>
             <WalletMultiButton className="gecko-wallet-btn" />
           </div>
         </div>
@@ -93,22 +116,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="lg:col-span-6 p-6 sm:p-8 flex flex-col justify-center relative z-20">
               <div className="inline-flex items-center gap-2 self-start px-2.5 py-1 border border-[#9333ea] bg-[#9333ea]/20 text-purple-200 text-[10px] font-bold mb-4">
                 <Sparkles className="h-3.5 w-3.5 text-[#22c55e]" />
-                <span>SOLANA × COINGECKO LONG TAIL HACKATHON</span>
+                <span>{t.landing.badge}</span>
               </div>
 
               <h1 className="font-pixel text-2xl sm:text-4xl text-[#22c55e] leading-tight drop-shadow-[3px_3px_0px_#020617]">
                 GECKO DASH
               </h1>
               <p className="font-pixel text-[11px] sm:text-xs text-cyan-300 mt-2">
-                16-BIT SOLANA ARCADE RACER • LIVE TOKEN ECONOMY
+                {t.landing.heroSubtitle}
               </p>
 
               <p className="text-xs sm:text-sm text-slate-300 mt-4 leading-relaxed">
-                Corre en pistas neón impulsado por precios reales de CoinGecko, entrena a tus
-                Geckos NFT en 6 Tierras unificadas, recoge cajas{' '}
-                <strong className="text-amber-300">?</strong> estilo Mario Kart y desafía a otros
-                jugadores en duelos <strong className="text-[#22c55e]">PvP 1v1</strong> sobre
-                Solana.
+                {t.landing.heroDesc}
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -118,7 +137,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-5 py-3.5 font-pixel text-xs flex items-center gap-2 hover:bg-emerald-400 cursor-pointer"
                 >
                   <Play className="h-4 w-4 fill-current" />
-                  <span>PRESS START — JUGAR AHORA</span>
+                  <span>{t.landing.pressStart}</span>
                 </button>
 
                 <button
@@ -127,7 +146,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-5 py-3.5 font-pixel text-xs flex items-center gap-2 hover:bg-purple-600 cursor-pointer"
                 >
                   <Swords className="h-4 w-4" />
-                  <span>RETO PVP 1V1</span>
+                  <span>{t.landing.pvpArena}</span>
                 </button>
 
                 <a
@@ -143,13 +162,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               <div className="mt-5 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
                 <span className="px-2 py-0.5 border border-slate-700 bg-[#090d16]">
-                  F2P 100% Jugable sin Wallet
+                  {t.landing.f2pTag}
                 </span>
                 <span className="px-2 py-0.5 border border-slate-700 bg-[#090d16]">
-                  Phantom • Solflare • Backpack
+                  {t.landing.walletsTag}
                 </span>
                 <span className="px-2 py-0.5 border border-slate-700 bg-[#090d16]">
-                  Solana Seeker Mobile Ready
+                  {t.landing.seekerTag}
                 </span>
               </div>
             </div>
@@ -172,10 +191,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-8">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-pixel text-xs sm:text-sm text-white">
-            MECÁNICAS CORE DEL ARCADE
+            {t.landing.mechanicsTitle}
           </h2>
           <span className="text-[11px] text-[#22c55e] font-bold">
-            4 SISTEMAS INTEGRADOS
+            {t.landing.mechanicsCount}
           </span>
         </div>
 
@@ -183,48 +202,33 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="pixel-box-purple bg-[#0f172a] p-4">
             <div className="flex items-center gap-2 text-[#22c55e] font-pixel text-[11px] mb-2">
               <Fuel className="h-4 w-4 shrink-0" />
-              <span>LIVE TOKEN FUEL</span>
+              <span>{t.landing.mech1Title}</span>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Datos reales de CoinGecko Analyst &amp; Solana Onchain API. Tokens en{' '}
-              <strong className="text-[#22c55e]">+24h%</strong> aumentan velocidad y nitro; en{' '}
-              <strong className="text-rose-400">-24h%</strong> activan{' '}
-              <strong>Degen Volatility</strong> con multiplicador extra.
-            </p>
+            <p className="text-xs text-slate-300 leading-relaxed">{t.landing.mech1Desc}</p>
           </div>
 
           <div className="pixel-box-green bg-[#0f172a] p-4">
             <div className="flex items-center gap-2 text-cyan-300 font-pixel text-[11px] mb-2">
               <MapPin className="h-4 w-4 shrink-0" />
-              <span>6 UNIFIED LANDS</span>
+              <span>{t.landing.mech2Title}</span>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Candy Street (F2P) + 5 Tierras NFT (Track + Training Land). Entrenar en la Tierra
-              afín a los traits del Gecko otorga <strong className="text-[#22c55e]">XP x2</strong>{' '}
-              y stats permanentes.
-            </p>
+            <p className="text-xs text-slate-300 leading-relaxed">{t.landing.mech2Desc}</p>
           </div>
 
           <div className="pixel-box-purple bg-[#0f172a] p-4">
             <div className="flex items-center gap-2 text-amber-300 font-pixel text-[11px] mb-2">
               <Box className="h-4 w-4 shrink-0" />
-              <span>MARIO KART ? BOXES</span>
+              <span>{t.landing.mech3Title}</span>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Ruleta en pista ponderada por <strong>Item Luck</strong>: Red Candle Missiles,
-              Rug-Pull Bananas, escudos, imanes y coleccionables equipables en el garaje.
-            </p>
+            <p className="text-xs text-slate-300 leading-relaxed">{t.landing.mech3Desc}</p>
           </div>
 
           <div className="pixel-box-green bg-[#0f172a] p-4">
             <div className="flex items-center gap-2 text-purple-300 font-pixel text-[11px] mb-2">
               <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span>ONCHAIN 1V1 PVP</span>
+              <span>{t.landing.mech4Title}</span>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Duelos P2P en vivo con reglas del Host, apuestas en tokens líquidos de Solana
-              verificadas onchain y récords firmados con <code>signMessage</code>.
-            </p>
+            <p className="text-xs text-slate-300 leading-relaxed">{t.landing.mech4Desc}</p>
           </div>
         </div>
       </section>
@@ -233,11 +237,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-8">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-pixel text-xs sm:text-sm text-white">
-            ROSTER CULTURAL DE GECKOS NFT
+            {t.landing.rosterTitle}
           </h2>
-          <span className="text-[11px] text-slate-400">
-            Haz clic en cualquiera para correr
-          </span>
+          <span className="text-[11px] text-slate-400">{t.landing.rosterHint}</span>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -262,18 +264,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="font-bold text-xs text-white truncate">{gecko.name}</div>
                 <div className="text-[10px] text-slate-400 truncate">{gecko.origin}</div>
                 <div className="flex flex-wrap gap-1 mt-1.5">
-                  {gecko.traits.map((t) => (
+                  {gecko.traits.map((tr) => (
                     <span
-                      key={t}
+                      key={tr}
                       className="text-[9px] px-1.5 py-0.5 bg-slate-900 border border-slate-700 text-amber-300"
                     >
-                      {t}
+                      {tr}
                     </span>
                   ))}
                 </div>
               </div>
               <div className="mt-2.5 text-[10px] font-bold text-[#22c55e] group-hover:underline">
-                ▶ CORRER CON ESTE GECKO
+                {t.landing.runWithGecko}
               </div>
             </button>
           ))}
@@ -284,11 +286,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-8">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-pixel text-xs sm:text-sm text-white">
-            LAS 6 TIERRAS (CIRCUITO + TRAINING LAND)
+            {t.landing.landsTitle}
           </h2>
-          <span className="text-[11px] text-slate-400">
-            Elige una Tierra para iniciar
-          </span>
+          <span className="text-[11px] text-slate-400">{t.landing.landsHint}</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">

@@ -10,6 +10,7 @@ import type {
   SandboxMode,
   TrainableStatKey,
 } from '../types/game';
+import type { TranslationDict } from '../i18n/translations';
 import { COLLECTIBLES } from '../data/gameData';
 import { computeEffectiveStats } from '../utils/physics';
 import { drawDetailedPixelGecko } from '../utils/geckoSprites';
@@ -69,6 +70,7 @@ interface GeckoGarageProps {
   inventory: InventoryState;
   onEquipCollectible: (geckoId: GeckoId, collectibleId: CollectibleId | null) => void;
   onChangeEquipMode: (geckoId: GeckoId, mode: EquipMode) => void;
+  t: TranslationDict;
 }
 
 const MINI_STATS: {
@@ -94,6 +96,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
   inventory,
   onEquipCollectible,
   onChangeEquipMode,
+  t,
 }) => {
   const activeGecko = geckos.find((g) => g.id === selectedGeckoId) ?? geckos[0];
   const activeEquip: EquippedCollectible = inventory.equippedByGecko[selectedGeckoId] ?? {
@@ -108,7 +111,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="font-pixel text-xs sm:text-sm text-white">
-                GARAGE DE GECKOS (F2P vs NFTs CULTURALES)
+                {t.garage.title}
               </h2>
               {walletConnected && (
                 <span className="text-[10px] font-bold px-2 py-0.5 bg-[#22c55e]/20 border border-[#22c55e] text-[#22c55e]">
@@ -117,7 +120,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
               )}
             </div>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Cada Gecko tiene traits nativos que otorgan XP x2 en su Tierra natal.
+              {t.garage.subtitle}
             </p>
           </div>
           {!walletConnected && sandboxMode === 'F2P' && (
@@ -225,7 +228,6 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                   </div>
                 </div>
 
-                {/* Live Sprite Preview Strip when PFP portrait is used + item equipped */}
                 {gecko.portrait && equippedItem && (
                   <div className="mt-2 flex items-center gap-2 bg-slate-900/70 border border-slate-800 px-2 py-1">
                     <GeckoPreviewCanvas
@@ -239,8 +241,8 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                       </div>
                       <div className="text-slate-400">
                         {equipped?.mode === 'LOOK_ONLY'
-                          ? 'Solo Apariencia (Cosmético)'
-                          : 'Boost + Apariencia'}
+                          ? t.garage.lookOnly
+                          : t.garage.boostAndLook}
                       </div>
                     </div>
                   </div>
@@ -280,23 +282,22 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
         </div>
       </div>
 
-      {/* EQUIPAMIENTO Y COLECCIONABLES */}
+      {/* WEARABLES & COLLECTIBLES */}
       <div className="pt-4 border-t-2 border-slate-800">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
             <div className="flex items-center gap-2">
               <Package className="h-4 w-4 text-[#9333ea]" />
               <h3 className="font-pixel text-xs sm:text-sm text-white">
-                EQUIPAMIENTO Y COLECCIONABLES ({inventory.unlocked.length}/{COLLECTIBLES.length})
+                {t.garage.wearablesTitle} ({inventory.unlocked.length}/{COLLECTIBLES.length})
               </h3>
             </div>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Desbloquea coleccionables en las cajas <strong className="text-amber-300">?</strong> en pista y equípalos en{' '}
+              {t.garage.wearablesDesc}{' '}
               <strong className="text-[#22c55e]">{activeGecko.name}</strong>.
             </p>
           </div>
 
-          {/* Equip Mode Switch: Boost + Apariencia vs Solo Apariencia */}
           <div className="flex items-center gap-1 bg-[#090d16] p-1 border-2 border-slate-700">
             <button
               type="button"
@@ -307,7 +308,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              <Zap className="h-3 w-3" /> Boost + Apariencia
+              <Zap className="h-3 w-3" /> {t.garage.boostAndLook}
             </button>
             <button
               type="button"
@@ -318,12 +319,12 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              <Eye className="h-3 w-3" /> Solo Apariencia
+              <Eye className="h-3 w-3" /> {t.garage.lookOnly}
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {COLLECTIBLES.map((item) => {
             const isUnlocked = inventory.unlocked.includes(item.id);
             const isEquipped = activeEquip.collectibleId === item.id;
@@ -333,7 +334,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                 key={item.id}
                 className={`p-2.5 border-2 flex flex-col justify-between ${
                   !isUnlocked
-                    ? 'border-slate-800 bg-[#090d16]/40 opacity-60'
+                    ? 'border-slate-800 bg-[#090d16]/40 opacity-65'
                     : isEquipped
                     ? 'border-[#22c55e] bg-[#090d16] shadow-[2px_2px_0px_#14532d]'
                     : 'border-slate-700 bg-[#090d16]/80'
@@ -342,11 +343,24 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                 <div>
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-base">{isUnlocked ? item.icon : '🔒'}</span>
-                    {isEquipped && (
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 bg-[#22c55e]/20 text-[#22c55e] border border-[#22c55e]">
-                        EQUIPADO
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1">
+                      {item.socialUrl && (
+                        <a
+                          href={item.socialUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-[9px] font-bold px-1.5 py-0.5 bg-cyan-500/15 border border-cyan-400 text-cyan-300 hover:underline"
+                        >
+                          𝕏 @LaFamilia_so
+                        </a>
+                      )}
+                      {isEquipped && (
+                        <span className="text-[9px] font-bold px-1.5 py-0.5 bg-[#22c55e]/20 text-[#22c55e] border border-[#22c55e]">
+                          {t.garage.equipped}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="font-bold text-xs text-white mt-1">{item.name}</div>
                   <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">
@@ -366,11 +380,11 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                         : 'bg-[#9333ea] border-purple-400 text-white hover:bg-purple-600'
                     }`}
                   >
-                    {isEquipped ? 'Desequipar' : 'Equipar'}
+                    {isEquipped ? t.garage.unequip : t.garage.equip}
                   </button>
                 ) : (
                   <div className="mt-2.5 text-center text-[10px] text-slate-500 border border-slate-800 py-1">
-                    Salen en Cajas ?
+                    {t.garage.unlockInPods}
                   </div>
                 )}
               </div>

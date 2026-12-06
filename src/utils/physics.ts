@@ -221,10 +221,11 @@ export function computeRaceModifiers(params: {
     ? Number((1 + Math.min(0.75, Math.abs(tokenChange1hPct) / 35)).toFixed(2))
     : 1;
 
-  // Collectible score multiplier (CoinGecko Crown)
+  // Collectible score multiplier (CoinGecko Crown or La Familia Fedora)
   let collectibleScoreMultiplier = 1;
   if (
-    equippedCollectible?.collectibleId === 'coingecko_crown' &&
+    (equippedCollectible?.collectibleId === 'coingecko_crown' ||
+      equippedCollectible?.collectibleId === 'la_familia_fedora') &&
     equippedCollectible.mode === 'BOOST_AND_LOOK'
   ) {
     collectibleScoreMultiplier = 1.05;

@@ -1,15 +1,19 @@
 import React, { useState } from 'react';
-import { Sparkles, Gamepad2, Swords, Home } from 'lucide-react';
+import { Sparkles, Gamepad2, Swords, Home, Play, Car, Trophy } from 'lucide-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
-import type { SandboxMode } from '../types/game';
+import type { AppTab, SandboxMode } from '../types/game';
+import type { Locale, TranslationDict } from '../i18n/translations';
 
 interface HeaderBarProps {
   sandboxMode: SandboxMode;
   onToggleSandbox: (mode: SandboxMode) => void;
   candyBalance: number;
   sugarRushActive: boolean;
-  onOpenPvp: () => void;
-  onGoHome: () => void;
+  activeTab: AppTab;
+  onSelectTab: (tab: AppTab) => void;
+  locale: Locale;
+  onChangeLocale: (loc: Locale) => void;
+  t: TranslationDict;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -17,16 +21,27 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onToggleSandbox,
   candyBalance,
   sugarRushActive,
-  onOpenPvp,
-  onGoHome,
+  activeTab,
+  onSelectTab,
+  locale,
+  onChangeLocale,
+  t,
 }) => {
   const [bannerError, setBannerError] = useState(false);
   const [pfpError, setPfpError] = useState(false);
 
+  const tabs: { id: AppTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'home', label: t.nav.home, icon: <Home className="h-3.5 w-3.5" /> },
+    { id: 'play', label: t.nav.play, icon: <Play className="h-3.5 w-3.5" /> },
+    { id: 'garage', label: t.nav.garage, icon: <Car className="h-3.5 w-3.5" /> },
+    { id: 'pvp', label: t.nav.pvp, icon: <Swords className="h-3.5 w-3.5" /> },
+    { id: 'leaderboard', label: t.nav.leaderboard, icon: <Trophy className="h-3.5 w-3.5" /> },
+  ];
+
   return (
     <header className="relative overflow-hidden border-b-2 border-[#22c55e]/50 bg-[#090d16]">
       {/* Banner background with /banner.png + fallback */}
-      <div className="relative h-36 sm:h-44 w-full overflow-hidden">
+      <div className="relative h-36 sm:h-40 w-full overflow-hidden">
         {!bannerError ? (
           <img
             src="/banner.png"
@@ -42,7 +57,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 'linear-gradient(135deg, #090d16 0%, #1e1b4b 45%, #14532d 100%)',
             }}
           >
-            {/* Pixel grid fallback */}
             <div
               className="h-full w-full opacity-25"
               style={{
@@ -56,12 +70,12 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         <div className="absolute inset-0 bg-gradient-to-t from-[#090d16] via-[#090d16]/60 to-transparent" />
         <div className="crt-scanlines pointer-events-none absolute inset-0" />
 
-        {/* Top-right Demo Sandbox Switcher, PvP 1v1 & Wallet */}
+        {/* Top controls: Sandbox Switcher, Language EN|ES|中文, X, Wallet */}
         <div className="absolute top-3 right-3 left-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 bg-[#090d16]/90 px-2.5 py-1.5 pixel-box border-[#9333ea]">
             <Gamepad2 className="h-4 w-4 text-[#22c55e]" />
             <span className="font-pixel text-[10px] text-slate-300 hidden sm:inline">
-              DEMO SANDBOX:
+              {t.header.sandbox}
             </span>
             <div className="flex items-center gap-1">
               <button
@@ -90,7 +104,25 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Language Switcher: EN | ES | 中文 */}
+            <div className="flex items-center bg-[#090d16]/95 border-2 border-slate-700 p-0.5 text-[10px] font-bold">
+              {(['en', 'es', 'zh'] as Locale[]).map((loc) => (
+                <button
+                  key={loc}
+                  type="button"
+                  onClick={() => onChangeLocale(loc)}
+                  className={`px-2 py-1 cursor-pointer transition ${
+                    locale === loc
+                      ? 'bg-[#22c55e] text-[#090d16]'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {loc === 'en' ? 'EN' : loc === 'es' ? 'ES' : '中文'}
+                </button>
+              ))}
+            </div>
+
             <a
               href="https://x.com/geckodashdotfun"
               target="_blank"
@@ -99,25 +131,9 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               title="Gecko Dash en X"
             >
               <span>𝕏</span>
-              <span className="hidden sm:inline">@geckodashdotfun</span>
+              <span className="hidden md:inline">@geckodashdotfun</span>
             </a>
-            <button
-              type="button"
-              onClick={onGoHome}
-              className="pixel-btn bg-[#090d16]/90 border-2 border-slate-600 text-slate-200 px-2.5 py-1.5 text-[10px] font-bold flex items-center gap-1 hover:border-[#22c55e] hover:text-[#22c55e] cursor-pointer"
-              title="Volver a la portada"
-            >
-              <Home className="h-3.5 w-3.5" />
-              <span>INICIO</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenPvp}
-              className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-3 py-1.5 font-pixel text-[10px] flex items-center gap-1.5 hover:bg-emerald-400 cursor-pointer"
-            >
-              <Swords className="h-3.5 w-3.5" />
-              <span>MODO PVP 1V1</span>
-            </button>
+
             <WalletMultiButton className="gecko-wallet-btn" />
           </div>
         </div>
@@ -125,8 +141,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         {/* Hero Title & Player PFP */}
         <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-4">
           <div className="flex items-center gap-3">
-            {/* Player PFP with /pfp.jpg + fallback */}
-            <div className="relative h-14 w-14 sm:h-16 sm:w-16 shrink-0 border-2 border-[#22c55e] bg-slate-900 overflow-hidden shadow-[3px_3px_0px_#020617]">
+            <div className="relative h-12 w-12 sm:h-14 sm:w-14 shrink-0 border-2 border-[#22c55e] bg-slate-900 overflow-hidden shadow-[3px_3px_0px_#020617]">
               {!pfpError ? (
                 <img
                   src="/pfp.png"
@@ -149,27 +164,51 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="font-pixel text-lg sm:text-2xl text-[#22c55e] drop-shadow-[2px_2px_0px_#000]">
+                <h1 className="font-pixel text-base sm:text-xl text-[#22c55e] drop-shadow-[2px_2px_0px_#000]">
                   GECKO DASH
                 </h1>
-                <span className="bg-[#9333ea]/30 border border-[#9333ea] text-purple-200 text-[10px] font-bold px-2 py-0.5">
+                <span className="bg-[#9333ea]/30 border border-[#9333ea] text-purple-200 text-[9px] font-bold px-2 py-0.5">
                   SOLANA × COINGECKO
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-slate-300 mt-1">
-                Long Tail Arcade Racer • 16-Bit Pixel Economy
+              <p className="text-[11px] sm:text-xs text-slate-300 mt-0.5">
+                {t.header.subtitle}
               </p>
             </div>
           </div>
 
           <div className="hidden md:flex items-center gap-3 bg-[#090d16]/90 px-3 py-1.5 border border-slate-700">
             <div className="text-right">
-              <div className="text-[10px] text-slate-400 uppercase">Candy Balance</div>
+              <div className="text-[10px] text-slate-400 uppercase">{t.header.candyBalance}</div>
               <div className="text-sm font-bold text-[#22c55e]">🍬 {candyBalance}</div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* 5-View Tab Navigation Bar */}
+      <nav className="border-t border-slate-800 bg-[#05080f] px-3 sm:px-6">
+        <div className="max-w-7xl mx-auto flex items-center gap-1.5 overflow-x-auto py-2">
+          {tabs.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onSelectTab(tab.id)}
+                className={`pixel-btn px-3 py-2 text-[10px] sm:text-[11px] font-pixel flex items-center gap-1.5 shrink-0 border-2 cursor-pointer transition ${
+                  active
+                    ? 'bg-[#22c55e] border-emerald-300 text-[#090d16]'
+                    : 'bg-[#0f172a] border-slate-700 text-slate-300 hover:border-[#9333ea] hover:text-white'
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </header>
   );
 };
