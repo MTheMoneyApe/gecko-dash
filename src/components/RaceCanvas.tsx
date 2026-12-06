@@ -204,7 +204,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           const drainRate = gecko.id === 'bangkok_tokay' ? 28 : 34;
           st.nitro = Math.max(0, st.nitro - drainRate * dt);
         } else {
-          st.nitro = Math.min(100, st.nitro + 12 * dt);
+          st.nitro = Math.min(
+            100,
+            st.nitro + 12 * modifiers.nitroRechargeMultiplier * dt
+          );
         }
 
         if (st.slowTimer > 0) st.slowTimer = Math.max(0, st.slowTimer - dt);
@@ -288,7 +291,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         // Check finish
         if (st.distanceM >= RACE_DISTANCE_M) {
-          const score = Math.max(
+          const rawScore = Math.max(
             500,
             Math.round(
               5500 -
@@ -298,6 +301,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 (sugarRushActive ? 350 : 0)
             )
           );
+          const score = Math.round(rawScore * modifiers.degenScoreMultiplier);
           const result: RaceResult = {
             timeMs: Math.round(st.elapsedMs),
             distanceM: RACE_DISTANCE_M,
@@ -442,13 +446,22 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     <section className="pixel-box-green bg-[#0f172a] p-4">
       {/* Top HUD */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <h2 className="font-pixel text-xs sm:text-sm text-[#22c55e]">
             PISTA 2D (60 FPS)
           </h2>
           <span className="text-[11px] bg-[#090d16] border border-slate-700 px-2 py-0.5 text-slate-300">
             {track.name} • {modifiers.trackNote}
           </span>
+          {modifiers.isDegenVolatility ? (
+            <span className="text-[10px] font-bold bg-rose-500/20 border border-rose-500 px-2 py-0.5 text-rose-300">
+              🔥 DEGEN VOLATILITY x{modifiers.degenScoreMultiplier} SCORE
+            </span>
+          ) : (
+            <span className="text-[10px] font-bold bg-[#22c55e]/15 border border-[#22c55e] px-2 py-0.5 text-[#22c55e]">
+              ⚡ {tokenSymbol} +SPEED & CANDY RECHARGE
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-4 text-xs font-bold">

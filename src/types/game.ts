@@ -68,6 +68,20 @@ export interface TokenFuel {
   marketCap: string;
 }
 
+export type TokenDataSource = 'coingecko-analyst' | 'coingecko-onchain' | 'fallback';
+
+export interface LiveTokenData {
+  id: string;
+  symbol: string;
+  name: string;
+  address: string;
+  image: string;
+  priceUsd: number;
+  priceChange24h: number;
+  volume24h: number;
+  source: TokenDataSource;
+}
+
 export interface TrainingRoom {
   id: string;
   name: string;

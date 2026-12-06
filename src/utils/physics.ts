@@ -51,6 +51,14 @@ export function computeRaceModifiers(params: {
   const tokenMultiplier = 1 + clampedTokenPct / 100;
   speedMultiplier *= tokenMultiplier;
 
+  const isDegenVolatility = tokenChange1hPct < 0;
+  const degenScoreMultiplier = isDegenVolatility
+    ? Number((1 + Math.min(0.75, Math.abs(tokenChange1hPct) / 35)).toFixed(2))
+    : 1;
+  const nitroRechargeMultiplier = !isDegenVolatility
+    ? Number((1 + Math.min(0.8, tokenChange1hPct / 50)).toFixed(2))
+    : 1;
+
   // Sugar Rush Candy Boost
   const candyBonusPct = sugarRushActive ? getDailyCandyBonusPct(streakDay) : 0;
   if (sugarRushActive) {
@@ -62,6 +70,9 @@ export function computeRaceModifiers(params: {
     candyBonusPct,
     tokenMultiplier,
     trackNote,
+    isDegenVolatility,
+    degenScoreMultiplier,
+    nitroRechargeMultiplier,
   };
 }
 

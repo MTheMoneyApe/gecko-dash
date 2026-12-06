@@ -12,7 +12,6 @@ import type {
 import {
   GECKOS,
   INITIAL_LEADERBOARD,
-  TOKEN_FUELS,
   TRACKS,
   TRAINING_ROOMS,
   VALID_REWARD_CODES,
@@ -30,8 +29,8 @@ export function App() {
   const [sandboxMode, setSandboxMode] = useState<SandboxMode>('NFT_HOLDER');
   const [selectedTrackId, setSelectedTrackId] = useState<TrackId>('candy_street');
   const [selectedGeckoId, setSelectedGeckoId] = useState<GeckoId>('flow_caribeno');
-  const [selectedTokenSymbol, setSelectedTokenSymbol] = useState<string>('GECKOAI');
-  const [simulatedChangePct, setSimulatedChangePct] = useState<number>(46.8);
+  const [selectedTokenSymbol, setSelectedTokenSymbol] = useState<string>('SOL');
+  const [simulatedChangePct, setSimulatedChangePct] = useState<number>(3.4);
 
   const [candyState, setCandyState] = useState<CandyState>({
     streakDay: 3,
@@ -153,6 +152,13 @@ export function App() {
     setLeaderboard((prev) =>
       [...prev, newEntry].sort((a, b) => b.score - a.score)
     );
+    if (result.tokenChangePct >= 0) {
+      const candyGain = result.tokenChangePct >= 15 ? 10 : 5;
+      setCandyState((prev) => ({
+        ...prev,
+        candyBalance: prev.candyBalance + candyGain,
+      }));
+    }
   };
 
   return (
@@ -185,7 +191,6 @@ export function App() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <TokenFuelPanel
-            tokens={TOKEN_FUELS}
             selectedSymbol={selectedTokenSymbol}
             onSelectToken={setSelectedTokenSymbol}
             simulatedChangePct={simulatedChangePct}
