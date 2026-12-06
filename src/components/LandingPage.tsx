@@ -129,6 +129,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <Swords className="h-4 w-4" />
                   <span>RETO PVP 1V1</span>
                 </button>
+
+                <a
+                  href="https://x.com/geckodashdotfun"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="pixel-btn bg-[#090d16] border-2 border-cyan-400 text-cyan-300 px-4 py-3.5 font-pixel text-[11px] flex items-center gap-1.5 hover:bg-cyan-400/15"
+                >
+                  <span>𝕏</span>
+                  <span>@geckodashdotfun</span>
+                </a>
               </div>
 
               <div className="mt-5 flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
@@ -320,14 +330,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <strong className="text-[#22c55e]">GECKO DASH</strong> • Solana × CoinGecko Long Tail
           Hackathon
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <a
-            href="https://gecko-dash.vercel.app/"
+            href="https://geckodash.vercel.app/"
             target="_blank"
             rel="noreferrer"
             className="text-cyan-300 hover:underline"
           >
-            gecko-dash.vercel.app
+            geckodash.vercel.app
+          </a>
+          <a
+            href="https://x.com/geckodashdotfun"
+            target="_blank"
+            rel="noreferrer"
+            className="text-[#22c55e] hover:underline font-bold"
+          >
+            𝕏 @geckodashdotfun
           </a>
           <a
             href="https://github.com/MTheMoneyApe/gecko-dash"

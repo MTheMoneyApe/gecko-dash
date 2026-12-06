@@ -1,7 +1,8 @@
 # Gecko Dash — 16-Bit Solana × CoinGecko Long Tail Arcade Racer
 
-> **Live Demo:** https://gecko-dash.vercel.app/  
+> **Live Demo:** https://geckodash.vercel.app/  
 > **Repository:** https://github.com/MTheMoneyApe/gecko-dash  
+> **X (Twitter):** https://x.com/geckodashdotfun (`@geckodashdotfun`)  
 > **Built for:** Solana × CoinGecko Long Tail Hackathon (Superteam Earn)
 
 **Gecko Dash** is a 16-bit cyberpunk arcade racer on Solana powered by **real-time CoinGecko Analyst & Solana Onchain API market data**. Every race is dynamically driven by live token price action, cultural NFT Geckos, unified Track + Training Lands, Mario Kart-style `?` mystery boxes, and P2P 1v1 Solana wallet duels.
@@ -50,7 +51,7 @@ Floating `?` boxes trigger a roulette weighted by `Item Luck`:
 - **Permanent Collectibles**: `Golden Pit Vipers`, `Solana Jet-Pack`, `CoinGecko Crown`, `Neon Cyber-Scarf`, `Diamond Hands Gloves` — equippable in the Garage in **Boost + Apariencia** or **Solo Apariencia** (cosmetic-only) mode.
 
 ### 6. Onchain 1v1 PvP Mode (`PeerJS` + Solana Wallet Adapter)
-- Host creates a 6-character room code & shareable invite link (`https://gecko-dash.vercel.app/?pvp=CODE`), locking Land, duration (`30s`–`120s`), Nitro (`Allowed`/`Blocked`), NFTs (`Active`/`Equalized`), and Friendly vs Token Wager mode.
+- Host creates a 6-character room code & shareable invite link (`https://geckodash.vercel.app/?pvp=CODE`), locking Land, duration (`30s`–`120s`), Nitro (`Allowed`/`Blocked`), NFTs (`Active`/`Equalized`), and Friendly vs Token Wager mode.
 - Wagers verify live CoinGecko liquidity and onchain Solana balances (`getBalance` / `getParsedTokenAccountsByOwner`), require cryptographic `signMessage` agreement signatures from both Host and Rival, sync attacks & positions in real time over WebRTC (`peerjs`), and support direct SOL settlement (`SystemProgram.transfer`).
 - Includes **"PROBAR DUELO (SIMULAR RIVAL)"** for instant solo testing.
 

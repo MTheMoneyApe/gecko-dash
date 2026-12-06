@@ -91,6 +91,16 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <a
+              href="https://x.com/geckodashdotfun"
+              target="_blank"
+              rel="noreferrer"
+              className="pixel-btn bg-[#090d16]/90 border-2 border-cyan-400/80 text-cyan-300 px-2.5 py-1.5 text-[10px] font-bold flex items-center gap-1 hover:bg-cyan-400/15"
+              title="Gecko Dash en X"
+            >
+              <span>𝕏</span>
+              <span className="hidden sm:inline">@geckodashdotfun</span>
+            </a>
             <button
               type="button"
               onClick={onGoHome}
