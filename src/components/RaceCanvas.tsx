@@ -180,6 +180,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const { network } = useSolanaNetwork();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [raceStatus, setRaceStatus] = useState<'IDLE' | 'RACING' | 'FINISHED'>('IDLE');
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsMobileViewport(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const isSpectator = pvpMatch?.role === 'SPECTATOR';
   const [spectatorStandings, setSpectatorStandings] = useState<
     { id: string; name: string; distanceM: number }[]
@@ -1571,14 +1580,23 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     raceStatus === 'RACING' &&
     hud.remainingMs <= 10_000;
 
+  const isMobileFocus = isMobileViewport && raceStatus === 'RACING';
+  const activeViewW = isMobileViewport ? 520 : CANVAS_W;
+
   return (
-    <section className="pixel-box-green bg-[#0f172a] p-2.5 sm:p-4">
+    <section
+      className={
+        isMobileFocus
+          ? 'fixed inset-0 z-40 bg-[#070b14] flex flex-col justify-between p-2'
+          : 'pixel-box-green bg-[#0f172a] p-2.5 sm:p-4'
+      }
+    >
       {/* Compact Mobile Racing HUD (< 768px) */}
       {raceStatus === 'RACING' && (
-        <div className="md:hidden flex items-center justify-between gap-1.5 mb-2 px-2 py-1.5 bg-[#090d16] border border-slate-700 text-[10px] font-bold">
+        <div className="md:hidden flex items-center justify-between gap-1 px-2 py-1.5 bg-[#090d16] border border-slate-700 text-[10px] font-bold shrink-0">
           {(gameMode === 'RACE' || pvpMatch) && !isSpectator && (
             <span className="px-1.5 py-0.5 bg-amber-400/20 border border-amber-400 text-amber-300 shrink-0">
-              POS {hud.placement}°/{pvpMatch ? Math.max(2, pvpMatch.rules.participants?.length ?? 2) : 3}
+              {hud.placement}°/{pvpMatch ? Math.max(2, pvpMatch.rules.participants?.length ?? 2) : 3}
             </span>
           )}
           <span className="text-amber-300 shrink-0">
@@ -1596,10 +1614,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           <span className="text-cyan-400 shrink-0">
             ⚡{nitroAllowed ? `${hud.nitro}%` : 'LOCK'}
           </span>
-          <span className="truncate text-[#22c55e] max-w-[88px]">
+          <span className="truncate text-[#22c55e] max-w-[74px]">
             📦 {rouletteLabel ? rouletteLabel : heldItem ? heldItem.shortLabel : '—'}
           </span>
-          {gameMode === 'TRAINING' && !pvpMatch && (
+          {gameMode === 'TRAINING' && !pvpMatch ? (
             <button
               type="button"
               onClick={finishTrainingSession}
@@ -1607,6 +1625,18 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             >
               <Square className="h-2.5 w-2.5 fill-current" />
               <span>FIN</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (pvpMatch && onExitPvp) onExitPvp();
+                else setRaceStatus('IDLE');
+              }}
+              className="px-1.5 py-0.5 border border-slate-600 text-slate-300 hover:text-white text-[10px] shrink-0 cursor-pointer"
+              title="Salir"
+            >
+              ✕
             </button>
           )}
         </div>
@@ -1798,10 +1828,16 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       </div>
 
       {/* Canvas Container */}
-      <div className="relative w-full h-[42vh] min-h-[240px] max-h-[340px] md:h-auto md:max-h-none overflow-hidden border-2 border-slate-700 bg-[#090d16]">
+      <div
+        className={
+          isMobileFocus
+            ? 'relative w-full flex-1 min-h-0 my-1 overflow-hidden border-2 border-slate-700 bg-[#090d16] flex items-center justify-center'
+            : 'relative w-full h-[42vh] min-h-[240px] max-h-[340px] md:h-auto md:max-h-none overflow-hidden border-2 border-slate-700 bg-[#090d16]'
+        }
+      >
         <canvas
           ref={canvasRef}
-          width={CANVAS_W}
+          width={activeViewW}
           height={CANVAS_H}
           className="w-full h-full object-contain md:h-auto block"
         />
@@ -2242,7 +2278,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       )}
 
       {/* Leaderboard */}
-      <div className="mt-4 pt-3 border-t border-slate-800">
+      <div className={isMobileFocus ? 'hidden' : 'mt-4 pt-3 border-t border-slate-800'}>
         <div className="flex items-center gap-2 mb-2">
           <Trophy className="h-4 w-4 text-amber-400" />
           <h3 className="font-pixel text-[11px] text-white">LEADERBOARD (60s RUN)</h3>

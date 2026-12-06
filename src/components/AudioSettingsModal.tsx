@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { TranslationDict } from '../i18n/translations';
 import { soundEngine } from '../utils/soundEngine';
-import { Volume2, VolumeX, Music, X, Minimize2, Maximize2, Radio } from 'lucide-react';
+import { Volume2, VolumeX, Music, X, Radio } from 'lucide-react';
 
 export interface MediaEmbed {
   provider: 'youtube' | 'spotify';
@@ -325,33 +325,32 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
 
 interface PersistentMediaPlayerProps {
   media: MediaEmbed | null;
+  modalOpen: boolean;
   onClose: () => void;
   t: TranslationDict;
 }
 
 export const PersistentMediaPlayer: React.FC<PersistentMediaPlayerProps> = ({
   media,
+  modalOpen,
   onClose,
   t,
 }) => {
-  const [minimized, setMinimized] = useState(false);
   if (!media) return null;
 
   return (
-    <div className="fixed bottom-3 right-3 z-40 w-72 sm:w-80 pixel-box-purple bg-[#090d16] shadow-2xl">
-      <div className="flex items-center justify-between px-2.5 py-1.5 bg-[#0f172a] border-b border-slate-800 text-[10px]">
-        <span className="font-bold text-[#22c55e] truncate">
-          🎵 {media.title}
-        </span>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setMinimized((v) => !v)}
-            className="text-slate-300 hover:text-white cursor-pointer"
-            title={t.audio.minimize}
-          >
-            {minimized ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
-          </button>
+    <div
+      className={
+        modalOpen
+          ? 'fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] w-[92vw] max-w-md pixel-box-purple bg-[#090d16] shadow-2xl'
+          : 'fixed bottom-0 right-0 w-[200px] h-[200px] opacity-0 pointer-events-none -z-50 overflow-hidden'
+      }
+    >
+      {modalOpen && (
+        <div className="flex items-center justify-between px-2.5 py-1.5 bg-[#0f172a] border-b border-slate-800 text-[10px]">
+          <span className="font-bold text-[#22c55e] truncate">
+            🎵 {media.title}
+          </span>
           <button
             type="button"
             onClick={onClose}
@@ -361,13 +360,13 @@ export const PersistentMediaPlayer: React.FC<PersistentMediaPlayerProps> = ({
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
-      </div>
-      <div className={minimized ? 'h-0 overflow-hidden' : 'h-40'}>
+      )}
+      <div className={modalOpen ? 'h-44 w-full' : 'w-[200px] h-[200px]'}>
         <iframe
           src={media.embedUrl}
           title={media.title}
           width="100%"
-          height="160"
+          height={modalOpen ? 176 : 200}
           allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
           className="border-0 w-full h-full"
         />

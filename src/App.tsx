@@ -590,6 +590,7 @@ export function App() {
         />
         <PersistentMediaPlayer
           media={activeMedia}
+          modalOpen={audioModalOpen}
           onClose={() => setActiveMedia(null)}
           t={t}
         />
@@ -609,6 +610,8 @@ export function App() {
         locale={locale}
         onChangeLocale={setLocale}
         onOpenAudio={() => setAudioModalOpen(true)}
+        activeMedia={activeMedia}
+        onStopMedia={() => setActiveMedia(null)}
         t={t}
       />
 
@@ -792,6 +795,7 @@ export function App() {
 
       <PersistentMediaPlayer
         media={activeMedia}
+        modalOpen={audioModalOpen}
         onClose={() => setActiveMedia(null)}
         t={t}
       />

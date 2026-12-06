@@ -311,15 +311,19 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
 
   const handleDevnetAirdrop = async () => {
     if (!connected || !publicKey) {
-      setErrorMsg('Conecta tu wallet primero para recibir +1 DEVNET SOL.');
+      setErrorMsg('Conecta tu wallet primero para recibir +0.5 DEVNET SOL.');
       return;
     }
     setAirdropping(true);
     setErrorMsg(null);
     try {
-      await requestDevnetAirdrop(connection, publicKey);
-      setStatusMsg(t.network.faucetOk);
-      setWalletBalance(null);
+      const res = await requestDevnetAirdrop(connection, publicKey);
+      if (res.ok) {
+        setStatusMsg('+0.5 DEVNET SOL recibido!');
+        setWalletBalance(null);
+      } else {
+        setErrorMsg('Faucet RPC ocupado — Wallet copiada, abre https://faucet.solana.com');
+      }
     } catch {
       setErrorMsg(t.network.faucetErr);
     } finally {
@@ -1018,9 +1022,16 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                       </button>
                     </div>
 
-                    <div className="p-2 border border-cyan-500/40 bg-cyan-950/25 text-[10px] text-cyan-200 leading-relaxed">
-                      <ShieldCheck className="h-3.5 w-3.5 inline mr-1 text-cyan-300" />
-                      {t.network.nonCustodialNote}
+                    <div className="p-2 border border-cyan-500/40 bg-cyan-950/25 text-[10px] text-cyan-200 leading-relaxed space-y-1">
+                      <div>
+                        <ShieldCheck className="h-3.5 w-3.5 inline mr-1 text-cyan-300" />
+                        {t.network.nonCustodialNote}
+                      </div>
+                      {network === 'mainnet-beta' && (
+                        <div className="text-amber-300 font-semibold">
+                          ⚠️ Mainnet P2P usa liquidación atómica directa (95% ganador / 5% Treasury) sin contrato escrow: requiere que ambos jugadores aprueben el envío al finalizar.
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1300,8 +1311,13 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                     )}
 
                     {joinedRules.wagerMode === 'wager' && (
-                      <div className="p-2 border border-cyan-500/40 bg-cyan-950/25 text-[10px] text-cyan-200">
-                        {t.network.nonCustodialNote}
+                      <div className="p-2 border border-cyan-500/40 bg-cyan-950/25 text-[10px] text-cyan-200 space-y-1">
+                        <div>{t.network.nonCustodialNote}</div>
+                        {network === 'mainnet-beta' && (
+                          <div className="text-amber-300 font-semibold">
+                            ⚠️ Mainnet P2P usa liquidación atómica directa (95% ganador / 5% Treasury) sin contrato escrow: requiere que ambos jugadores aprueben el envío al finalizar.
+                          </div>
+                        )}
                       </div>
                     )}
 

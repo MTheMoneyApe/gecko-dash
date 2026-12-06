@@ -48,12 +48,42 @@ export function extractRoomCode(input: string): string {
   return trimmed.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 }
 
+export interface DevnetAirdropResult {
+  ok: boolean;
+  signature?: string;
+  copiedWallet?: boolean;
+  fallbackUrl?: string;
+}
+
 export async function requestDevnetAirdrop(
   connection: Connection,
   publicKey: PublicKey
-): Promise<string> {
-  const sig = await connection.requestAirdrop(publicKey, 1 * LAMPORTS_PER_SOL);
-  return sig;
+): Promise<DevnetAirdropResult> {
+  const lamports = Math.round(0.5 * LAMPORTS_PER_SOL);
+  try {
+    const sig = await connection.requestAirdrop(publicKey, lamports);
+    return { ok: true, signature: sig };
+  } catch {
+    // Fallback to Ankr Devnet RPC
+    try {
+      const ankrConn = new Connection('https://rpc.ankr.com/solana_devnet', 'confirmed');
+      const sig = await ankrConn.requestAirdrop(publicKey, lamports);
+      return { ok: true, signature: sig };
+    } catch {
+      let copiedWallet = false;
+      try {
+        await navigator.clipboard.writeText(publicKey.toBase58());
+        copiedWallet = true;
+      } catch {
+        // ignore clipboard error
+      }
+      return {
+        ok: false,
+        copiedWallet,
+        fallbackUrl: 'https://faucet.solana.com',
+      };
+    }
+  }
 }
 
 export async function fetchSplTokenDecimals(

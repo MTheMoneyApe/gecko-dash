@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Sparkles, Gamepad2, Swords, Home, Play, Car, Trophy, Volume2, Droplets } from 'lucide-react';
+import { Sparkles, Gamepad2, Swords, Home, Play, Car, Trophy, Volume2, Droplets, X } from 'lucide-react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import type { AppTab, SandboxMode } from '../types/game';
 import type { Locale, TranslationDict } from '../i18n/translations';
+import type { MediaEmbed } from './AudioSettingsModal';
 import { useSolanaNetwork } from '../contexts/SolanaNetworkContext';
 import { requestDevnetAirdrop } from '../services/pvpService';
 
@@ -17,6 +18,8 @@ interface HeaderBarProps {
   locale: Locale;
   onChangeLocale: (loc: Locale) => void;
   onOpenAudio: () => void;
+  activeMedia?: MediaEmbed | null;
+  onStopMedia?: () => void;
   t: TranslationDict;
 }
 
@@ -30,6 +33,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   locale,
   onChangeLocale,
   onOpenAudio,
+  activeMedia,
+  onStopMedia,
   t,
 }) => {
   const { connection } = useConnection();
@@ -39,19 +44,29 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [pfpError, setPfpError] = useState(false);
   const [airdropping, setAirdropping] = useState(false);
   const [airdropMsg, setAirdropMsg] = useState<string | null>(null);
+  const [airdropFallbackUrl, setAirdropFallbackUrl] = useState<string | null>(null);
 
   const handleFaucet = async () => {
     if (!connected || !publicKey || airdropping) return;
     setAirdropping(true);
     setAirdropMsg(null);
+    setAirdropFallbackUrl(null);
     try {
-      await requestDevnetAirdrop(connection, publicKey);
-      setAirdropMsg(t.network.faucetOk);
+      const res = await requestDevnetAirdrop(connection, publicKey);
+      if (res.ok) {
+        setAirdropMsg('+0.5 DEVNET SOL recibido!');
+      } else {
+        setAirdropMsg('Faucet RPC ocupado — Wallet copiada, abre faucet.solana.com');
+        setAirdropFallbackUrl(res.fallbackUrl ?? 'https://faucet.solana.com');
+      }
     } catch {
       setAirdropMsg(t.network.faucetErr);
     } finally {
       setAirdropping(false);
-      setTimeout(() => setAirdropMsg(null), 3500);
+      setTimeout(() => {
+        setAirdropMsg(null);
+        setAirdropFallbackUrl(null);
+      }, 8000);
     }
   };
 
@@ -201,6 +216,29 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               <span className="hidden sm:inline">{t.audio.button}</span>
             </button>
 
+            {activeMedia && (
+              <div className="flex items-center bg-[#22c55e]/20 border-2 border-[#22c55e] text-[#22c55e] text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={onOpenAudio}
+                  className="px-2 py-1 hover:bg-[#22c55e]/20 cursor-pointer"
+                  title={activeMedia.title}
+                >
+                  🎵 BGM ON
+                </button>
+                {onStopMedia && (
+                  <button
+                    type="button"
+                    onClick={onStopMedia}
+                    className="px-1.5 py-1 border-l border-[#22c55e]/50 hover:text-rose-300 cursor-pointer"
+                    title={t.audio.closePlayer}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            )}
+
             <a
               href="https://x.com/geckodashdotfun"
               target="_blank"
@@ -216,7 +254,17 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </div>
           {airdropMsg && (
             <div className="w-full text-right text-[10px] font-bold text-amber-300 mt-1">
-              {airdropMsg}
+              {airdropMsg}{' '}
+              {airdropFallbackUrl && (
+                <a
+                  href={airdropFallbackUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline text-cyan-300 hover:text-cyan-200 ml-1"
+                >
+                  faucet.solana.com ↗
+                </a>
+              )}
             </div>
           )}
         </div>
