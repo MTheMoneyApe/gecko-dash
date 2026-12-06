@@ -95,7 +95,18 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
               }`}
             >
               <div className="flex items-start gap-3">
-                <GeckoPreviewCanvas gecko={gecko} isLocked={isLocked} />
+                {gecko.portrait ? (
+                  <img
+                    src={gecko.portrait}
+                    alt={gecko.name}
+                    style={{ imageRendering: 'pixelated' }}
+                    className={`w-[72px] h-[72px] object-cover border border-slate-700 bg-[#090d16] shrink-0 ${
+                      isLocked ? 'opacity-35 grayscale' : ''
+                    }`}
+                  />
+                ) : (
+                  <GeckoPreviewCanvas gecko={gecko} isLocked={isLocked} />
+                )}
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-1">

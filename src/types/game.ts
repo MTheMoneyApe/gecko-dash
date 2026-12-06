@@ -37,6 +37,7 @@ export interface Gecko {
   isNft: boolean;
   culturalTag: string;
   ability: string;
+  portrait?: string;
   baseStats: GeckoStats;
   palette: GeckoPalette;
 }

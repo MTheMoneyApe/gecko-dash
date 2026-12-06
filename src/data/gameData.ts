@@ -27,6 +27,7 @@ export const GECKOS: Gecko[] = [
     isNft: true,
     culturalTag: 'CARIBBEAN',
     ability: '+10% velocidad extra en Malecón Caribeño y resistencia al calor.',
+    portrait: '/geckos/flow-caribeno.png',
     baseStats: { speed: 78, handling: 74, weight: 46 },
     palette: {
       body: '#f59e0b',
@@ -45,6 +46,7 @@ export const GECKOS: Gecko[] = [
     isNft: true,
     culturalTag: 'AMAZONIAN',
     ability: 'Agarre superior en curvas y recuperación rápida tras obstáculos.',
+    portrait: '/geckos/selva-striker.png',
     baseStats: { speed: 70, handling: 84, weight: 62 },
     palette: {
       body: '#16a34a',
@@ -63,6 +65,7 @@ export const GECKOS: Gecko[] = [
     isNft: true,
     culturalTag: 'ANDEAN',
     ability: 'Inmune a la penalización de tramos rocosos en Ruinas Neo-Andinas.',
+    portrait: '/geckos/condor-andino.png',
     baseStats: { speed: 68, handling: 66, weight: 88 },
     palette: {
       body: '#a855f7',
@@ -81,6 +84,7 @@ export const GECKOS: Gecko[] = [
     isNft: true,
     culturalTag: 'CYBER-ASIA',
     ability: 'Derrape controlado en lluvia y +15% duración de Nitro.',
+    portrait: '/geckos/bangkok-tokay.png',
     baseStats: { speed: 85, handling: 72, weight: 58 },
     palette: {
       body: '#2563eb',
@@ -99,6 +103,7 @@ export const GECKOS: Gecko[] = [
     isNft: true,
     culturalTag: 'MEDITERRANEAN',
     ability: 'Velocidad punta constante y gran estabilidad en autopistas neón.',
+    portrait: '/geckos/tarentola-rooftop.png',
     baseStats: { speed: 75, handling: 76, weight: 70 },
     palette: {
       body: '#d97706',
