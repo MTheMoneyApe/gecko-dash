@@ -274,6 +274,7 @@ export interface PvpRules {
   hostSignature?: string;
   guestSignature?: string;
   participants?: PvpRoomParticipant[];
+  fillWithBots?: boolean;
 }
 
 export interface PvpRivalState {
@@ -304,7 +305,12 @@ export type PvpPacket =
       guestSignature?: string;
       geckoId: GeckoId;
     }
-  | { type: 'COUNTDOWN_START'; startAtMs: number; participants?: PvpRoomParticipant[] }
+  | {
+      type: 'COUNTDOWN_START';
+      startAtMs: number;
+      participants?: PvpRoomParticipant[];
+      fillWithBots?: boolean;
+    }
   | { type: 'STATE'; state: PvpRivalState }
   | { type: 'ATTACK'; attackId: 'red_candle_missile' | 'rug_pull_banana' | 'gas_fee_shockwave'; lane: number }
   | { type: 'FINISH'; peerId?: string; wallet?: string; distanceM: number; score: number }

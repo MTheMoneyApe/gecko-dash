@@ -510,13 +510,13 @@ export function connectGuestPeer(params: {
         } catch {
           // ignore transient poll failure
         }
-      }, 450);
+      }, 500);
     } catch {
       params.onError(reason);
     }
   };
 
-  params.onProgress?.(1, '1/3 Conectando señal P2P...');
+  params.onProgress?.(1, '1/3 Conectando...');
 
   const connectTimeoutId = window.setTimeout(() => {
     if (!isOpen && !closed && !usingRelay) {
@@ -524,7 +524,7 @@ export function connectGuestPeer(params: {
         'No se pudo conectar con el Host. Verifica que la sala siga abierta o usa el Modo Espectador / Reintentar'
       );
     }
-  }, 10_000);
+  }, 8_000);
 
   peer.on('open', () => {
     if (closed || usingRelay) return;

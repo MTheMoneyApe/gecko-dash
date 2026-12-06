@@ -84,6 +84,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   const [durationSeconds, setDurationSeconds] = useState<PvpDuration>(60);
   const [allowNitro, setAllowNitro] = useState<boolean>(true);
   const [allowNftTraits, setAllowNftTraits] = useState<boolean>(true);
+  const [fillWithBots, setFillWithBots] = useState<boolean>(false);
   const [wagerMode, setWagerMode] = useState<PvpWagerMode>('friendly');
 
   const [tokenQuery, setTokenQuery] = useState('');
@@ -146,6 +147,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     durationSeconds,
     allowNitro,
     allowNftTraits,
+    fillWithBots,
     wagerMode,
     wagerToken: wagerMode === 'wager' ? wagerToken : undefined,
     wagerAmount: wagerMode === 'wager' ? wagerAmount : 0,
@@ -321,12 +323,14 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       ...buildCurrentHostRules(),
       guestWallet: firstGuest?.wallet ?? '',
       participants: currentRacers,
+      fillWithBots,
     };
     session.markMatchStarted?.();
     session.send({
       type: 'COUNTDOWN_START',
       startAtMs: Date.now() + 2400,
       participants: currentRacers,
+      fillWithBots,
     });
     triggerCountdownAndStart(finalRules, 'HOST', session);
   };
@@ -353,7 +357,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     setGuestConfirmed(false);
     setJoinedRules(null);
     setIsConnecting(true);
-    setConnectProgress({ step: 1, message: '1/3 Conectando señal P2P...' });
+    setConnectProgress({ step: 1, message: '1/3 Conectando...' });
     setStatusMsg(`Conectando a sala ${code}...`);
     peerSessionRef.current?.close();
 
@@ -364,7 +368,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
         setStatusMsg(message);
       },
       onConnected: () => {
-        setStatusMsg('3/3 Canal abierto. Sincronizando reglas de la sala...');
+        setStatusMsg('3/3 Sincronizando sala...');
       },
       onPacket: (packet: PvpPacket) => {
         if (packet.type === 'RULES_SYNC') {
@@ -396,6 +400,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                 guestWallet: myWalletStr,
                 guestSignature,
                 participants: packet.participants ?? racersRef.current,
+                fillWithBots: packet.fillWithBots ?? curr.fillWithBots,
               };
               const isSpec =
                 assignedSpectator ||
@@ -892,6 +897,21 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                       })}
                     </div>
 
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-2 border border-slate-700 bg-[#090d16] text-[11px]">
+                      <label className="flex items-center gap-2 cursor-pointer text-slate-200">
+                        <input
+                          type="checkbox"
+                          checked={fillWithBots}
+                          onChange={(e) => setFillWithBots(e.target.checked)}
+                          className="accent-[#22c55e] w-3.5 h-3.5 cursor-pointer"
+                        />
+                        <span>Rellenar cupos vacíos con Geckos IA</span>
+                      </label>
+                      <span className="text-[10px] text-[#22c55e] font-bold">
+                        No hace falta esperar a 5 — inicia desde 2/5
+                      </span>
+                    </div>
+
                     <button
                       type="button"
                       disabled={racers.length < 2}
@@ -902,7 +922,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                       <span>
                         {racers.length < 2
                           ? 'ESPERANDO AL MENOS 1 RIVAL (1/5)...'
-                          : `INICIAR CARRERA PVP (${racers.length}/5)`}
+                          : `INICIAR AHORA CON LOS QUE HAY (${racers.length}/5)`}
                       </span>
                     </button>
                   </div>

@@ -610,6 +610,30 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           },
         ];
       }
+
+      if (pvpMatch.rules.fillWithBots) {
+        const currentTotal =
+          pvpMatch.role === 'SPECTATOR' ? pvpRivals.length : 1 + pvpRivals.length;
+        const botsNeeded = Math.max(0, 5 - currentTotal);
+        for (let b = 0; b < botsNeeded; b++) {
+          const botGecko = rivalPool[(b + 1) % rivalPool.length] ?? rival1;
+          const laneIdx = (pvpRivals.length + b) % 3;
+          pvpRivals.push({
+            id: `pvp-bot-${b + 1}`,
+            name: `${botGecko.name} (IA)`,
+            gecko: botGecko,
+            lane: laneIdx,
+            y: LANE_Y[laneIdx],
+            distanceM: 2 + b * 2,
+            baseSpeedMps: 47 + botGecko.baseStats.topSpeed * 0.18,
+            spinTimer: 0,
+            slowTimer: 0,
+            laneDecisionTimer: 1.1 + b * 0.25,
+            isPvpRival: false,
+            label: 'BOT IA',
+          });
+        }
+      }
     }
 
     const rivals: AiRival[] = pvpMatch
