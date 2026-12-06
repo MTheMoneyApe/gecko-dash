@@ -6,11 +6,19 @@ import {
   SystemProgram,
   Transaction,
 } from '@solana/web3.js';
+import {
+  createAssociatedTokenAccountIdempotentInstruction,
+  createTransferCheckedInstruction,
+  getAssociatedTokenAddressSync,
+} from '@solana/spl-token';
 import type { GeckoId, PvpPacket, PvpRoomParticipant, PvpRules } from '../types/game';
 import { WssRoomChannel } from '../utils/wssPubSub';
 
 const NATIVE_SOL_MINT = 'So11111111111111111111111111111111111111112';
 export const MAX_PVP_RACERS = 5;
+export const PLATFORM_FEE_BPS = 500; // 5% platform fee
+export const TREASURY_WALLET =
+  import.meta.env.VITE_TREASURY_WALLET || '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
 
 export function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -48,12 +56,32 @@ export async function requestDevnetAirdrop(
   return sig;
 }
 
+export async function fetchSplTokenDecimals(
+  connection: Connection,
+  mintAddress: string
+): Promise<number> {
+  if (!mintAddress || mintAddress === 'SOL' || mintAddress === NATIVE_SOL_MINT) {
+    return 9;
+  }
+  try {
+    const info = await connection.getParsedAccountInfo(new PublicKey(mintAddress));
+    const parsed = info.value?.data as
+      | { parsed?: { info?: { decimals?: number } } }
+      | undefined;
+    const dec = parsed?.parsed?.info?.decimals;
+    if (typeof dec === 'number') return dec;
+  } catch {
+    // Fallback to 6 decimals
+  }
+  return 6;
+}
+
 export async function checkSolanaTokenBalance(
   connection: Connection,
   publicKey: PublicKey,
   mintAddress?: string
 ): Promise<number> {
-  if (!mintAddress || mintAddress === NATIVE_SOL_MINT) {
+  if (!mintAddress || mintAddress === 'SOL' || mintAddress === NATIVE_SOL_MINT) {
     const lamports = await connection.getBalance(publicKey);
     return lamports / LAMPORTS_PER_SOL;
   }
@@ -80,7 +108,7 @@ export function buildPvpAgreementMessage(
 ): string {
   const wagerText =
     rules.wagerMode === 'wager' && rules.wagerToken
-      ? `${rules.wagerAmount} ${rules.wagerToken.symbol} (${rules.wagerToken.mintAddress || 'SOL'})`
+      ? `${rules.wagerAmount} ${rules.wagerTokenSymbol || rules.wagerToken.symbol} (${rules.wagerTokenMint || rules.wagerToken.mintAddress || 'SOL'}) [Fee ${((rules.platformFeeBps ?? PLATFORM_FEE_BPS) / 100).toFixed(0)}%]`
       : 'FRIENDLY (0)';
   return [
     `Gecko Dash PvP Agreement`,
@@ -652,22 +680,106 @@ export function connectGuestPeer(params: {
   return session;
 }
 
-export async function settleSolWager(params: {
+export async function settlePvpWager(params: {
   connection: Connection;
   fromPubkey: PublicKey;
-  toAddress: string;
-  amountSol: number;
+  winnerAddress: string;
+  amount: number;
+  wagerTokenMint?: string;
+  decimals?: number;
+  platformFeeBps?: number;
   sendTransaction: (tx: Transaction, connection: Connection) => Promise<string>;
-}): Promise<string> {
-  const toPubkey = new PublicKey(params.toAddress);
-  const lamports = Math.max(1, Math.round(params.amountSol * LAMPORTS_PER_SOL));
-  const tx = new Transaction().add(
-    SystemProgram.transfer({
-      fromPubkey: params.fromPubkey,
-      toPubkey,
-      lamports,
-    })
+}): Promise<{ signature: string; winnerAmount: number; feeAmount: number }> {
+  const feeBps = params.platformFeeBps ?? PLATFORM_FEE_BPS;
+  const isSol =
+    !params.wagerTokenMint ||
+    params.wagerTokenMint === 'SOL' ||
+    params.wagerTokenMint === NATIVE_SOL_MINT;
+
+  const winnerPubkey = new PublicKey(params.winnerAddress);
+  const treasuryPubkey = new PublicKey(TREASURY_WALLET);
+  const tx = new Transaction();
+
+  if (isSol) {
+    const totalLamports = Math.max(1, Math.round(params.amount * LAMPORTS_PER_SOL));
+    const feeLamports = Math.max(1, Math.floor((totalLamports * feeBps) / 10_000));
+    const winnerLamports = Math.max(1, totalLamports - feeLamports);
+
+    tx.add(
+      SystemProgram.transfer({
+        fromPubkey: params.fromPubkey,
+        toPubkey: winnerPubkey,
+        lamports: winnerLamports,
+      }),
+      SystemProgram.transfer({
+        fromPubkey: params.fromPubkey,
+        toPubkey: treasuryPubkey,
+        lamports: feeLamports,
+      })
+    );
+
+    const signature = await params.sendTransaction(tx, params.connection);
+    return {
+      signature,
+      winnerAmount: winnerLamports / LAMPORTS_PER_SOL,
+      feeAmount: feeLamports / LAMPORTS_PER_SOL,
+    };
+  }
+
+  const mintAddress = params.wagerTokenMint!;
+  const decimals =
+    params.decimals ?? (await fetchSplTokenDecimals(params.connection, mintAddress));
+  const mintPubkey = new PublicKey(mintAddress);
+
+  const scale = 10 ** decimals;
+  const totalBaseUnits = BigInt(Math.max(1, Math.round(params.amount * scale)));
+  const feeUnits = (totalBaseUnits * BigInt(feeBps)) / 10_000n;
+  const winnerUnits = totalBaseUnits - feeUnits;
+
+  const senderAta = getAssociatedTokenAddressSync(mintPubkey, params.fromPubkey, true);
+  const winnerAta = getAssociatedTokenAddressSync(mintPubkey, winnerPubkey, true);
+  const treasuryAta = getAssociatedTokenAddressSync(mintPubkey, treasuryPubkey, true);
+
+  tx.add(
+    createAssociatedTokenAccountIdempotentInstruction(
+      params.fromPubkey,
+      winnerAta,
+      winnerPubkey,
+      mintPubkey
+    ),
+    createAssociatedTokenAccountIdempotentInstruction(
+      params.fromPubkey,
+      treasuryAta,
+      treasuryPubkey,
+      mintPubkey
+    ),
+    createTransferCheckedInstruction(
+      senderAta,
+      mintPubkey,
+      winnerAta,
+      params.fromPubkey,
+      winnerUnits,
+      decimals
+    )
   );
-  const sig = await params.sendTransaction(tx, params.connection);
-  return sig;
+
+  if (feeUnits > 0n) {
+    tx.add(
+      createTransferCheckedInstruction(
+        senderAta,
+        mintPubkey,
+        treasuryAta,
+        params.fromPubkey,
+        feeUnits,
+        decimals
+      )
+    );
+  }
+
+  const signature = await params.sendTransaction(tx, params.connection);
+  return {
+    signature,
+    winnerAmount: Number(winnerUnits) / scale,
+    feeAmount: Number(feeUnits) / scale,
+  };
 }

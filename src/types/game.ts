@@ -237,6 +237,7 @@ export interface PvpWagerToken {
   symbol: string;
   name: string;
   mintAddress: string;
+  decimals?: number;
   priceUsd: number;
   image: string;
 }
@@ -270,6 +271,10 @@ export interface PvpRules {
   allowNftTraits: boolean;
   wagerMode: PvpWagerMode;
   wagerToken?: PvpWagerToken;
+  wagerTokenMint?: string; // 'SOL' or SPL Mint Address
+  wagerTokenSymbol?: string;
+  wagerTokenDecimals?: number;
+  platformFeeBps?: number; // 500 = 5%
   wagerAmount: number;
   hostSignature?: string;
   guestSignature?: string;

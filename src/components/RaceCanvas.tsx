@@ -26,7 +26,12 @@ import {
 import { drawDetailedPixelGecko } from '../utils/geckoSprites';
 import { soundEngine } from '../utils/soundEngine';
 import { GECKOS, MYSTERY_ITEMS, STAT_LABELS, TRACKS } from '../data/gameData';
-import { settleSolWager, type PvpPeerSession } from '../services/pvpService';
+import {
+  TREASURY_WALLET,
+  settlePvpWager,
+  type PvpPeerSession,
+} from '../services/pvpService';
+import { useSolanaNetwork } from '../contexts/SolanaNetworkContext';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import {
   Play,
@@ -172,6 +177,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 }) => {
   const { connection } = useConnection();
   const { connected, publicKey, signMessage, sendTransaction } = useWallet();
+  const { network } = useSolanaNetwork();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [raceStatus, setRaceStatus] = useState<'IDLE' | 'RACING' | 'FINISHED'>('IDLE');
   const isSpectator = pvpMatch?.role === 'SPECTATOR';
@@ -216,6 +222,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   });
   const [settlingTx, setSettlingTx] = useState(false);
   const [settledTxSig, setSettledTxSig] = useState<string | null>(null);
+  const [settledAmounts, setSettledAmounts] = useState<{
+    winnerAmount: number;
+    feeAmount: number;
+  } | null>(null);
   const [settleError, setSettleError] = useState<string | null>(null);
 
   const [lastResult, setLastResult] = useState<RaceResult | null>(null);
@@ -772,7 +782,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   }, [pvpMatch, isSpectator]);
 
   const handleSettleWager = async () => {
-    if (!pvpMatch?.rules.wagerToken || !connected || !publicKey) {
+    if (
+      (!pvpMatch?.rules.wagerToken && !pvpMatch?.rules.wagerTokenMint) ||
+      !connected ||
+      !publicKey
+    ) {
       setSettleError('Conecta tu wallet Solana para liquidar la apuesta.');
       return;
     }
@@ -787,14 +801,23 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     setSettlingTx(true);
     setSettleError(null);
     try {
-      const sig = await settleSolWager({
+      const res = await settlePvpWager({
         connection,
         fromPubkey: publicKey,
-        toAddress: rivalAddr,
-        amountSol: pvpMatch.rules.wagerAmount,
+        winnerAddress: rivalAddr,
+        amount: pvpMatch.rules.wagerAmount,
+        wagerTokenMint:
+          pvpMatch.rules.wagerTokenMint || pvpMatch.rules.wagerToken?.mintAddress,
+        decimals:
+          pvpMatch.rules.wagerTokenDecimals ?? pvpMatch.rules.wagerToken?.decimals,
+        platformFeeBps: pvpMatch.rules.platformFeeBps,
         sendTransaction,
       });
-      setSettledTxSig(sig);
+      setSettledTxSig(res.signature);
+      setSettledAmounts({
+        winnerAmount: res.winnerAmount,
+        feeAmount: res.feeAmount,
+      });
     } catch {
       setSettleError('Transacción cancelada o rechazada por la wallet.');
     } finally {
@@ -1946,21 +1969,60 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               {pvpMatch.rules.guestSignature ? '✅' : '—'}
             </div>
 
-            {pvpMatch.rules.wagerMode === 'wager' && pvpMatch.rules.wagerToken && (
-              <div className="mb-2 px-3 py-1.5 border border-amber-400/50 bg-amber-400/10 text-[11px] text-amber-200">
-                Apuesta: <strong>{pvpMatch.rules.wagerAmount} {pvpMatch.rules.wagerToken.symbol}</strong>
-                {settledTxSig && (
-                  <div className="text-[#22c55e] mt-0.5">
-                    TX Liquidada: {settledTxSig.slice(0, 10)}...
+            {pvpMatch.rules.wagerMode === 'wager' &&
+              (pvpMatch.rules.wagerToken || pvpMatch.rules.wagerTokenMint) && (
+                <div className="mb-2 px-3 py-2 border border-amber-400/50 bg-amber-400/10 text-[11px] text-amber-200 space-y-1">
+                  <div>
+                    Apuesta:{' '}
+                    <strong>
+                      {pvpMatch.rules.wagerAmount}{' '}
+                      {pvpMatch.rules.wagerTokenSymbol ||
+                        pvpMatch.rules.wagerToken?.symbol ||
+                        'SOL'}
+                    </strong>{' '}
+                    <span className="text-[10px] text-slate-300">
+                      (95% ganador / 5% Treasury)
+                    </span>
                   </div>
-                )}
-                {settleError && <div className="text-rose-300 mt-0.5">{settleError}</div>}
-              </div>
-            )}
+                  {settledTxSig && (
+                    <div className="text-[#22c55e] space-y-0.5 text-[10px]">
+                      <div>
+                        ✅ Pago atómico 95% / 5% liquidado:{' '}
+                        {settledAmounts
+                          ? `${settledAmounts.winnerAmount.toFixed(4)} ganador + ${settledAmounts.feeAmount.toFixed(4)} fee`
+                          : `${settledTxSig.slice(0, 10)}...`}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-center gap-3">
+                        <a
+                          href={`https://solscan.io/tx/${settledTxSig}${
+                            network === 'devnet' ? '?cluster=devnet' : ''
+                          }`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline text-cyan-300 hover:text-cyan-200"
+                        >
+                          Ver TX Pago 95% (Solscan) ↗
+                        </a>
+                        <a
+                          href={`https://solscan.io/account/${TREASURY_WALLET}${
+                            network === 'devnet' ? '?cluster=devnet' : ''
+                          }`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline text-amber-300 hover:text-amber-200"
+                        >
+                          Ver Treasury 5% (Solscan) ↗
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                  {settleError && <div className="text-rose-300 mt-0.5">{settleError}</div>}
+                </div>
+              )}
 
             <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
               {pvpMatch.rules.wagerMode === 'wager' &&
-                pvpMatch.rules.wagerToken &&
+                (pvpMatch.rules.wagerToken || pvpMatch.rules.wagerTokenMint) &&
                 lastResult.score < pvpRivalScore.score &&
                 !settledTxSig && (
                   <button
@@ -1970,7 +2032,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                     className="pixel-btn bg-amber-400 border-2 border-amber-200 text-[#090d16] px-4 py-2 font-pixel text-[10px] flex items-center gap-1.5 cursor-pointer"
                   >
                     <Coins className="h-3.5 w-3.5" />
-                    <span>{settlingTx ? 'ENVIANDO...' : 'LIQUIDAR APUESTA SOLANA'}</span>
+                    <span>
+                      {settlingTx
+                        ? 'ENVIANDO...'
+                        : `LIQUIDAR ${pvpMatch.rules.wagerAmount} ${
+                            pvpMatch.rules.wagerTokenSymbol ||
+                            pvpMatch.rules.wagerToken?.symbol ||
+                            'SOL'
+                          } (95%/5%)`}
+                    </span>
                   </button>
                 )}
 

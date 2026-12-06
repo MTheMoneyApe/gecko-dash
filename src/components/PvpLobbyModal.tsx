@@ -16,10 +16,12 @@ import { fetchLiveSolanaToken, formatUsdPrice } from '../services/coingeckoServi
 import { useSolanaNetwork } from '../contexts/SolanaNetworkContext';
 import {
   MAX_PVP_RACERS,
+  PLATFORM_FEE_BPS,
   checkSolanaTokenBalance,
   connectGuestPeer,
   createHostPeer,
   extractRoomCode,
+  fetchSplTokenDecimals,
   generateRoomCode,
   requestDevnetAirdrop,
   signPvpAgreement,
@@ -62,9 +64,50 @@ const DEFAULT_WAGER_TOKEN: PvpWagerToken = {
   symbol: 'SOL',
   name: 'Solana',
   mintAddress: 'So11111111111111111111111111111111111111112',
+  decimals: 9,
   priceUsd: 184.2,
   image: 'https://assets.coingecko.com/coins/images/4128/small/solana.png',
 };
+
+const QUICK_WAGER_TOKENS: PvpWagerToken[] = [
+  DEFAULT_WAGER_TOKEN,
+  {
+    id: 'usd-coin',
+    symbol: 'USDC',
+    name: 'USD Coin',
+    mintAddress: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    decimals: 6,
+    priceUsd: 1.0,
+    image: 'https://assets.coingecko.com/coins/images/6319/small/usdc.png',
+  },
+  {
+    id: 'bonk',
+    symbol: 'BONK',
+    name: 'Bonk',
+    mintAddress: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+    decimals: 5,
+    priceUsd: 0.000028,
+    image: 'https://assets.coingecko.com/coins/images/28600/small/bonk.jpg',
+  },
+  {
+    id: 'dogwifcoin',
+    symbol: 'WIF',
+    name: 'dogwifhat',
+    mintAddress: 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm',
+    decimals: 6,
+    priceUsd: 1.85,
+    image: 'https://assets.coingecko.com/coins/images/33566/small/dogwifhat.jpg',
+  },
+  {
+    id: 'jupiter-exchange-solana',
+    symbol: 'JUP',
+    name: 'Jupiter',
+    mintAddress: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+    decimals: 6,
+    priceUsd: 0.92,
+    image: 'https://assets.coingecko.com/coins/images/34188/small/jup.png',
+  },
+];
 
 export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   isOpen,
@@ -141,44 +184,77 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   const myWalletStr =
     connected && publicKey ? publicKey.toBase58() : 'DemoPlayer.sol';
 
-  const buildCurrentHostRules = (): PvpRules => ({
-    roomCode,
-    hostWallet: myWalletStr,
-    guestWallet: '',
-    landId,
-    durationSeconds,
-    allowNitro,
-    allowNftTraits,
-    fillEmptySlotsWithAi,
-    wagerMode,
-    wagerToken: wagerMode === 'wager' ? wagerToken : undefined,
-    wagerAmount: wagerMode === 'wager' ? wagerAmount : 0,
-    hostSignature,
-  });
+  const buildCurrentHostRules = (): PvpRules => {
+    const isSol =
+      wagerToken.symbol === 'SOL' ||
+      wagerToken.mintAddress === DEFAULT_WAGER_TOKEN.mintAddress;
+    return {
+      roomCode,
+      hostWallet: myWalletStr,
+      guestWallet: '',
+      landId,
+      durationSeconds,
+      allowNitro,
+      allowNftTraits,
+      fillEmptySlotsWithAi,
+      wagerMode,
+      wagerToken: wagerMode === 'wager' ? wagerToken : undefined,
+      wagerTokenMint:
+        wagerMode === 'wager' ? (isSol ? 'SOL' : wagerToken.mintAddress) : undefined,
+      wagerTokenSymbol: wagerMode === 'wager' ? wagerToken.symbol : undefined,
+      wagerTokenDecimals:
+        wagerMode === 'wager' ? (wagerToken.decimals ?? (isSol ? 9 : 6)) : undefined,
+      platformFeeBps: PLATFORM_FEE_BPS,
+      wagerAmount: wagerMode === 'wager' ? wagerAmount : 0,
+      hostSignature,
+    };
+  };
 
   const handleSearchWagerToken = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!tokenQuery.trim()) return;
+    const rawQ = tokenQuery.trim();
+    if (!rawQ) return;
     setErrorMsg(null);
-    setStatusMsg('Buscando liquidez en CoinGecko / Solana...');
+    setStatusMsg('Buscando liquidez y decimales en CoinGecko / Solana...');
     try {
-      const live = await fetchLiveSolanaToken(tokenQuery.trim());
-      if (!live.address && live.symbol !== 'SOL') {
+      const live = await fetchLiveSolanaToken(rawQ);
+      const mint = live.address || (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(rawQ) ? rawQ : DEFAULT_WAGER_TOKEN.mintAddress);
+      const isSol = live.symbol === 'SOL' || mint === DEFAULT_WAGER_TOKEN.mintAddress;
+      const decimals = isSol ? 9 : await fetchSplTokenDecimals(connection, mint);
+      if (!live.address && live.symbol !== 'SOL' && mint === DEFAULT_WAGER_TOKEN.mintAddress) {
         setErrorMsg('Token encontrado sin contrato SPL verificado en Solana.');
       }
       setWagerToken({
         id: live.id,
         symbol: live.symbol,
         name: live.name,
-        mintAddress: live.address || DEFAULT_WAGER_TOKEN.mintAddress,
+        mintAddress: mint,
+        decimals,
         priceUsd: live.priceUsd,
         image: live.image,
       });
       setWalletBalance(null);
-      setStatusMsg(`Token validado: ${live.symbol} (${formatUsdPrice(live.priceUsd)})`);
+      setStatusMsg(
+        `Token validado: ${live.symbol} (${decimals} decimales • ${formatUsdPrice(live.priceUsd)})`
+      );
     } catch {
-      setErrorMsg('No se pudo validar el token en CoinGecko.');
-      setStatusMsg(null);
+      if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(rawQ)) {
+        const decimals = await fetchSplTokenDecimals(connection, rawQ);
+        setWagerToken({
+          id: rawQ,
+          symbol: `${rawQ.slice(0, 4)}..`,
+          name: 'Solana SPL Token',
+          mintAddress: rawQ,
+          decimals,
+          priceUsd: 0,
+          image: '',
+        });
+        setWalletBalance(null);
+        setStatusMsg(`Mint SPL detectado (${decimals} decimales).`);
+      } else {
+        setErrorMsg('No se pudo validar el token en CoinGecko.');
+        setStatusMsg(null);
+      }
     }
   };
 
@@ -485,9 +561,22 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     setErrorMsg(null);
     let sig = guestSignature;
 
-    if (joinedRules.wagerMode === 'wager' && joinedRules.wagerToken) {
+    if (joinedRules.wagerMode === 'wager' && (joinedRules.wagerToken || joinedRules.wagerTokenMint)) {
+      const targetTok: PvpWagerToken = joinedRules.wagerToken ?? {
+        id: joinedRules.wagerTokenMint ?? 'solana',
+        symbol: joinedRules.wagerTokenSymbol ?? 'SOL',
+        name: joinedRules.wagerTokenSymbol ?? 'SOL',
+        mintAddress: joinedRules.wagerTokenMint ?? 'SOL',
+        decimals: joinedRules.wagerTokenDecimals ?? 9,
+        priceUsd: 0,
+        image: '',
+      };
       const okBal = await handleVerifyBalance(
-        joinedRules.wagerToken,
+        {
+          ...targetTok,
+          mintAddress: joinedRules.wagerTokenMint || targetTok.mintAddress,
+          symbol: joinedRules.wagerTokenSymbol || targetTok.symbol,
+        },
         joinedRules.wagerAmount
       );
       if (!okBal) return;
@@ -813,6 +902,33 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                 {/* Wager Token Search & Balance Check */}
                 {wagerMode === 'wager' && (
                   <div className="p-3 border-2 border-amber-400/50 bg-[#090d16] space-y-2.5">
+                    {/* Quick Token Buttons */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] text-slate-400 mr-1">Rápidos:</span>
+                      {QUICK_WAGER_TOKENS.map((qt) => {
+                        const active = wagerToken.symbol === qt.symbol;
+                        return (
+                          <button
+                            key={qt.symbol}
+                            type="button"
+                            disabled={hostRoomActive}
+                            onClick={() => {
+                              setWagerToken(qt);
+                              setWalletBalance(null);
+                              setErrorMsg(null);
+                            }}
+                            className={`px-2 py-1 text-[10px] font-bold border cursor-pointer flex items-center gap-1 ${
+                              active
+                                ? 'bg-amber-400 border-amber-200 text-[#090d16]'
+                                : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-amber-400'
+                            }`}
+                          >
+                            <span>{qt.symbol}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
                     <form onSubmit={handleSearchWagerToken} className="flex gap-2">
                       <div className="relative flex-1">
                         <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -820,7 +936,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                           type="text"
                           value={tokenQuery}
                           onChange={(e) => setTokenQuery(e.target.value)}
-                          placeholder="Token Solana en CoinGecko (SOL, BONK, JUP o Mint)..."
+                          placeholder="Cualquier token SPL (SOL, USDC, BONK o Mint Address)..."
                           className="w-full bg-slate-900 border border-slate-700 pl-8 pr-2 py-1.5 text-xs text-white"
                         />
                       </div>
@@ -844,7 +960,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                         <div>
                           <span className="font-bold text-white">{wagerToken.symbol}</span>{' '}
                           <span className="text-slate-400">
-                            ({formatUsdPrice(wagerToken.priceUsd)})
+                            ({wagerToken.priceUsd > 0 ? formatUsdPrice(wagerToken.priceUsd) : `${wagerToken.decimals ?? 6} dec`})
                           </span>
                         </div>
                       </div>
@@ -861,6 +977,28 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                         <span className="text-[#22c55e] font-bold">
                           ≈ ${(wagerAmount * wagerToken.priceUsd).toFixed(2)} USD
                         </span>
+                      </div>
+                    </div>
+
+                    {/* Transparent 95% / 5% Pot Breakdown */}
+                    <div className="p-2 border border-amber-400/30 bg-amber-950/15 text-[11px] space-y-0.5">
+                      <div className="flex justify-between text-slate-300">
+                        <span>Apuesta por jugador:</span>
+                        <strong className="text-white">
+                          {wagerAmount} {wagerToken.symbol}
+                        </strong>
+                      </div>
+                      <div className="flex justify-between text-amber-300">
+                        <span>Comisión de plataforma (5%):</span>
+                        <strong>
+                          {(wagerAmount * 0.05).toFixed(4)} {wagerToken.symbol}
+                        </strong>
+                      </div>
+                      <div className="flex justify-between text-[#22c55e]">
+                        <span>Premio neto al ganador (95%):</span>
+                        <strong>
+                          {(wagerAmount * 0.95).toFixed(4)} {wagerToken.symbol}
+                        </strong>
                       </div>
                     </div>
 
@@ -1106,6 +1244,29 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                         </strong>
                       </div>
                     </div>
+
+                    {joinedRules.wagerMode === 'wager' && (
+                      <div className="p-2 border border-amber-400/30 bg-amber-950/15 text-[11px] space-y-0.5">
+                        <div className="flex justify-between text-slate-300">
+                          <span>Apuesta por jugador:</span>
+                          <strong className="text-white">
+                            {joinedRules.wagerAmount} {joinedRules.wagerTokenSymbol || joinedRules.wagerToken?.symbol || 'SOL'}
+                          </strong>
+                        </div>
+                        <div className="flex justify-between text-amber-300">
+                          <span>Comisión de plataforma (5%):</span>
+                          <strong>
+                            {(joinedRules.wagerAmount * 0.05).toFixed(4)} {joinedRules.wagerTokenSymbol || joinedRules.wagerToken?.symbol || 'SOL'}
+                          </strong>
+                        </div>
+                        <div className="flex justify-between text-[#22c55e]">
+                          <span>Premio neto al ganador (95%):</span>
+                          <strong>
+                            {(joinedRules.wagerAmount * 0.95).toFixed(4)} {joinedRules.wagerTokenSymbol || joinedRules.wagerToken?.symbol || 'SOL'}
+                          </strong>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Connected Racers List (Rival View) */}
                     {racers.length > 0 && (
