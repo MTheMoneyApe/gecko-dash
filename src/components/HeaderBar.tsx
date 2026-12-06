@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Gamepad2, Swords } from 'lucide-react';
+import { Sparkles, Gamepad2, Swords, Home } from 'lucide-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import type { SandboxMode } from '../types/game';
 
@@ -9,6 +9,7 @@ interface HeaderBarProps {
   candyBalance: number;
   sugarRushActive: boolean;
   onOpenPvp: () => void;
+  onGoHome: () => void;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -17,6 +18,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   candyBalance,
   sugarRushActive,
   onOpenPvp,
+  onGoHome,
 }) => {
   const [bannerError, setBannerError] = useState(false);
   const [pfpError, setPfpError] = useState(false);
@@ -89,6 +91,15 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="pixel-btn bg-[#090d16]/90 border-2 border-slate-600 text-slate-200 px-2.5 py-1.5 text-[10px] font-bold flex items-center gap-1 hover:border-[#22c55e] hover:text-[#22c55e] cursor-pointer"
+              title="Volver a la portada"
+            >
+              <Home className="h-3.5 w-3.5" />
+              <span>INICIO</span>
+            </button>
             <button
               type="button"
               onClick={onOpenPvp}

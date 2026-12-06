@@ -43,6 +43,7 @@ import { GeckoGarage } from './components/GeckoGarage';
 import { TrainingStatusPanel } from './components/TrainingStatusPanel';
 import { RaceCanvas } from './components/RaceCanvas';
 import { PvpLobbyModal } from './components/PvpLobbyModal';
+import { LandingPage } from './components/LandingPage';
 
 export function App() {
   const { connected, publicKey } = useWallet();
@@ -58,6 +59,7 @@ export function App() {
       return null;
     }
   });
+  const [showLanding, setShowLanding] = useState<boolean>(() => !initialPvpCode);
   const [pvpLobbyOpen, setPvpLobbyOpen] = useState<boolean>(() => Boolean(initialPvpCode));
   const [pvpMatch, setPvpMatch] = useState<{
     rules: PvpRules;
@@ -397,6 +399,40 @@ export function App() {
     setPvpMatch(null);
   };
 
+  const handleSelectGeckoFromLanding = (geckoId: GeckoId) => {
+    setSelectedGeckoId(geckoId);
+    setSandboxMode('NFT_HOLDER');
+    setShowLanding(false);
+  };
+
+  const handleSelectTrackFromLanding = (trackId: TrackId) => {
+    setSelectedTrackId(trackId);
+    setShowLanding(false);
+  };
+
+  if (showLanding) {
+    return (
+      <>
+        <LandingPage
+          onStartGame={() => setShowLanding(false)}
+          onOpenPvp={() => {
+            setShowLanding(false);
+            setPvpLobbyOpen(true);
+          }}
+          onSelectGeckoAndPlay={handleSelectGeckoFromLanding}
+          onSelectTrackAndPlay={handleSelectTrackFromLanding}
+        />
+        <PvpLobbyModal
+          isOpen={pvpLobbyOpen}
+          onClose={() => setPvpLobbyOpen(false)}
+          initialRoomCode={initialPvpCode}
+          selectedGeckoId={selectedGeckoId}
+          onStartPvpMatch={handleStartPvpMatch}
+        />
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#090d16] text-slate-100 pb-12">
       <HeaderBar
@@ -405,6 +441,7 @@ export function App() {
         candyBalance={candyState.candyBalance}
         sugarRushActive={candyState.sugarRushActive}
         onOpenPvp={() => setPvpLobbyOpen(true)}
+        onGoHome={() => setShowLanding(true)}
       />
 
       <main className="max-w-7xl mx-auto px-3 sm:px-6 mt-5 space-y-5">
