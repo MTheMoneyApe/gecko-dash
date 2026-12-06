@@ -150,7 +150,7 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({
     e.preventDefault();
     const parsed = parseMediaEmbedUrl(urlInput);
     if (!parsed) {
-      setUrlError('URL inválida. Usa youtube.com/watch?v=..., youtu.be/... o open.spotify.com/...');
+      setUrlError(t.audio.invalidUrl);
       return;
     }
     setUrlError(null);

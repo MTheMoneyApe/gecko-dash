@@ -1,5 +1,7 @@
 import React from 'react';
 import type { GameMode, Gecko, Track, TrackId } from '../types/game';
+import type { Locale, TranslationDict } from '../i18n/translations';
+import { getLocalizedTrack } from '../i18n/gameDataLocale';
 import { STAT_LABELS } from '../data/gameData';
 import { hasLandAffinity } from '../utils/physics';
 import { MapPin, CloudRain, Zap, Sparkles, Timer, Dumbbell } from 'lucide-react';
@@ -11,6 +13,8 @@ interface TrackSelectorProps {
   selectedGecko: Gecko;
   gameMode: GameMode;
   onChangeGameMode: (mode: GameMode) => void;
+  locale: Locale;
+  t: TranslationDict;
 }
 
 export const TrackSelector: React.FC<TrackSelectorProps> = ({
@@ -20,6 +24,8 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
   selectedGecko,
   gameMode,
   onChangeGameMode,
+  locale,
+  t,
 }) => {
   return (
     <section className="pixel-box bg-[#0f172a] p-4">
@@ -28,11 +34,11 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
           <div className="flex items-center gap-2">
             <MapPin className="h-4 w-4 text-[#22c55e]" />
             <h2 className="font-pixel text-xs sm:text-sm text-white">
-              6 TIERRAS UNIFICADAS (TRACK + TRAINING LAND)
+              {t.tracks.title}
             </h2>
           </div>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            Cada Tierra es 1 solo NFT de Circuito y Sala de Training. Elige modo antes de correr:
+            {t.tracks.subtitle}
           </p>
         </div>
 
@@ -48,7 +54,7 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
             }`}
           >
             <Timer className="h-3.5 w-3.5" />
-            <span>CARRERA (1:00)</span>
+            <span>{t.tracks.modeRace}</span>
           </button>
           <button
             type="button"
@@ -60,7 +66,7 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
             }`}
           >
             <Dumbbell className="h-3.5 w-3.5" />
-            <span>TRAINING LAND (LIBRE)</span>
+            <span>{t.tracks.modeTraining}</span>
           </button>
         </div>
       </div>
@@ -69,6 +75,7 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
         {tracks.map((track) => {
           const isSelected = track.id === selectedTrackId;
           const affinityMatch = hasLandAffinity(selectedGecko, track);
+          const locTrack = getLocalizedTrack(track, locale);
 
           return (
             <button
@@ -86,14 +93,14 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
                 <div className="relative h-20 w-full mb-2.5 border border-slate-800 overflow-hidden bg-slate-950">
                   <img
                     src={track.bgImage}
-                    alt={track.name}
+                    alt={locTrack.name}
                     style={{ imageRendering: 'pixelated' }}
                     className="h-full w-full object-cover opacity-85"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#090d16] via-transparent to-transparent" />
                   <div className="absolute top-1.5 left-1.5 flex items-center gap-1 flex-wrap">
                     <span className="text-[9px] font-bold px-1.5 py-0.5 bg-[#090d16]/90 border border-[#9333ea] text-purple-200">
-                      LAND NFT (TRACK + TRAINING)
+                      {t.tracks.landNftTag}
                     </span>
                     <span
                       className={`text-[9px] font-bold px-1.5 py-0.5 ${
@@ -102,7 +109,7 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
                           : 'bg-[#22c55e] text-[#090d16]'
                       }`}
                     >
-                      {track.isNftLand ? 'NFT LAND' : 'F2P BASE'}
+                      {track.isNftLand ? t.tracks.nftLand : t.tracks.f2pBase}
                     </span>
                   </div>
                   <span
@@ -121,20 +128,21 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-bold text-xs sm:text-sm text-white leading-snug">
-                      {track.name}
+                      {locTrack.name}
                     </div>
                     <div className="text-[11px] text-[#9333ea] font-semibold">
-                      {track.subtitle}
+                      {locTrack.subtitle}
                     </div>
                   </div>
                 </div>
 
                 <div className="text-[10px] text-slate-400 mt-1">
-                  Gecko Natal: <span className="text-slate-200 font-semibold">{track.nativeGeckoName}</span>
+                  {t.tracks.nativeGecko}{' '}
+                  <span className="text-slate-200 font-semibold">{track.nativeGeckoName}</span>
                 </div>
 
                 <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
-                  {track.description}
+                  {locTrack.description}
                 </p>
               </div>
 
@@ -142,31 +150,31 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
               <div className="mt-3 pt-2 border-t border-slate-800 space-y-1.5">
                 <div className="flex items-center justify-between gap-1 flex-wrap">
                   <span className="text-[10px] text-slate-400">
-                    Traits XP x2:{' '}
+                    {t.tracks.traitsXp}{' '}
                     <strong className="text-amber-300">
                       {track.affinityTraits.join(' / ')}
                     </strong>
                   </span>
                   {affinityMatch && (
                     <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 bg-[#22c55e]/20 border border-[#22c55e] text-[#22c55e]">
-                      <Sparkles className="h-2.5 w-2.5" /> XP x2 ACTIVO
+                      <Sparkles className="h-2.5 w-2.5" /> {t.tracks.xp2Active}
                     </span>
                   )}
                 </div>
 
                 <div className="flex items-center justify-between gap-2 text-[10px] flex-wrap">
                   <span className="text-cyan-300 font-semibold">
-                    Boost: {STAT_LABELS[track.primaryStat]} + {STAT_LABELS[track.secondaryStat]}
+                    {t.tracks.boostLabel} {STAT_LABELS[track.primaryStat]} + {STAT_LABELS[track.secondaryStat]}
                   </span>
                   <div className="flex items-center gap-1">
                     {track.hasRain && (
                       <span className="inline-flex items-center gap-0.5 bg-cyan-950/70 border border-cyan-700 px-1 py-0.5 text-[9px] text-cyan-300">
-                        <CloudRain className="h-2.5 w-2.5" /> Lluvia
+                        <CloudRain className="h-2.5 w-2.5" /> {t.tracks.rain}
                       </span>
                     )}
                     {track.turboFrequency > 1.2 && (
                       <span className="inline-flex items-center gap-0.5 bg-purple-950/70 border border-purple-700 px-1 py-0.5 text-[9px] text-purple-300">
-                        <Zap className="h-2.5 w-2.5" /> +Turbos
+                        <Zap className="h-2.5 w-2.5" /> {t.tracks.moreTurbos}
                       </span>
                     )}
                   </div>

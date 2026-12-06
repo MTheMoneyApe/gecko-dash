@@ -165,6 +165,62 @@ export interface TranslationDict {
     quickPresets: string;
     minimize: string;
     closePlayer: string;
+    invalidUrl: string;
+  };
+  tokenFuel: {
+    title: string;
+    refresh: string;
+    refreshTitle: string;
+    searchPlaceholder: string;
+    searchBtn: string;
+    source: string;
+    greenEffect: string;
+    redEffect: string;
+    demoSlider: string;
+    fallbackErr: string;
+    notFoundErr: string;
+  };
+  candy: {
+    dailyClaimed: string;
+    claimDaily: string;
+    dayPrefix: string;
+    speedSuffix: string;
+    sugarRushActive: string;
+    trailLabel: string;
+    sugarRushInactive: string;
+    codePlaceholder: string;
+    redeemBtn: string;
+  };
+  tracks: {
+    title: string;
+    subtitle: string;
+    modeRace: string;
+    modeTraining: string;
+    landNftTag: string;
+    nftLand: string;
+    f2pBase: string;
+    nativeGecko: string;
+    traitsXp: string;
+    xp2Active: string;
+    boostLabel: string;
+    rain: string;
+    moreTurbos: string;
+  };
+  training: {
+    title: string;
+    localSession: string;
+    landLabel: string;
+    xp2Accel: string;
+    traitsLabel: string;
+    descPrefix: string;
+    descAnd: string;
+    sugarRushBonus: string;
+    activeBtn: string;
+    activateBtn: string;
+  };
+  garageExtra: {
+    unlockDemoBtn: string;
+    equippedPrefix: string;
   };
   bulletTime: {
     activeTitle: string;
@@ -375,6 +431,62 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       quickPresets: 'Quick Gaming / Synthwave Playlists:',
       minimize: 'Minimize',
       closePlayer: 'Close',
+      invalidUrl: 'Invalid URL. Use youtube.com/watch?v=..., youtu.be/... or open.spotify.com/...',
+    },
+    tokenFuel: {
+      title: 'TOKEN FUEL (COINGECKO LIVE)',
+      refresh: 'Refresh',
+      refreshTitle: 'Refresh live prices',
+      searchPlaceholder: 'Ticker (e.g. BONK) or Solana Mint Address...',
+      searchBtn: 'Search',
+      source: 'Source:',
+      greenEffect: 'Token in Green: +Top Speed & fast Candy/Nitro recharge',
+      redEffect: 'Degen Volatility: x{mult} risk points multiplier',
+      demoSlider: 'Demo Pump / Dump Simulator',
+      fallbackErr: 'Could not connect to CoinGecko. Using fallback data.',
+      notFoundErr: 'Token "{q}" not found.',
+    },
+    candy: {
+      dailyClaimed: 'Daily Claimed (+{pct}% Speed)',
+      claimDaily: '🍬 Claim Daily Candy (+{pct}% Speed)',
+      dayPrefix: 'Day',
+      speedSuffix: 'Speed',
+      sugarRushActive: 'SUGAR RUSH ACTIVE',
+      trailLabel: 'Trail',
+      sugarRushInactive: 'Sugar Rush inactive — Claim Candy or redeem a code',
+      codePlaceholder: 'CODE (E.G. GECKO2026)',
+      redeemBtn: 'Redeem',
+    },
+    tracks: {
+      title: '6 UNIFIED LANDS (TRACK + TRAINING LAND)',
+      subtitle: 'Each Land is 1 unified Circuit & Training Room NFT. Pick your mode before racing:',
+      modeRace: 'RACE (1:00)',
+      modeTraining: 'TRAINING LAND (FREE)',
+      landNftTag: 'LAND NFT (TRACK + TRAINING)',
+      nftLand: 'NFT LAND',
+      f2pBase: 'F2P BASE',
+      nativeGecko: 'Native Gecko:',
+      traitsXp: '2x XP Traits:',
+      xp2Active: '2X XP ACTIVE',
+      boostLabel: 'Boost:',
+      rain: 'Rain',
+      moreTurbos: '+Turbos',
+    },
+    training: {
+      title: 'TRAINING LAND STATS',
+      localSession: 'LocalStorage Session',
+      landLabel: 'Land:',
+      xp2Accel: '2X XP + ACCELERATED BOOST',
+      traitsLabel: 'Traits:',
+      descPrefix: 'Train in free-roam mode to level up',
+      descAnd: 'and',
+      sugarRushBonus: ' (Sugar Rush active: +50% extra XP)',
+      activeBtn: 'TRAINING LAND ACTIVE ON TRACK',
+      activateBtn: 'ACTIVATE TRAINING LAND ON TRACK',
+    },
+    garageExtra: {
+      unlockDemoBtn: 'Unlock in NFT Holder Demo',
+      equippedPrefix: 'Equipped:',
     },
     bulletTime: {
       activeTitle: 'BULLET TIME — SELECT TARGET',
@@ -584,6 +696,62 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       quickPresets: 'Playlists rápidas Gaming / Synthwave:',
       minimize: 'Minimizar',
       closePlayer: 'Cerrar',
+      invalidUrl: 'URL inválida. Usa youtube.com/watch?v=..., youtu.be/... o open.spotify.com/...',
+    },
+    tokenFuel: {
+      title: 'TOKEN FUEL (COINGECKO LIVE)',
+      refresh: 'Refrescar',
+      refreshTitle: 'Refrescar precios en vivo',
+      searchPlaceholder: 'Ticker (ej. BONK) o Mint Address de Solana...',
+      searchBtn: 'Buscar',
+      source: 'Fuente:',
+      greenEffect: 'Token en Verde: +Velocidad Punta y recarga rápida de Candy/Nitro',
+      redEffect: 'Degen Volatility: Multiplicador x{mult} de puntos por riesgo',
+      demoSlider: 'Simulador Demo Pump / Dump',
+      fallbackErr: 'No se pudo conectar con CoinGecko. Usando datos de respaldo.',
+      notFoundErr: 'No se encontró el token "{q}".',
+    },
+    candy: {
+      dailyClaimed: 'Reclamado Hoy (+{pct}% Velocidad)',
+      claimDaily: '🍬 Reclamar Candy Diario (+{pct}% Velocidad)',
+      dayPrefix: 'Día',
+      speedSuffix: 'Velocidad',
+      sugarRushActive: 'SUGAR RUSH ACTIVO',
+      trailLabel: 'Estela',
+      sugarRushInactive: 'Sugar Rush inactivo — Reclama Candy o canjea un código',
+      codePlaceholder: 'CÓDIGO (EJ. GECKO2026)',
+      redeemBtn: 'Canjear',
+    },
+    tracks: {
+      title: '6 TIERRAS UNIFICADAS (TRACK + TRAINING LAND)',
+      subtitle: 'Cada Tierra es 1 solo NFT de Circuito y Sala de Training. Elige modo antes de correr:',
+      modeRace: 'CARRERA (1:00)',
+      modeTraining: 'TRAINING LAND (LIBRE)',
+      landNftTag: 'LAND NFT (TRACK + TRAINING)',
+      nftLand: 'NFT LAND',
+      f2pBase: 'F2P BASE',
+      nativeGecko: 'Gecko Natal:',
+      traitsXp: 'Traits XP x2:',
+      xp2Active: 'XP x2 ACTIVO',
+      boostLabel: 'Boost:',
+      rain: 'Lluvia',
+      moreTurbos: '+Turbos',
+    },
+    training: {
+      title: 'TRAINING LAND STATS',
+      localSession: 'LocalStorage Sesión',
+      landLabel: 'Tierra:',
+      xp2Accel: 'XP x2 + MEJORA ACELERADA',
+      traitsLabel: 'Traits x2:',
+      descPrefix: 'Entrena en pista libre para subir',
+      descAnd: 'y',
+      sugarRushBonus: ' (Sugar Rush activo: +50% XP extra)',
+      activeBtn: 'TRAINING LAND ACTIVO EN PISTA',
+      activateBtn: 'ACTIVAR TRAINING LAND EN PISTA',
+    },
+    garageExtra: {
+      unlockDemoBtn: 'Desbloquear en Demo NFT Holder',
+      equippedPrefix: 'Equipado:',
     },
     bulletTime: {
       activeTitle: 'CÁMARA LENTA — ELIGE OBJETIVO',
@@ -793,6 +961,62 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       quickPresets: '快速游戏 / Synthwave 歌单：',
       minimize: '最小化',
       closePlayer: '关闭',
+      invalidUrl: '链接无效。请使用 youtube.com/watch?v=...、youtu.be/... 或 open.spotify.com/...',
+    },
+    tokenFuel: {
+      title: '代币燃料 (COINGECKO 实时)',
+      refresh: '刷新',
+      refreshTitle: '刷新实时价格',
+      searchPlaceholder: '输入代币符号（如 BONK）或 Solana Mint 地址...',
+      searchBtn: '搜索',
+      source: '来源:',
+      greenEffect: '代币上涨：+极速加成与更快 Candy/氮气充能',
+      redEffect: 'Degen 波动模式：高风险积分 x{mult} 倍率',
+      demoSlider: '涨跌模拟演示',
+      fallbackErr: '无法连接 CoinGecko，已切换为备用数据。',
+      notFoundErr: '未找到代币 "{q}"。',
+    },
+    candy: {
+      dailyClaimed: '今日已领取 (+{pct}% 速度)',
+      claimDaily: '🍬 领取每日糖果 (+{pct}% 速度)',
+      dayPrefix: '第',
+      speedSuffix: '天速度',
+      sugarRushActive: '糖果冲刺生效中',
+      trailLabel: '尾迹',
+      sugarRushInactive: '糖果冲刺未激活 — 领取糖果或输入兑换码',
+      codePlaceholder: '输入兑换码 (如 GECKO2026)',
+      redeemBtn: '兑换',
+    },
+    tracks: {
+      title: '6 大统一领地 (赛道 + 训练场)',
+      subtitle: '每个领地均为赛道与训练场二合一 NFT。开跑前选择模式：',
+      modeRace: '竞速赛 (1:00)',
+      modeTraining: '训练场 (自由)',
+      landNftTag: '领地 NFT (赛道 + 训练)',
+      nftLand: 'NFT 领地',
+      f2pBase: 'F2P 基础',
+      nativeGecko: '原生壁虎:',
+      traitsXp: '双倍 XP 特性:',
+      xp2Active: '双倍 XP 已激活',
+      boostLabel: '属性加成:',
+      rain: '雨天',
+      moreTurbos: '+涡轮',
+    },
+    training: {
+      title: '训练场属性成长',
+      localSession: '本地缓存会话',
+      landLabel: '领地:',
+      xp2Accel: '双倍 XP + 加速成长',
+      traitsLabel: '双倍特性:',
+      descPrefix: '在自由赛道训练以提升',
+      descAnd: '与',
+      sugarRushBonus: '（糖果冲刺激活：额外 +50% XP）',
+      activeBtn: '训练场模式已在赛道激活',
+      activateBtn: '在赛道激活训练场模式',
+    },
+    garageExtra: {
+      unlockDemoBtn: '在 NFT Holder 演示中解锁',
+      equippedPrefix: '已装备:',
     },
     bulletTime: {
       activeTitle: '子弹时间 — 选择攻击目标',

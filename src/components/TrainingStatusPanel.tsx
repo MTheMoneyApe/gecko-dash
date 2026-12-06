@@ -6,6 +6,8 @@ import type {
   Track,
   TrainableStatKey,
 } from '../types/game';
+import type { Locale, TranslationDict } from '../i18n/translations';
+import { getLocalizedTrack } from '../i18n/gameDataLocale';
 import { STAT_LABELS } from '../data/gameData';
 import { hasLandAffinity, xpForNextLevel } from '../utils/physics';
 import { Dumbbell, Sparkles, HardDrive, Play } from 'lucide-react';
@@ -18,6 +20,8 @@ interface TrainingStatusPanelProps {
   walletAddress?: string | null;
   gameMode: GameMode;
   onStartTrainingMode: () => void;
+  locale: Locale;
+  t: TranslationDict;
 }
 
 const STAT_ORDER: TrainableStatKey[] = [
@@ -35,10 +39,13 @@ export const TrainingStatusPanel: React.FC<TrainingStatusPanelProps> = ({
   walletAddress,
   gameMode,
   onStartTrainingMode,
+  locale,
+  t,
 }) => {
   const affinity = hasLandAffinity(selectedGecko, selectedTrack);
   const nextXp = xpForNextLevel(trainingProgress.level);
   const xpPct = Math.min(100, Math.round((trainingProgress.xp / nextXp) * 100));
+  const locTrack = getLocalizedTrack(selectedTrack, locale);
 
   return (
     <section className="pixel-box bg-[#0f172a] p-4 flex flex-col justify-between">
@@ -47,14 +54,14 @@ export const TrainingStatusPanel: React.FC<TrainingStatusPanelProps> = ({
           <div className="flex items-center gap-2">
             <Dumbbell className="h-4 w-4 text-[#22c55e]" />
             <h2 className="font-pixel text-xs sm:text-sm text-white">
-              TRAINING LAND STATS
+              {t.training.title}
             </h2>
           </div>
           <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 bg-[#090d16] border border-slate-700 text-slate-300">
             <HardDrive className="h-3 w-3 text-[#22c55e]" />
             {walletAddress
               ? `Sync: ${walletAddress.slice(0, 4)}...${walletAddress.slice(-4)}`
-              : 'LocalStorage Sesión'}
+              : t.training.localSession}
           </span>
         </div>
 
@@ -129,28 +136,28 @@ export const TrainingStatusPanel: React.FC<TrainingStatusPanelProps> = ({
         >
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="font-bold">
-              Tierra: {selectedTrack.name}
+              {t.training.landLabel} {locTrack.name}
             </span>
             {affinity ? (
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#22c55e]">
-                <Sparkles className="h-3 w-3" /> XP x2 + MEJORA ACELERADA
+                <Sparkles className="h-3 w-3" /> {t.training.xp2Accel}
               </span>
             ) : (
               <span className="text-[10px] text-slate-400">
-                Traits x2: {selectedTrack.affinityTraits.join(' / ')}
+                {t.training.traitsLabel} {selectedTrack.affinityTraits.join(' / ')}
               </span>
             )}
           </div>
           <div className="text-[11px] text-slate-400 mt-1">
-            Entrena en pista libre para subir{' '}
+            {t.training.descPrefix}{' '}
             <strong className="text-cyan-300">
               {STAT_LABELS[selectedTrack.primaryStat]}
             </strong>{' '}
-            y{' '}
+            {t.training.descAnd}{' '}
             <strong className="text-cyan-300">
               {STAT_LABELS[selectedTrack.secondaryStat]}
             </strong>
-            {sugarRushActive ? ' (Sugar Rush activo: +50% XP extra)' : ''}.
+            {sugarRushActive ? t.training.sugarRushBonus : ''}.
           </div>
         </div>
       </div>
@@ -167,8 +174,8 @@ export const TrainingStatusPanel: React.FC<TrainingStatusPanelProps> = ({
         <Play className="h-3.5 w-3.5 fill-current" />
         <span>
           {gameMode === 'TRAINING'
-            ? 'MODO TRAINING LAND ACTIVO (ARRIBA)'
-            : 'ACTIVAR MODO TRAINING LAND'}
+            ? t.training.activeBtn
+            : t.training.activateBtn}
         </span>
       </button>
     </section>

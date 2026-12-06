@@ -10,7 +10,11 @@ import type {
   SandboxMode,
   TrainableStatKey,
 } from '../types/game';
-import type { TranslationDict } from '../i18n/translations';
+import type { Locale, TranslationDict } from '../i18n/translations';
+import {
+  getLocalizedCollectible,
+  getLocalizedGecko,
+} from '../i18n/gameDataLocale';
 import { COLLECTIBLES } from '../data/gameData';
 import { computeEffectiveStats } from '../utils/physics';
 import { drawDetailedPixelGecko } from '../utils/geckoSprites';
@@ -70,6 +74,7 @@ interface GeckoGarageProps {
   inventory: InventoryState;
   onEquipCollectible: (geckoId: GeckoId, collectibleId: CollectibleId | null) => void;
   onChangeEquipMode: (geckoId: GeckoId, mode: EquipMode) => void;
+  locale: Locale;
   t: TranslationDict;
 }
 
@@ -96,6 +101,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
   inventory,
   onEquipCollectible,
   onChangeEquipMode,
+  locale,
   t,
 }) => {
   const activeGecko = geckos.find((g) => g.id === selectedGeckoId) ?? geckos[0];
@@ -129,7 +135,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
               onClick={onSwitchToNftHolder}
               className="pixel-btn text-[11px] font-bold bg-[#9333ea] border border-purple-400 text-white px-2.5 py-1 flex items-center gap-1 cursor-pointer"
             >
-              <Sparkles className="h-3 w-3" /> Desbloquear en Demo NFT Holder
+              <Sparkles className="h-3 w-3" /> {t.garageExtra.unlockDemoBtn}
             </button>
           )}
         </div>
@@ -147,6 +153,8 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
             };
             const equipped = inventory.equippedByGecko[gecko.id];
             const equippedItem = COLLECTIBLES.find((c) => c.id === equipped?.collectibleId);
+            const locEquipped = equippedItem ? getLocalizedCollectible(equippedItem, locale) : null;
+            const locGecko = getLocalizedGecko(gecko, locale);
             const stats = computeEffectiveStats(gecko, bonuses, equipped);
 
             return (
@@ -181,7 +189,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                     )}
                     {equippedItem && (
                       <span
-                        title={`Equipado: ${equippedItem.name}`}
+                        title={`${t.garageExtra.equippedPrefix} ${locEquipped?.name ?? equippedItem.name}`}
                         className="absolute -bottom-1.5 -right-1.5 bg-[#090d16] border border-[#22c55e] px-1 text-xs leading-tight"
                       >
                         {equippedItem.icon}
@@ -237,7 +245,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                     />
                     <div className="text-[10px]">
                       <div className="text-[#22c55e] font-bold">
-                        {equippedItem.icon} {equippedItem.name}
+                        {equippedItem.icon} {locEquipped?.name ?? equippedItem.name}
                       </div>
                       <div className="text-slate-400">
                         {equipped?.mode === 'LOOK_ONLY'
@@ -249,7 +257,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                 )}
 
                 <p className="text-[11px] text-slate-300 mt-2 leading-snug">
-                  {gecko.ability}
+                  {locGecko.ability}
                 </p>
 
                 {/* 4 Stats bars */}
@@ -329,6 +337,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
             const isUnlocked = inventory.unlocked.includes(item.id);
             const isEquipped = activeEquip.collectibleId === item.id;
             const isCollab = item.id === 'la_familia_fedora';
+            const locItem = getLocalizedCollectible(item, locale);
 
             return (
               <div
@@ -346,7 +355,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                 <div>
                   {isCollab && (
                     <div className="mb-1.5 inline-block px-1.5 py-0.5 text-[9px] font-bold tracking-wide bg-gradient-to-r from-amber-500/30 to-red-600/35 border border-amber-400 text-amber-300">
-                      OFFICIAL COLLAB • @LaFamilia_so
+                      {t.landing.officialCollab}
                     </div>
                   )}
                   <div className="flex items-center justify-between gap-1">
@@ -370,9 +379,9 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                       )}
                     </div>
                   </div>
-                  <div className="font-bold text-xs text-white mt-1">{item.name}</div>
+                  <div className="font-bold text-xs text-white mt-1">{locItem.name}</div>
                   <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">
-                    {item.description}
+                    {locItem.description}
                   </div>
                 </div>
 

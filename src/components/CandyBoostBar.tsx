@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { CandyState } from '../types/game';
+import type { TranslationDict } from '../i18n/translations';
 import { getDailyCandyBonusPct, formatCountdown } from '../utils/physics';
 import { Flame, Gift, Timer, CheckCircle2 } from 'lucide-react';
 
@@ -7,12 +8,14 @@ interface CandyBoostBarProps {
   candyState: CandyState;
   onClaimDaily: () => void;
   onRedeemCode: (code: string) => { ok: boolean; message: string };
+  t: TranslationDict;
 }
 
 export const CandyBoostBar: React.FC<CandyBoostBarProps> = ({
   candyState,
   onClaimDaily,
   onRedeemCode,
+  t,
 }) => {
   const [codeInput, setCodeInput] = useState('');
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -64,11 +67,11 @@ export const CandyBoostBar: React.FC<CandyBoostBarProps> = ({
             {candyState.claimedToday ? (
               <>
                 <CheckCircle2 className="h-4 w-4 text-[#22c55e]" />
-                <span>Daily Claimed (+{bonusPct}% Speed)</span>
+                <span>{t.candy.dailyClaimed.replace('{pct}', String(bonusPct))}</span>
               </>
             ) : (
               <>
-                <span>🍬 Claim Daily Candy (+{bonusPct}% Speed)</span>
+                <span>{t.candy.claimDaily.replace('{pct}', String(bonusPct))}</span>
               </>
             )}
           </button>
@@ -81,7 +84,7 @@ export const CandyBoostBar: React.FC<CandyBoostBarProps> = ({
               return (
                 <div
                   key={day}
-                  title={`Día ${day}: +${getDailyCandyBonusPct(day)}% Speed`}
+                  title={`${t.candy.dayPrefix} ${day}: +${getDailyCandyBonusPct(day)}% ${t.candy.speedSuffix}`}
                   className={`w-7 h-7 flex flex-col items-center justify-center text-[9px] font-bold border ${
                     isCurrent
                       ? 'border-[#22c55e] bg-[#22c55e]/20 text-[#22c55e]'
@@ -103,17 +106,19 @@ export const CandyBoostBar: React.FC<CandyBoostBarProps> = ({
             <div className="flex items-center gap-2 bg-[#22c55e]/15 border border-[#22c55e] px-3 py-1.5">
               <Flame className="h-4 w-4 text-[#22c55e] animate-pulse" />
               <div>
-                <div className="font-pixel text-[10px] text-[#22c55e]">SUGAR RUSH ACTIVE</div>
+                <div className="font-pixel text-[10px] text-[#22c55e]">
+                  {t.candy.sugarRushActive}
+                </div>
                 <div className="text-[11px] text-emerald-200 flex items-center gap-1">
                   <Timer className="h-3 w-3" />
                   <span>{formatCountdown(remainingMs)}</span>
-                  <span className="text-slate-400">• Estela 🍬</span>
+                  <span className="text-slate-400">• {t.candy.trailLabel} 🍬</span>
                 </div>
               </div>
             </div>
           ) : (
             <div className="text-xs text-slate-400 border border-slate-800 px-3 py-1.5 bg-slate-900/60">
-              Sugar Rush inactivo — Reclama Candy o canjea un código
+              {t.candy.sugarRushInactive}
             </div>
           )}
         </div>
@@ -126,7 +131,7 @@ export const CandyBoostBar: React.FC<CandyBoostBarProps> = ({
               type="text"
               value={codeInput}
               onChange={(e) => setCodeInput(e.target.value)}
-              placeholder="Código (ej. GECKO2026)"
+              placeholder={t.candy.codePlaceholder}
               className="bg-[#090d16] border-2 border-slate-700 focus:border-[#9333ea] outline-none pl-8 pr-2.5 py-1.5 text-xs text-white w-44 sm:w-48 uppercase"
             />
           </div>
@@ -134,7 +139,7 @@ export const CandyBoostBar: React.FC<CandyBoostBarProps> = ({
             type="submit"
             className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-3 py-1.5 text-xs font-bold hover:bg-purple-600 cursor-pointer"
           >
-            Redeem
+            {t.candy.redeemBtn}
           </button>
         </form>
       </div>

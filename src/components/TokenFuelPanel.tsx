@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { LiveTokenData } from '../types/game';
+import type { TranslationDict } from '../i18n/translations';
 import {
   fetchLiveSolanaToken,
   fetchQuickTokens,
@@ -22,6 +23,7 @@ interface TokenFuelPanelProps {
   onSelectToken: (symbol: string) => void;
   simulatedChangePct: number;
   onChangeSimulatedPct: (val: number) => void;
+  t: TranslationDict;
 }
 
 export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
@@ -29,6 +31,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
   onSelectToken,
   simulatedChangePct,
   onChangeSimulatedPct,
+  t,
 }) => {
   const [quickTokens, setQuickTokens] = useState<LiveTokenData[]>([]);
   const [activeToken, setActiveToken] = useState<LiveTokenData | null>(null);
@@ -43,14 +46,14 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
       const list = await fetchQuickTokens(forceRefresh);
       setQuickTokens(list);
       const current =
-        list.find((t) => t.symbol === selectedSymbol) ?? list[0] ?? null;
+        list.find((tItem) => tItem.symbol === selectedSymbol) ?? list[0] ?? null;
       if (current && (!activeToken || forceRefresh || activeToken.symbol === current.symbol)) {
         setActiveToken(current);
         onSelectToken(current.symbol);
         onChangeSimulatedPct(Number(current.priceChange24h.toFixed(2)));
       }
     } catch {
-      setErrorMsg('No se pudo conectar con CoinGecko. Usando datos de respaldo.');
+      setErrorMsg(t.tokenFuel.fallbackErr);
     } finally {
       setLoading(false);
     }
@@ -62,7 +65,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
   }, []);
 
   const handleSelectQuick = async (symbol: string) => {
-    const existing = quickTokens.find((t) => t.symbol === symbol);
+    const existing = quickTokens.find((tItem) => tItem.symbol === symbol);
     if (existing) {
       setActiveToken(existing);
       onSelectToken(existing.symbol);
@@ -93,7 +96,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
       onSelectToken(token.symbol);
       onChangeSimulatedPct(Number(token.priceChange24h.toFixed(2)));
     } catch {
-      setErrorMsg(`No se encontró el token "${q}".`);
+      setErrorMsg(t.tokenFuel.notFoundErr.replace('{q}', q));
     } finally {
       setLoading(false);
     }
@@ -131,7 +134,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
         <div className="flex items-center gap-2">
           <Fuel className="h-4 w-4 text-[#9333ea]" />
           <h2 className="font-pixel text-xs sm:text-sm text-white">
-            TOKEN FUEL (COINGECKO LIVE)
+            {t.tokenFuel.title}
           </h2>
           <span
             className={`text-[9px] font-bold px-1.5 py-0.5 border ${
@@ -155,10 +158,10 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
           onClick={handleRefresh}
           disabled={loading}
           className="pixel-btn flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-slate-800 border border-slate-600 text-slate-200 hover:border-[#22c55e] disabled:opacity-50 cursor-pointer"
-          title="Refrescar precios en vivo"
+          title={t.tokenFuel.refreshTitle}
         >
           <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin text-[#22c55e]' : ''}`} />
-          <span>Refrescar</span>
+          <span>{t.tokenFuel.refresh}</span>
         </button>
       </div>
 
@@ -170,7 +173,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Ticker (ej. BONK) o Mint Address de Solana..."
+            placeholder={t.tokenFuel.searchPlaceholder}
             className="w-full bg-[#090d16] border-2 border-slate-700 focus:border-[#9333ea] outline-none pl-8 pr-3 py-1.5 text-xs text-white"
           />
         </div>
@@ -179,7 +182,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
           disabled={loading}
           className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-3 py-1.5 text-xs font-bold hover:bg-purple-600 disabled:opacity-50 cursor-pointer"
         >
-          Buscar
+          {t.tokenFuel.searchBtn}
         </button>
       </form>
 
@@ -240,7 +243,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
                   </span>
                 </div>
                 <div className="text-[10px] text-slate-500">
-                  Fuente: <span className="text-slate-300">{activeToken.source}</span>
+                  {t.tokenFuel.source} <span className="text-slate-300">{activeToken.source}</span>
                   {activeToken.address
                     ? ` • ${activeToken.address.slice(0, 4)}...${activeToken.address.slice(-4)}`
                     : ''}
@@ -281,12 +284,12 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
             {isPositive ? (
               <span className="flex items-center gap-1.5 font-semibold">
                 <Zap className="h-3.5 w-3.5 shrink-0" />
-                Token en Verde: +Velocidad Punta y recarga rápida de Candy/Nitro
+                {t.tokenFuel.greenEffect}
               </span>
             ) : (
               <span className="flex items-center gap-1.5 font-semibold">
                 <Flame className="h-3.5 w-3.5 shrink-0" />
-                Degen Volatility: Multiplicador x{degenMultiplier} de puntos por riesgo
+                {t.tokenFuel.redEffect.replace('{mult}', String(degenMultiplier))}
               </span>
             )}
           </div>
@@ -304,7 +307,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
         <div className="flex items-center justify-between text-xs mb-1">
           <span className="flex items-center gap-1.5 text-slate-300 font-semibold">
             <Sliders className="h-3.5 w-3.5 text-[#22c55e]" />
-            Simulador Demo Pump / Dump
+            {t.tokenFuel.demoSlider}
           </span>
           <span
             className={`text-[11px] font-bold ${

@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import type { GeckoId, LiveTokenData, TrackId } from '../types/game';
 import type { Locale, TranslationDict } from '../i18n/translations';
+import {
+  getLocalizedCollectible,
+  getLocalizedGecko,
+  getLocalizedTrack,
+} from '../i18n/gameDataLocale';
 import { GECKOS, TRACKS, COLLECTIBLES } from '../data/gameData';
 import { fetchQuickTokens, formatUsdPrice } from '../services/coingeckoService';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
@@ -311,42 +316,45 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {nftGeckos.map((gecko) => (
-            <button
-              key={gecko.id}
-              type="button"
-              onClick={() => onSelectGeckoAndPlay(gecko.id)}
-              className="pixel-box bg-[#0f172a] p-2.5 text-left hover:border-[#22c55e] transition cursor-pointer group flex flex-col justify-between"
-            >
-              <div>
-                <div className="aspect-square w-full border border-slate-700 bg-[#090d16] overflow-hidden mb-2">
-                  {gecko.portrait && (
-                    <img
-                      src={gecko.portrait}
-                      alt={gecko.name}
-                      style={{ imageRendering: 'pixelated' }}
-                      className="h-full w-full object-cover group-hover:scale-105 transition"
-                    />
-                  )}
+          {nftGeckos.map((gecko) => {
+            const locGecko = getLocalizedGecko(gecko, locale);
+            return (
+              <button
+                key={gecko.id}
+                type="button"
+                onClick={() => onSelectGeckoAndPlay(gecko.id)}
+                className="pixel-box bg-[#0f172a] p-2.5 text-left hover:border-[#22c55e] transition cursor-pointer group flex flex-col justify-between"
+              >
+                <div>
+                  <div className="aspect-square w-full border border-slate-700 bg-[#090d16] overflow-hidden mb-2">
+                    {gecko.portrait && (
+                      <img
+                        src={gecko.portrait}
+                        alt={gecko.name}
+                        style={{ imageRendering: 'pixelated' }}
+                        className="h-full w-full object-cover group-hover:scale-105 transition"
+                      />
+                    )}
+                  </div>
+                  <div className="font-bold text-xs text-white truncate">{gecko.name}</div>
+                  <div className="text-[10px] text-slate-400 truncate">{locGecko.origin}</div>
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {gecko.traits.map((tr) => (
+                      <span
+                        key={tr}
+                        className="text-[9px] px-1.5 py-0.5 bg-slate-900 border border-slate-700 text-amber-300"
+                      >
+                        {tr}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-                <div className="font-bold text-xs text-white truncate">{gecko.name}</div>
-                <div className="text-[10px] text-slate-400 truncate">{gecko.origin}</div>
-                <div className="flex flex-wrap gap-1 mt-1.5">
-                  {gecko.traits.map((tr) => (
-                    <span
-                      key={tr}
-                      className="text-[9px] px-1.5 py-0.5 bg-slate-900 border border-slate-700 text-amber-300"
-                    >
-                      {tr}
-                    </span>
-                  ))}
+                <div className="mt-2.5 text-[10px] font-bold text-[#22c55e] group-hover:underline">
+                  {t.landing.runWithGecko}
                 </div>
-              </div>
-              <div className="mt-2.5 text-[10px] font-bold text-[#22c55e] group-hover:underline">
-                {t.landing.runWithGecko}
-              </div>
-            </button>
-          ))}
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -369,6 +377,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {COLLECTIBLES.map((item) => {
             const isFedora = item.id === 'la_familia_fedora';
+            const locItem = getLocalizedCollectible(item, locale);
             return (
               <div
                 key={item.id}
@@ -407,10 +416,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </div>
                     <div className="min-w-0">
                       <div className="font-bold text-xs text-white truncate">
-                        {item.name}
+                        {locItem.name}
                       </div>
                       <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
-                        {item.description}
+                        {locItem.description}
                       </p>
                     </div>
                   </div>
@@ -446,6 +455,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {TRACKS.map((track) => {
+            const locTrack = getLocalizedTrack(track, locale);
             const diffClass =
               track.difficulty === 'EASY'
                 ? 'border-emerald-400 text-emerald-300'
@@ -462,12 +472,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="h-24 w-full border border-slate-700 bg-[#090d16] overflow-hidden mb-2 relative">
                   <img
                     src={track.bgImage}
-                    alt={track.name}
+                    alt={locTrack.name}
                     style={{ imageRendering: 'pixelated' }}
                     className="h-full w-full object-cover group-hover:scale-105 transition"
                   />
                   <span className="absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 bg-[#090d16]/90 border border-[#9333ea] text-purple-200">
-                    {track.isNftLand ? 'NFT LAND' : 'F2P BASE'}
+                    {track.isNftLand ? t.tracks.nftLand : t.tracks.f2pBase}
                   </span>
                   <span
                     className={`absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 bg-[#090d16]/90 border ${diffClass}`}
@@ -476,13 +486,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <div className="font-bold text-xs text-white">{track.name}</div>
+                  <div className="font-bold text-xs text-white">{locTrack.name}</div>
                   <span className="text-[10px] text-amber-300 font-bold">
                     {track.affinityTraits.join(' / ')}
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-400 mt-0.5 truncate">
-                  {track.subtitle}
+                  {locTrack.subtitle}
                 </div>
               </button>
             );

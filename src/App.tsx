@@ -666,6 +666,7 @@ export function App() {
               candyState={candyState}
               onClaimDaily={handleClaimDaily}
               onRedeemCode={handleRedeemCode}
+              t={t}
             />
 
             <RaceCanvas
@@ -706,6 +707,7 @@ export function App() {
               onSelectToken={setSelectedTokenSymbol}
               simulatedChangePct={simulatedChangePct}
               onChangeSimulatedPct={setSimulatedChangePct}
+              t={t}
             />
 
             <TrackSelector
@@ -715,6 +717,8 @@ export function App() {
               selectedGecko={selectedGecko}
               gameMode={gameMode}
               onChangeGameMode={setGameMode}
+              locale={locale}
+              t={t}
             />
           </>
         )}
@@ -729,6 +733,8 @@ export function App() {
               walletAddress={walletAddress}
               gameMode={gameMode}
               onStartTrainingMode={handleActivateTrainingMode}
+              locale={locale}
+              t={t}
             />
             <GeckoGarage
               geckos={GECKOS}
@@ -741,6 +747,7 @@ export function App() {
               inventory={inventory}
               onEquipCollectible={handleEquipCollectible}
               onChangeEquipMode={handleChangeEquipMode}
+              locale={locale}
               t={t}
             />
           </div>
