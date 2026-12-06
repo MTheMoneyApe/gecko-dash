@@ -1,11 +1,15 @@
 import type {
+  CollectibleId,
+  EquippedCollectible,
   Gecko,
   GeckoId,
   GeckoStats,
   GeckoTrainingProgress,
+  InventoryState,
   Track,
   TrainableStatKey,
 } from '../types/game';
+import { COLLECTIBLES } from '../data/gameData';
 
 export const DEFAULT_TRAINING_PROGRESS: Record<GeckoId, GeckoTrainingProgress> = {
   rookie_house: {
@@ -55,6 +59,35 @@ export function getTrainingStorageKey(walletAddress?: string | null): string {
   return walletAddress
     ? `gecko-dash:training:${walletAddress}`
     : 'gecko-dash:training:local';
+}
+
+export function getInventoryStorageKey(walletAddress?: string | null): string {
+  return walletAddress
+    ? `gecko-dash:inventory:${walletAddress}`
+    : 'gecko-dash:inventory:local';
+}
+
+export function loadInventory(storageKey: string): InventoryState {
+  const empty: InventoryState = { unlocked: [], equippedByGecko: {} };
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<InventoryState>;
+    return {
+      unlocked: Array.isArray(parsed.unlocked) ? (parsed.unlocked as CollectibleId[]) : [],
+      equippedByGecko: parsed.equippedByGecko ?? {},
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export function saveInventory(storageKey: string, inv: InventoryState): void {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(inv));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export function loadTrainingProgress(
@@ -114,15 +147,25 @@ export function getDailyCandyBonusPct(streakDay: number): number {
 
 export function computeEffectiveStats(
   gecko: Gecko,
-  trainedBonus: Partial<Record<TrainableStatKey, number>> = {}
+  trainedBonus: Partial<Record<TrainableStatKey, number>> = {},
+  equipped?: EquippedCollectible | null
 ): GeckoStats {
-  return {
+  const stats: GeckoStats = {
     topSpeed: gecko.baseStats.topSpeed + (trainedBonus.topSpeed ?? 0),
     nitroRegen: gecko.baseStats.nitroRegen + (trainedBonus.nitroRegen ?? 0),
     handling: gecko.baseStats.handling + (trainedBonus.handling ?? 0),
     itemLuck: gecko.baseStats.itemLuck + (trainedBonus.itemLuck ?? 0),
     weight: gecko.baseStats.weight,
   };
+
+  if (equipped?.collectibleId && equipped.mode === 'BOOST_AND_LOOK') {
+    const col = COLLECTIBLES.find((c) => c.id === equipped.collectibleId);
+    if (col?.statKey && col.statPct) {
+      stats[col.statKey] = Math.round(stats[col.statKey] * (1 + col.statPct / 100));
+    }
+  }
+
+  return stats;
 }
 
 export function computeRaceModifiers(params: {
@@ -132,8 +175,17 @@ export function computeRaceModifiers(params: {
   tokenChange1hPct: number;
   sugarRushActive: boolean;
   streakDay: number;
+  equippedCollectible?: EquippedCollectible | null;
 }) {
-  const { gecko, effectiveStats, track, tokenChange1hPct, sugarRushActive, streakDay } = params;
+  const {
+    gecko,
+    effectiveStats,
+    track,
+    tokenChange1hPct,
+    sugarRushActive,
+    streakDay,
+    equippedCollectible,
+  } = params;
 
   // Base speed from gecko topSpeed stat (50 -> 1.045x, 85 -> 1.27x)
   let speedMultiplier = 0.72 + effectiveStats.topSpeed * 0.0065;
@@ -169,6 +221,15 @@ export function computeRaceModifiers(params: {
     ? Number((1 + Math.min(0.75, Math.abs(tokenChange1hPct) / 35)).toFixed(2))
     : 1;
 
+  // Collectible score multiplier (CoinGecko Crown)
+  let collectibleScoreMultiplier = 1;
+  if (
+    equippedCollectible?.collectibleId === 'coingecko_crown' &&
+    equippedCollectible.mode === 'BOOST_AND_LOOK'
+  ) {
+    collectibleScoreMultiplier = 1.05;
+  }
+
   // Nitro regen combines gecko nitroRegen stat and green token boost
   const statNitroMult = 0.75 + effectiveStats.nitroRegen * 0.006;
   const tokenNitroMult = !isDegenVolatility
@@ -176,7 +237,7 @@ export function computeRaceModifiers(params: {
     : 1;
   const nitroRechargeMultiplier = Number((statNitroMult * tokenNitroMult).toFixed(2));
 
-  // Item luck affects spawn bonus for turbo & candy orbs
+  // Item luck affects spawn bonus for turbo & candy orbs + mystery box weights
   const itemLuckMultiplier = Number((0.8 + effectiveStats.itemLuck * 0.006).toFixed(2));
 
   // Sugar Rush Candy Boost
@@ -192,6 +253,7 @@ export function computeRaceModifiers(params: {
     trackNote,
     isDegenVolatility,
     degenScoreMultiplier,
+    collectibleScoreMultiplier,
     nitroRechargeMultiplier,
     itemLuckMultiplier,
   };

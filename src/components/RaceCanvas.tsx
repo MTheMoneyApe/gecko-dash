@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import type {
+  CollectibleId,
+  EquippedCollectible,
   GameMode,
   Gecko,
   GeckoStats,
   GeckoTrainingProgress,
   LeaderboardEntry,
+  MysteryItem,
   RaceResult,
   Track,
   TrainableStatKey,
@@ -16,8 +19,8 @@ import {
   formatElapsedMmSs,
   hasLandAffinity,
 } from '../utils/physics';
-import { drawPixelGecko } from '../utils/geckoRenderer';
-import { STAT_LABELS, TRACKS } from '../data/gameData';
+import { drawDetailedPixelGecko } from '../utils/geckoSprites';
+import { GECKOS, MYSTERY_ITEMS, STAT_LABELS, TRACKS } from '../data/gameData';
 import { useWallet } from '@solana/wallet-adapter-react';
 import {
   Play,
@@ -32,6 +35,7 @@ import {
   Dumbbell,
   Square,
   Sparkles,
+  Box,
 } from 'lucide-react';
 
 interface RaceCanvasProps {
@@ -41,6 +45,8 @@ interface RaceCanvasProps {
   gameMode: GameMode;
   onChangeGameMode: (mode: GameMode) => void;
   trainingProgress: GeckoTrainingProgress;
+  equippedCollectible?: EquippedCollectible | null;
+  unlockedCollectibles: CollectibleId[];
   tokenSymbol: string;
   tokenChange1hPct: number;
   sugarRushActive: boolean;
@@ -56,14 +62,52 @@ interface RaceCanvasProps {
     hasAffinityBonus: boolean;
     statGains: Record<TrainableStatKey, number>;
   }) => TrainingSessionResult;
+  onUnlockCollectible: (collectibleId: CollectibleId) => boolean;
   onVerifyRecord: (result: RaceResult, walletAddress: string, signature: string) => void;
 }
 
 interface Obstacle {
   x: number;
   lane: number;
-  type: 'oil' | 'rock' | 'cone' | 'crystal' | 'puddle' | 'turbo' | 'candy_orb';
+  type:
+    | 'oil'
+    | 'rock'
+    | 'cone'
+    | 'crystal'
+    | 'puddle'
+    | 'turbo'
+    | 'candy_orb'
+    | 'mystery_box'
+    | 'banana_trap';
   hit?: boolean;
+}
+
+interface AiRival {
+  gecko: Gecko;
+  lane: number;
+  y: number;
+  distanceM: number;
+  baseSpeedMps: number;
+  spinTimer: number;
+  slowTimer: number;
+  laneDecisionTimer: number;
+}
+
+interface Projectile {
+  x: number;
+  y: number;
+  lane: number;
+  vx: number;
+  type: 'red_candle';
+  active: boolean;
+}
+
+interface Shockwave {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  alpha: number;
 }
 
 interface CandyParticle {
@@ -75,7 +119,7 @@ interface CandyParticle {
   life: number;
 }
 
-const RACE_DURATION_MS = 60_000; // 01:00 countdown
+const RACE_DURATION_MS = 60_000;
 const CANVAS_W = 860;
 const CANVAS_H = 300;
 const LANE_Y = [98, 168, 238];
@@ -87,6 +131,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   gameMode,
   onChangeGameMode,
   trainingProgress,
+  equippedCollectible,
+  unlockedCollectibles,
   tokenSymbol,
   tokenChange1hPct,
   sugarRushActive,
@@ -94,6 +140,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   leaderboard,
   onRaceComplete,
   onTrainingComplete,
+  onUnlockCollectible,
   onVerifyRecord,
 }) => {
   const { connected, publicKey, signMessage } = useWallet();
@@ -106,7 +153,16 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     speedKmh: 0,
     nitro: 100,
     sessionXp: 0,
+    placement: 1,
+    hasShield: false,
+    magnetSec: 0,
+    warpSec: 0,
   });
+
+  const [heldItem, setHeldItem] = useState<MysteryItem | null>(null);
+  const [rouletteLabel, setRouletteLabel] = useState<string | null>(null);
+  const [unlockedBanner, setUnlockedBanner] = useState<string | null>(null);
+
   const [lastResult, setLastResult] = useState<RaceResult | null>(null);
   const [lastTrainingResult, setLastTrainingResult] = useState<TrainingSessionResult | null>(null);
   const [signing, setSigning] = useState(false);
@@ -121,9 +177,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     tokenChange1hPct,
     sugarRushActive,
     streakDay,
+    equippedCollectible,
   });
 
-  // Mutable game state in ref for 60fps loop
   const stateRef = useRef({
     lane: 1,
     y: LANE_Y[1],
@@ -135,17 +191,28 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     obstaclesHit: 0,
     turboPadsHit: 0,
     orbsCollected: 0,
+    bonusScore: 0,
     slowTimer: 0,
     turboTimer: 0,
+    warpTimer: 0,
+    magnetTimer: 0,
+    hasShield: false,
+    spinTimer: 0,
     roadOffset: 0,
     bgOffset: 0,
     animFrame: 0,
     obstacles: [] as Obstacle[],
     particles: [] as CandyParticle[],
+    rivals: [] as AiRival[],
+    projectiles: [] as Projectile[],
+    shockwaves: [] as Shockwave[],
     spawnTimer: 0,
+    boxSpawnTimer: 3.5,
     finishedTriggered: false,
   });
 
+  const heldItemRef = useRef<MysteryItem | null>(null);
+  const rouletteTimerRef = useRef<number | null>(null);
   const trackImagesRef = useRef<Record<string, HTMLImageElement>>({});
 
   useEffect(() => {
@@ -158,19 +225,24 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     });
   }, []);
 
-  // Reset to IDLE if user switches gameMode when not actively racing
   useEffect(() => {
     if (raceStatus === 'FINISHED') {
       setRaceStatus('IDLE');
       setLastResult(null);
       setLastTrainingResult(null);
     }
+    setHeldItem(null);
+    heldItemRef.current = null;
+    setRouletteLabel(null);
     setHud((prev) => ({
       ...prev,
       elapsedMs: 0,
       remainingMs: RACE_DURATION_MS,
       distanceM: 0,
       sessionXp: 0,
+      hasShield: false,
+      magnetSec: 0,
+      warpSec: 0,
     }));
   }, [gameMode, track.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -182,6 +254,124 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const activateNitro = useCallback((active: boolean) => {
     stateRef.current.isNitro = active;
   }, []);
+
+  const rollMysteryItem = useCallback((): MysteryItem => {
+    const luckBoost = Math.max(0, (effectiveStats.itemLuck - 50) * 0.35);
+    const lockedCollectibles = MYSTERY_ITEMS.filter(
+      (i) => i.category === 'COLLECTIBLE' && !unlockedCollectibles.includes(i.id as CollectibleId)
+    );
+
+    const pool: { item: MysteryItem; weight: number }[] = [];
+    for (const item of MYSTERY_ITEMS) {
+      if (item.category === 'THROWABLE') {
+        pool.push({ item, weight: 22 });
+      } else if (item.category === 'BOOST') {
+        pool.push({ item, weight: 20 + luckBoost * 0.4 });
+      } else if (item.category === 'COLLECTIBLE') {
+        const isNew = lockedCollectibles.some((c) => c.id === item.id);
+        pool.push({ item, weight: isNew ? 10 + luckBoost * 0.5 : 3 });
+      }
+    }
+
+    const total = pool.reduce((acc, p) => acc + p.weight, 0);
+    let r = Math.random() * total;
+    for (const entry of pool) {
+      r -= entry.weight;
+      if (r <= 0) return entry.item;
+    }
+    return MYSTERY_ITEMS[0];
+  }, [effectiveStats.itemLuck, unlockedCollectibles]);
+
+  const triggerMysteryRoulette = useCallback(() => {
+    if (rouletteTimerRef.current) {
+      window.clearInterval(rouletteTimerRef.current);
+      rouletteTimerRef.current = null;
+    }
+    const chosen = rollMysteryItem();
+    let ticks = 0;
+    rouletteTimerRef.current = window.setInterval(() => {
+      ticks += 1;
+      const rand = MYSTERY_ITEMS[Math.floor(Math.random() * MYSTERY_ITEMS.length)];
+      setRouletteLabel(rand.shortLabel);
+      if (ticks >= 8) {
+        if (rouletteTimerRef.current) {
+          window.clearInterval(rouletteTimerRef.current);
+          rouletteTimerRef.current = null;
+        }
+        setRouletteLabel(null);
+        if (chosen.category === 'COLLECTIBLE') {
+          const newlyUnlocked = onUnlockCollectible(chosen.id as CollectibleId);
+          setUnlockedBanner(
+            newlyUnlocked
+              ? `COLECCIONABLE DESBLOQUEADO: ${chosen.name.toUpperCase()}!`
+              : `COLECCIONABLE ENCONTRADO: ${chosen.name} (+200 PTS)`
+          );
+          stateRef.current.bonusScore += 200;
+          window.setTimeout(() => setUnlockedBanner(null), 4000);
+        } else {
+          setHeldItem(chosen);
+          heldItemRef.current = chosen;
+        }
+      }
+    }, 90);
+  }, [rollMysteryItem, onUnlockCollectible]);
+
+  const useHeldItem = useCallback(() => {
+    if (raceStatus !== 'RACING') return;
+    const item = heldItemRef.current;
+    if (!item) return;
+
+    const st = stateRef.current;
+    setHeldItem(null);
+    heldItemRef.current = null;
+
+    if (item.id === 'red_candle_missile') {
+      st.projectiles.push({
+        x: 135,
+        y: st.y,
+        lane: st.lane,
+        vx: 520,
+        type: 'red_candle',
+        active: true,
+      });
+    } else if (item.id === 'rug_pull_banana') {
+      st.obstacles.push({
+        x: 70,
+        lane: st.lane,
+        type: 'banana_trap',
+      });
+    } else if (item.id === 'gas_fee_shockwave') {
+      st.shockwaves.push({
+        x: 115,
+        y: st.y,
+        radius: 16,
+        maxRadius: 280,
+        alpha: 1,
+      });
+      // Destroy front obstacles and slow nearby rivals
+      st.obstacles = st.obstacles.filter(
+        (o) =>
+          o.x < 90 ||
+          o.x > 460 ||
+          o.type === 'turbo' ||
+          o.type === 'candy_orb' ||
+          o.type === 'mystery_box'
+      );
+      st.rivals.forEach((rv) => {
+        if (Math.abs(rv.distanceM - st.distanceM) < 60) {
+          rv.slowTimer = 2.0;
+          rv.spinTimer = 1.0;
+        }
+      });
+    } else if (item.id === 'solana_warp_turbo') {
+      st.warpTimer = 3.2;
+      st.nitro = Math.min(100, st.nitro + 40);
+    } else if (item.id === 'coingecko_shield') {
+      st.hasShield = true;
+    } else if (item.id === 'liquidity_magnet') {
+      st.magnetTimer = 6.0;
+    }
+  }, [raceStatus]);
 
   const computeSessionXp = useCallback(
     (distanceM: number, turboPadsHit: number, orbsCollected: number, elapsedMs: number) => {
@@ -198,6 +388,37 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   );
 
   const startRace = useCallback(() => {
+    // Pick 2 AI rivals from GECKOS different from player's gecko
+    const rivalPool = GECKOS.filter((g) => g.id !== gecko.id);
+    const rival1 = rivalPool[0] ?? GECKOS[0];
+    const rival2 = rivalPool[1] ?? GECKOS[1];
+
+    const rivals: AiRival[] =
+      gameMode === 'RACE'
+        ? [
+            {
+              gecko: rival1,
+              lane: 0,
+              y: LANE_Y[0],
+              distanceM: 6,
+              baseSpeedMps: 49 + rival1.baseStats.topSpeed * 0.2,
+              spinTimer: 0,
+              slowTimer: 0,
+              laneDecisionTimer: 1.2,
+            },
+            {
+              gecko: rival2,
+              lane: 2,
+              y: LANE_Y[2],
+              distanceM: 3,
+              baseSpeedMps: 47 + rival2.baseStats.topSpeed * 0.18,
+              spinTimer: 0,
+              slowTimer: 0,
+              laneDecisionTimer: 1.5,
+            },
+          ]
+        : [];
+
     stateRef.current = {
       lane: 1,
       y: LANE_Y[1],
@@ -209,16 +430,28 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       obstaclesHit: 0,
       turboPadsHit: 0,
       orbsCollected: 0,
+      bonusScore: 0,
       slowTimer: 0,
       turboTimer: 0,
+      warpTimer: 0,
+      magnetTimer: 0,
+      hasShield: false,
+      spinTimer: 0,
       roadOffset: 0,
       bgOffset: 0,
       animFrame: 0,
       obstacles: [],
       particles: [],
+      rivals,
+      projectiles: [],
+      shockwaves: [],
       spawnTimer: 0,
+      boxSpawnTimer: 2.2,
       finishedTriggered: false,
     };
+    setHeldItem(null);
+    heldItemRef.current = null;
+    setRouletteLabel(null);
     setLastResult(null);
     setLastTrainingResult(null);
     setSignedDone(false);
@@ -229,9 +462,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       speedKmh: 0,
       nitro: 100,
       sessionXp: 0,
+      placement: 1,
+      hasShield: false,
+      magnetSec: 0,
+      warpSec: 0,
     });
     setRaceStatus('RACING');
-  }, []);
+  }, [gecko.id, gameMode]);
 
   const finishTrainingSession = useCallback(() => {
     if (raceStatus !== 'RACING' || gameMode !== 'TRAINING') return;
@@ -247,7 +484,6 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       st.elapsedMs
     );
 
-    // Accelerated stat gains based on XP and Land affinity (x2)
     const tier = Math.max(1, Math.min(4, Math.floor(xpGained / 45) + 1));
     const affinityMult = affinityActive ? 2 : 1;
     const statGains: Record<TrainableStatKey, number> = {
@@ -294,13 +530,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       onVerifyRecord(lastResult, publicKey.toBase58(), sigB64);
       setSignedDone(true);
     } catch {
-      // User cancelled or wallet rejected signature
+      // User cancelled
     } finally {
       setSigning(false);
     }
   };
 
-  // Keyboard controls: ArrowUp/ArrowDown (or W/S) for lanes, ShiftLeft/ShiftRight for Nitro
+  // Keyboard controls: Arrows/WS for lanes, Shift for Nitro, E/Enter for Mystery Item
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (raceStatus !== 'RACING') return;
@@ -317,6 +553,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       ) {
         e.preventDefault();
         activateNitro(true);
+      } else if (e.key === 'e' || e.key === 'E' || e.key === 'Enter') {
+        e.preventDefault();
+        useHeldItem();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -328,9 +567,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         activateNitro(false);
       }
     };
-    const onBlur = () => {
-      activateNitro(false);
-    };
+    const onBlur = () => activateNitro(false);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
@@ -339,7 +576,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [raceStatus, moveLane, activateNitro]);
+  }, [raceStatus, moveLane, activateNitro, useHeldItem]);
 
   // Main 60 FPS Canvas Loop
   useEffect(() => {
@@ -358,7 +595,6 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       lastTime = now;
       const st = stateRef.current;
 
-      // Update physics if RACING
       if (raceStatus === 'RACING' && !st.finishedTriggered) {
         st.elapsedMs += dt * 1000;
         st.animFrame += dt * 24;
@@ -377,12 +613,16 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         if (st.slowTimer > 0) st.slowTimer = Math.max(0, st.slowTimer - dt);
         if (st.turboTimer > 0) st.turboTimer = Math.max(0, st.turboTimer - dt);
+        if (st.warpTimer > 0) st.warpTimer = Math.max(0, st.warpTimer - dt);
+        if (st.magnetTimer > 0) st.magnetTimer = Math.max(0, st.magnetTimer - dt);
+        if (st.spinTimer > 0) st.spinTimer = Math.max(0, st.spinTimer - dt);
 
-        // Speed calculation (meters per second)
+        // Speed calculation
         let baseMps = 48 * modifiers.speedMultiplier;
         if (usingNitro) baseMps *= 1.42;
         if (st.turboTimer > 0) baseMps *= 1.3;
-        if (st.slowTimer > 0) baseMps *= 0.55;
+        if (st.warpTimer > 0) baseMps *= 1.48;
+        if (st.slowTimer > 0 && st.warpTimer <= 0) baseMps *= 0.55;
 
         const speedKmh = Math.round(baseMps * 3.6);
         if (speedKmh > st.maxSpeedKmh) st.maxSpeedKmh = speedKmh;
@@ -397,14 +637,14 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           (10 + effectiveStats.handling * 0.08) / track.laneDriftMultiplier;
         st.y += (targetY - st.y) * Math.min(1, laneLerp * dt);
 
-        // Spawn obstacles, turbo pads & item-luck candy orbs
+        // Spawn obstacles, turbo pads & candy orbs
         st.spawnTimer -= dt;
         if (st.spawnTimer <= 0) {
-          st.spawnTimer = 0.52 + Math.random() * 0.52;
+          st.spawnTimer = 0.54 + Math.random() * 0.5;
           const lane = Math.floor(Math.random() * 3);
           const roll = Math.random();
-          const turboThreshold = 0.2 * track.turboFrequency;
-          const orbThreshold = turboThreshold + 0.16 * modifiers.itemLuckMultiplier;
+          const turboThreshold = 0.18 * track.turboFrequency;
+          const orbThreshold = turboThreshold + 0.18 * modifiers.itemLuckMultiplier;
 
           const obsType: Obstacle['type'] =
             roll < turboThreshold
@@ -417,12 +657,40 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           st.obstacles.push({ x: CANVAS_W + 40, lane, type: obsType });
         }
 
-        // Move obstacles & check collisions
+        // Spawn ? Mystery Boxes
+        st.boxSpawnTimer -= dt;
+        if (st.boxSpawnTimer <= 0) {
+          st.boxSpawnTimer = 4.2 + Math.random() * 2.5;
+          const lane = Math.floor(Math.random() * 3);
+          st.obstacles.push({ x: CANVAS_W + 40, lane, type: 'mystery_box' });
+        }
+
         const px = 115;
+
+        // Move obstacles & check player collisions (with Liquidity Magnet)
         for (const obs of st.obstacles) {
-          obs.x -= baseMps * 7 * dt;
+          if (obs.type === 'banana_trap') {
+            obs.x -= baseMps * 2.5 * dt;
+          } else {
+            obs.x -= baseMps * 7 * dt;
+          }
+
+          // Liquidity Magnet pulls candy_orb toward player lane
+          if (
+            st.magnetTimer > 0 &&
+            obs.type === 'candy_orb' &&
+            obs.x < 340 &&
+            obs.x > 60
+          ) {
+            obs.x += (px - obs.x) * Math.min(1, 7 * dt);
+            if (obs.lane !== st.lane) {
+              obs.lane = st.lane;
+            }
+          }
+
           if (
             !obs.hit &&
+            obs.type !== 'banana_trap' &&
             Math.abs(obs.x - px) < 30 &&
             Math.abs(LANE_Y[obs.lane] - st.y) < 26
           ) {
@@ -434,16 +702,98 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             } else if (obs.type === 'candy_orb') {
               st.nitro = Math.min(100, st.nitro + 18);
               st.orbsCollected += 1;
+              st.bonusScore += 60;
+            } else if (obs.type === 'mystery_box') {
+              triggerMysteryRoulette();
             } else {
-              st.slowTimer = 1.0;
-              st.obstaclesHit += 1;
+              // Hazard obstacle
+              if (st.warpTimer > 0) {
+                // Invulnerable during Warp Turbo
+                st.bonusScore += 50;
+              } else if (st.hasShield) {
+                st.hasShield = false;
+                st.bonusScore += 250;
+              } else {
+                st.slowTimer = 1.0;
+                st.spinTimer = 0.5;
+                st.obstaclesHit += 1;
+              }
             }
           }
         }
+
+        // Update AI Rivals (in RACE mode)
+        for (const rv of st.rivals) {
+          if (rv.spinTimer > 0) rv.spinTimer = Math.max(0, rv.spinTimer - dt);
+          if (rv.slowTimer > 0) rv.slowTimer = Math.max(0, rv.slowTimer - dt);
+
+          let rvSpeed = rv.baseSpeedMps + Math.sin(st.elapsedMs * 0.0015 + rv.lane) * 4;
+          if (rv.slowTimer > 0) rvSpeed *= 0.45;
+          rv.distanceM += rvSpeed * dt;
+
+          // AI lane switching
+          rv.laneDecisionTimer -= dt;
+          if (rv.laneDecisionTimer <= 0) {
+            rv.laneDecisionTimer = 1.1 + Math.random() * 1.4;
+            if (Math.random() < 0.45) {
+              rv.lane = Math.max(0, Math.min(2, rv.lane + (Math.random() < 0.5 ? -1 : 1)));
+            }
+          }
+          rv.y += (LANE_Y[rv.lane] - rv.y) * Math.min(1, 8 * dt);
+
+          // Check banana trap collisions with rivals
+          const rvScreenX = px + (rv.distanceM - st.distanceM) * 4.5;
+          for (const obs of st.obstacles) {
+            if (
+              !obs.hit &&
+              obs.type === 'banana_trap' &&
+              Math.abs(obs.x - rvScreenX) < 28 &&
+              obs.lane === rv.lane
+            ) {
+              obs.hit = true;
+              rv.slowTimer = 2.2;
+              rv.spinTimer = 1.0;
+              st.bonusScore += 150;
+            }
+          }
+        }
+
+        // Update Projectiles (Red Candle Missile)
+        for (const proj of st.projectiles) {
+          if (!proj.active) continue;
+          // Home toward nearest rival ahead
+          const targetRival = st.rivals
+            .filter((r) => px + (r.distanceM - st.distanceM) * 4.5 > proj.x - 20)
+            .sort((a, b) => a.distanceM - b.distanceM)[0];
+          if (targetRival) {
+            proj.y += (targetRival.y - proj.y) * Math.min(1, 6 * dt);
+          }
+          proj.x += proj.vx * dt;
+
+          for (const rv of st.rivals) {
+            const rvX = px + (rv.distanceM - st.distanceM) * 4.5;
+            if (Math.abs(proj.x - rvX) < 32 && Math.abs(proj.y - rv.y) < 30) {
+              proj.active = false;
+              rv.slowTimer = 2.5;
+              rv.spinTimer = 1.2;
+              st.bonusScore += 220;
+            }
+          }
+          if (proj.x > CANVAS_W + 40) proj.active = false;
+        }
+        st.projectiles = st.projectiles.filter((p) => p.active);
+
+        // Update Shockwaves
+        for (const sw of st.shockwaves) {
+          sw.radius += 520 * dt;
+          sw.alpha = Math.max(0, 1 - sw.radius / sw.maxRadius);
+        }
+        st.shockwaves = st.shockwaves.filter((sw) => sw.alpha > 0);
+
         st.obstacles = st.obstacles.filter((o) => o.x > -60 && !o.hit);
 
         // Sugar Rush candy trail particles
-        if (sugarRushActive && Math.random() < 0.75) {
+        if ((sugarRushActive || st.warpTimer > 0) && Math.random() < 0.75) {
           st.particles.push({
             x: px - 22,
             y: st.y + (Math.random() * 14 - 7),
@@ -459,6 +809,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           pt.life -= dt;
         }
         st.particles = st.particles.filter((p) => p.life > 0);
+
+        const placement =
+          1 + st.rivals.filter((r) => r.distanceM > st.distanceM).length;
 
         const remainingMs = Math.max(0, RACE_DURATION_MS - st.elapsedMs);
         const sessionXp =
@@ -478,23 +831,32 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           speedKmh,
           nitro: Math.round(st.nitro),
           sessionXp,
+          placement,
+          hasShield: st.hasShield,
+          magnetSec: Math.ceil(st.magnetTimer),
+          warpSec: Math.ceil(st.warpTimer),
         });
 
-        // In RACE mode, automatically finish when 01:00 countdown reaches 00:00
+        // Finish at 01:00 in RACE mode
         if (gameMode === 'RACE' && remainingMs <= 0) {
           st.finishedTriggered = true;
           st.isNitro = false;
+          const placementBonus = placement === 1 ? 500 : placement === 2 ? 250 : 0;
           const rawScore = Math.max(
             500,
             Math.round(
               st.distanceM * 1.15 +
                 st.turboPadsHit * 180 +
-                st.orbsCollected * 140 -
+                st.orbsCollected * 140 +
+                st.bonusScore +
+                placementBonus -
                 st.obstaclesHit * 180 +
                 (sugarRushActive ? 400 : 0)
             )
           );
-          const score = Math.round(rawScore * modifiers.degenScoreMultiplier);
+          const score = Math.round(
+            rawScore * modifiers.degenScoreMultiplier * modifiers.collectibleScoreMultiplier
+          );
           const result: RaceResult = {
             timeMs: RACE_DURATION_MS,
             distanceM: Math.floor(st.distanceM),
@@ -507,6 +869,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             tokenChangePct: tokenChange1hPct,
             sugarRushUsed: sugarRushActive,
             score,
+            placement,
           };
           setLastResult(result);
           setRaceStatus('FINISHED');
@@ -541,16 +904,16 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         ctx.fillRect(0, 70, CANVAS_W, CANVAS_H - 70);
       }
 
-      // Semi-transparent road lane band for clear 3-lane visibility
+      // Road lane band
       ctx.fillStyle = 'rgba(9, 13, 22, 0.45)';
       ctx.fillRect(0, 70, CANVAS_W, CANVAS_H - 70);
 
-      // Top & Bottom Neon Curbs
+      // Curbs
       ctx.fillStyle = track.accentColor;
       ctx.fillRect(0, 68, CANVAS_W, 4);
       ctx.fillRect(0, CANVAS_H - 4, CANVAS_W, 4);
 
-      // Dashed Lane Lines
+      // Lane lines
       ctx.fillStyle = track.laneLineColor;
       for (const ly of [133, 203]) {
         for (let lx = -st.roadOffset; lx < CANVAS_W; lx += 64) {
@@ -558,10 +921,24 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         }
       }
 
-      // Obstacles, Turbo Pads & Candy Orbs
+      // Obstacles, Turbo Pads, Candy Orbs, Mystery Boxes, Banana Traps
       for (const obs of st.obstacles) {
         const oy = LANE_Y[obs.lane];
-        if (obs.type === 'turbo') {
+        if (obs.type === 'mystery_box') {
+          const floatY = Math.sin(now * 0.008 + obs.x * 0.05) * 4;
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(obs.x - 13, oy - 13 + floatY, 26, 26);
+          ctx.fillStyle = '#9333ea';
+          ctx.fillRect(obs.x - 10, oy - 10 + floatY, 20, 20);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 14px monospace';
+          ctx.fillText('?', obs.x - 4, oy + 5 + floatY);
+        } else if (obs.type === 'banana_trap') {
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(obs.x - 10, oy - 6, 20, 12);
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(obs.x - 4, oy - 8, 8, 4);
+        } else if (obs.type === 'turbo') {
           ctx.fillStyle = '#22c55e';
           ctx.fillRect(obs.x - 16, oy - 10, 32, 20);
           ctx.fillStyle = '#090d16';
@@ -593,22 +970,68 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         }
       }
 
+      // Draw Shockwaves
+      for (const sw of st.shockwaves) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(168, 85, 247, ${sw.alpha})`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw Red Candle Missiles
+      for (const proj of st.projectiles) {
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(proj.x - 12, proj.y - 5, 24, 10);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(proj.x - 16, proj.y - 2, 6, 4);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(proj.x + 4, proj.y - 2, 6, 4);
+      }
+
       // Sugar Rush Candy Particles
       for (const pt of st.particles) {
         ctx.fillStyle = pt.color;
         ctx.fillRect(pt.x, pt.y, 6, 6);
       }
 
-      // Draw Player Gecko
-      drawPixelGecko(
-        ctx,
+      // Draw AI Rivals (if visible on track)
+      const px = 115;
+      for (const rv of st.rivals) {
+        const rvScreenX = px + (rv.distanceM - st.distanceM) * 4.5;
+        if (rvScreenX > -70 && rvScreenX < CANVAS_W + 70) {
+          drawDetailedPixelGecko(ctx, {
+            gecko: rv.gecko,
+            x: rvScreenX,
+            y: rv.y - 8,
+            scale: 2.8,
+            animFrame: st.animFrame,
+            isSpinning: rv.spinTimer > 0,
+          });
+          ctx.fillStyle = 'rgba(9, 13, 22, 0.8)';
+          ctx.fillRect(rvScreenX - 18, rv.y - 36, 36, 12);
+          ctx.fillStyle = '#facc15';
+          ctx.font = 'bold 9px monospace';
+          ctx.fillText('CPU', rvScreenX - 9, rv.y - 27);
+        }
+      }
+
+      // Draw Player Gecko with detailed PFP traits + equipped collectible
+      drawDetailedPixelGecko(ctx, {
         gecko,
-        115,
-        st.y - 8,
-        3.2,
-        st.animFrame,
-        st.isNitro && st.nitro > 1
-      );
+        x: px,
+        y: st.y - 8,
+        scale: 3.1,
+        animFrame: st.animFrame,
+        isNitro: (st.isNitro && st.nitro > 1) || st.warpTimer > 0,
+        isJumping: Math.abs(LANE_Y[st.lane] - st.y) > 8,
+        isSpinning: st.spinTimer > 0,
+        hasShield: st.hasShield,
+        hasMagnet: st.magnetTimer > 0,
+        equippedCollectibleId: equippedCollectible?.collectibleId ?? null,
+      });
 
       // Bangkok Rain Effect
       if (track.hasRain) {
@@ -631,14 +1054,17 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     gecko,
     effectiveStats,
     track,
+    equippedCollectible,
     modifiers.speedMultiplier,
     modifiers.nitroRechargeMultiplier,
     modifiers.itemLuckMultiplier,
     modifiers.degenScoreMultiplier,
+    modifiers.collectibleScoreMultiplier,
     sugarRushActive,
     tokenSymbol,
     tokenChange1hPct,
     computeSessionXp,
+    triggerMysteryRoulette,
     onRaceComplete,
   ]);
 
@@ -646,8 +1072,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     100,
     ((RACE_DURATION_MS - hud.remainingMs) / RACE_DURATION_MS) * 100
   );
-  const trainingBarPct = Math.min(100, (hud.sessionXp % 100) || (hud.sessionXp > 0 ? 100 : 0));
-  const lowTimeWarning = gameMode === 'RACE' && raceStatus === 'RACING' && hud.remainingMs <= 10_000;
+  const trainingBarPct = Math.min(
+    100,
+    hud.sessionXp % 100 || (hud.sessionXp > 0 ? 100 : 0)
+  );
+  const lowTimeWarning =
+    gameMode === 'RACE' && raceStatus === 'RACING' && hud.remainingMs <= 10_000;
 
   return (
     <section className="pixel-box-green bg-[#0f172a] p-4">
@@ -668,13 +1098,24 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           <span className="text-[11px] bg-[#090d16] border border-slate-700 px-2 py-0.5 text-slate-300">
             {gecko.name} (LV.{trainingProgress.level}) • {track.name} • {modifiers.trackNote}
           </span>
-          {modifiers.isDegenVolatility ? (
-            <span className="text-[10px] font-bold bg-rose-500/20 border border-rose-500 px-2 py-0.5 text-rose-300">
-              🔥 DEGEN VOLATILITY x{modifiers.degenScoreMultiplier} SCORE
+          {gameMode === 'RACE' && raceStatus === 'RACING' && (
+            <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-400/20 border border-amber-400 text-amber-300">
+              POS: {hud.placement}°/3
             </span>
-          ) : (
-            <span className="text-[10px] font-bold bg-[#22c55e]/15 border border-[#22c55e] px-2 py-0.5 text-[#22c55e]">
-              ⚡ {tokenSymbol} +SPEED & CANDY RECHARGE
+          )}
+          {hud.hasShield && (
+            <span className="text-[10px] font-bold px-2 py-0.5 bg-[#22c55e]/20 border border-[#22c55e] text-[#22c55e]">
+              🛡️ SHIELD
+            </span>
+          )}
+          {hud.magnetSec > 0 && (
+            <span className="text-[10px] font-bold px-2 py-0.5 bg-cyan-500/20 border border-cyan-400 text-cyan-300">
+              🧲 MAGNET {hud.magnetSec}s
+            </span>
+          )}
+          {hud.warpSec > 0 && (
+            <span className="text-[10px] font-bold px-2 py-0.5 bg-[#9333ea]/30 border border-purple-400 text-purple-200">
+              ⚡ WARP {hud.warpSec}s
             </span>
           )}
         </div>
@@ -717,13 +1158,21 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </div>
       </div>
 
-      {/* Progress & Nitro Bars */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+      {/* Unlocked Collectible Arcade Notification */}
+      {unlockedBanner && (
+        <div className="mb-3 px-3 py-2 border-2 border-amber-400 bg-amber-400/15 text-amber-300 font-pixel text-[11px] flex items-center gap-2 animate-pulse">
+          <Sparkles className="h-4 w-4 shrink-0" />
+          <span>{unlockedBanner}</span>
+        </div>
+      )}
+
+      {/* Progress, Nitro & Mystery Item Slot */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
         <div>
           {gameMode === 'RACE' ? (
             <>
               <div className="flex justify-between text-[10px] text-slate-400 mb-1">
-                <span>TIEMPO DE CARRERA (60s) • DISTANCIA: {hud.distanceM}m</span>
+                <span>TIEMPO (60s) • DISTANCIA: {hud.distanceM}m</span>
                 <span>{Math.round(raceTimePct)}%</span>
               </div>
               <div className="h-2.5 bg-[#090d16] border border-slate-700">
@@ -737,10 +1186,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             <>
               <div className="flex justify-between text-[10px] text-slate-400 mb-1">
                 <span>
-                  TRAINING XP EN SESIÓN: <strong className="text-[#22c55e]">+{hud.sessionXp} XP</strong>
+                  TRAINING XP: <strong className="text-[#22c55e]">+{hud.sessionXp} XP</strong>
                 </span>
                 <span className="text-purple-300">
-                  {affinityActive ? 'XP x2 AFFINITY ACTIVO' : 'XP x1'}
+                  {affinityActive ? 'XP x2 AFFINITY' : 'XP x1'}
                 </span>
               </div>
               <div className="h-2.5 bg-[#090d16] border border-slate-700">
@@ -765,6 +1214,25 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             />
           </div>
         </div>
+
+        {/* Mystery Box Item Slot */}
+        <div className="flex items-center justify-between gap-2 bg-[#090d16] border border-slate-700 px-2.5 py-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <Box className="h-4 w-4 text-amber-400 shrink-0" />
+            <div className="truncate text-[11px]">
+              {rouletteLabel ? (
+                <span className="font-pixel text-[10px] text-amber-300 animate-pulse">
+                  🎲 {rouletteLabel}
+                </span>
+              ) : heldItem ? (
+                <span className="font-bold text-[#22c55e]">{heldItem.name}</span>
+              ) : (
+                <span className="text-slate-500">Caja ? vacía</span>
+              )}
+            </div>
+          </div>
+          <span className="text-[9px] text-slate-400 shrink-0">[E / ENTER]</span>
+        </div>
       </div>
 
       {/* Canvas Container */}
@@ -778,7 +1246,6 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         {raceStatus === 'IDLE' && (
           <div className="absolute inset-0 bg-[#090d16]/85 flex flex-col items-center justify-center p-4 text-center">
-            {/* Mode Switch inside Canvas Overlay */}
             <div className="flex items-center gap-1 bg-slate-900 p-1 border border-slate-700 mb-3">
               <button
                 type="button"
@@ -813,18 +1280,18 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             <p className="text-xs text-slate-300 max-w-lg mb-3">
               {gameMode === 'RACE' ? (
                 <>
-                  Usa <strong>Flechas ▲/▼</strong> para cambiar de carril y{' '}
-                  <strong className="text-cyan-300">[SHIFT] NITRO</strong> en PC (o los botones
-                  táctiles en móvil). Recorre la mayor distancia en <strong>01:00</strong>.
+                  <strong>▲/▼</strong> carril • <strong className="text-cyan-300">[SHIFT] NITRO</strong> •{' '}
+                  <strong className="text-amber-300">[E] USAR CAJA ?</strong>. Compite contra 2 Geckos IA en{' '}
+                  <strong>01:00</strong>.
                 </>
               ) : (
                 <>
-                  Entrenamiento libre sin límite de tiempo para subir{' '}
+                  Entrenamiento libre sin límite para subir{' '}
                   <strong className="text-cyan-300">{STAT_LABELS[track.primaryStat]}</strong> y{' '}
                   <strong className="text-cyan-300">{STAT_LABELS[track.secondaryStat]}</strong>.{' '}
                   {affinityActive && (
                     <span className="text-[#22c55e] font-bold">
-                      ¡Affinity XP x2 activa para {gecko.name}!
+                      ¡Affinity XP x2 activa!
                     </span>
                   )}
                 </>
@@ -852,7 +1319,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           <div className="absolute inset-0 bg-[#090d16]/90 flex flex-col items-center justify-center p-4 text-center">
             <div className="flex items-center gap-2 font-pixel text-sm sm:text-base text-[#22c55e] mb-2">
               <Trophy className="h-5 w-5 text-amber-400" />
-              <span>¡TIEMPO COMPLETADO (00:00)!</span>
+              <span>¡META (POSICIÓN {lastResult.placement ?? 1}°/3)!</span>
             </div>
             <div className="grid grid-cols-3 gap-4 my-2 text-xs bg-slate-900/90 border border-slate-700 px-5 py-3">
               <div>
@@ -952,8 +1419,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         )}
       </div>
 
-      {/* Large Touch Controls for Solana Seeker Mobile + [SHIFT] NITRO indicator */}
-      <div className="mt-3 grid grid-cols-3 gap-3">
+      {/* Large Touch Controls for Solana Seeker Mobile: Lane Up/Down, [SHIFT] NITRO, [E] ITEM */}
+      <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <button
           type="button"
           onClick={() => moveLane(-1)}
@@ -977,6 +1444,20 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           className="pixel-btn py-3.5 bg-[#9333ea] border-2 border-purple-400 text-white font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
         >
           <Zap className="h-4 w-4 fill-current" /> [SHIFT] NITRO
+        </button>
+
+        <button
+          type="button"
+          onClick={useHeldItem}
+          disabled={raceStatus !== 'RACING' || !heldItem}
+          className={`pixel-btn py-3.5 border-2 font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer ${
+            heldItem
+              ? 'bg-amber-400 border-amber-200 text-[#090d16] hover:bg-amber-300'
+              : 'bg-slate-800 border-slate-600 text-slate-300'
+          }`}
+        >
+          <Box className="h-4 w-4" />
+          <span>{heldItem ? `[E] ${heldItem.shortLabel}` : '[E] OBJETO'}</span>
         </button>
 
         <button

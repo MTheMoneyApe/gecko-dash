@@ -38,6 +38,56 @@ export type TrainableStatKey =
   | 'handling'
   | 'itemLuck';
 
+export type CollectibleId =
+  | 'golden_pit_vipers'
+  | 'solana_jetpack'
+  | 'coingecko_crown'
+  | 'neon_cyber_scarf'
+  | 'diamond_hands_gloves';
+
+export type EquipMode = 'BOOST_AND_LOOK' | 'LOOK_ONLY';
+
+export interface CollectibleItem {
+  id: CollectibleId;
+  name: string;
+  description: string;
+  statKey?: TrainableStatKey;
+  statPct?: number;
+  scorePct?: number;
+  color: string;
+  icon: string;
+}
+
+export interface EquippedCollectible {
+  collectibleId: CollectibleId | null;
+  mode: EquipMode;
+}
+
+export interface InventoryState {
+  unlocked: CollectibleId[];
+  equippedByGecko: Partial<Record<GeckoId, EquippedCollectible>>;
+}
+
+export type MysteryItemCategory = 'THROWABLE' | 'BOOST' | 'COLLECTIBLE';
+
+export type MysteryItemId =
+  | 'red_candle_missile'
+  | 'rug_pull_banana'
+  | 'gas_fee_shockwave'
+  | 'solana_warp_turbo'
+  | 'coingecko_shield'
+  | 'liquidity_magnet'
+  | CollectibleId;
+
+export interface MysteryItem {
+  id: MysteryItemId;
+  name: string;
+  category: MysteryItemCategory;
+  description: string;
+  shortLabel: string;
+  color: string;
+}
+
 export interface GeckoStats {
   topSpeed: number;   // 0 - 100+
   nitroRegen: number; // 0 - 100+
@@ -108,8 +158,8 @@ export interface Track {
   accentColor: string;
   obstacleTypes: ('oil' | 'rock' | 'cone' | 'crystal' | 'puddle')[];
   hasRain?: boolean;
-  turboFrequency: number; // multiplier for turbo pad spawns
-  laneDriftMultiplier: number; // higher = more drift/slide feel
+  turboFrequency: number;
+  laneDriftMultiplier: number;
 }
 
 export interface TokenFuel {
@@ -156,6 +206,7 @@ export interface RaceResult {
   tokenChangePct: number;
   sugarRushUsed: boolean;
   score: number;
+  placement?: number;
 }
 
 export interface LeaderboardEntry {

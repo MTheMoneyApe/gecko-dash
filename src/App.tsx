@@ -2,9 +2,12 @@ import { useState, useMemo, useEffect, useRef } from 'react';
 import { useWallet } from '@solana/wallet-adapter-react';
 import type {
   CandyState,
+  CollectibleId,
+  EquipMode,
   GameMode,
   GeckoId,
   GeckoTrainingProgress,
+  InventoryState,
   LeaderboardEntry,
   RaceResult,
   SandboxMode,
@@ -22,8 +25,11 @@ import {
   computeEffectiveStats,
   createEmptyTrainingRecord,
   getDailyCandyBonusPct,
+  getInventoryStorageKey,
   getTrainingStorageKey,
+  loadInventory,
   loadTrainingProgress,
+  saveInventory,
   saveTrainingProgress,
   xpForNextLevel,
 } from './utils/physics';
@@ -39,6 +45,7 @@ export function App() {
   const { connected, publicKey } = useWallet();
   const walletAddress = connected && publicKey ? publicKey.toBase58() : null;
   const trainingStorageKey = getTrainingStorageKey(walletAddress);
+  const inventoryStorageKey = getInventoryStorageKey(walletAddress);
 
   const [sandboxMode, setSandboxMode] = useState<SandboxMode>('NFT_HOLDER');
   const [gameMode, setGameMode] = useState<GameMode>('RACE');
@@ -60,21 +67,37 @@ export function App() {
     Record<GeckoId, GeckoTrainingProgress>
   >(() => loadTrainingProgress(trainingStorageKey));
 
-  const loadedKeyRef = useRef<string>(trainingStorageKey);
+  const [inventory, setInventory] = useState<InventoryState>(() =>
+    loadInventory(inventoryStorageKey)
+  );
 
-  // Reload wallet/session-scoped training progress when wallet connects/disconnects
-  useEffect(() => {
-    const loaded = loadTrainingProgress(trainingStorageKey);
-    loadedKeyRef.current = trainingStorageKey;
-    setTrainingProgressMap(loaded);
-  }, [trainingStorageKey]);
+  const loadedTrainingKeyRef = useRef<string>(trainingStorageKey);
+  const loadedInventoryKeyRef = useRef<string>(inventoryStorageKey);
 
-  // Persist training progress whenever it updates for the active storageKey
+  // Reload wallet/session-scoped training & inventory when wallet connects/disconnects
   useEffect(() => {
-    if (loadedKeyRef.current === trainingStorageKey) {
+    const loadedTraining = loadTrainingProgress(trainingStorageKey);
+    loadedTrainingKeyRef.current = trainingStorageKey;
+    setTrainingProgressMap(loadedTraining);
+
+    const loadedInv = loadInventory(inventoryStorageKey);
+    loadedInventoryKeyRef.current = inventoryStorageKey;
+    setInventory(loadedInv);
+  }, [trainingStorageKey, inventoryStorageKey]);
+
+  // Persist training progress
+  useEffect(() => {
+    if (loadedTrainingKeyRef.current === trainingStorageKey) {
       saveTrainingProgress(trainingStorageKey, trainingProgressMap);
     }
   }, [trainingProgressMap, trainingStorageKey]);
+
+  // Persist inventory
+  useEffect(() => {
+    if (loadedInventoryKeyRef.current === inventoryStorageKey) {
+      saveInventory(inventoryStorageKey, inventory);
+    }
+  }, [inventory, inventoryStorageKey]);
 
   const [leaderboard, setLeaderboard] =
     useState<LeaderboardEntry[]>(INITIAL_LEADERBOARD);
@@ -105,9 +128,19 @@ export function App() {
     [trainingProgressMap, selectedGecko.id]
   );
 
+  const activeEquipped = useMemo(
+    () => inventory.equippedByGecko[selectedGecko.id] ?? null,
+    [inventory.equippedByGecko, selectedGecko.id]
+  );
+
   const effectiveStats = useMemo(
-    () => computeEffectiveStats(selectedGecko, activeTrainingProgress.bonuses),
-    [selectedGecko, activeTrainingProgress]
+    () =>
+      computeEffectiveStats(
+        selectedGecko,
+        activeTrainingProgress.bonuses,
+        activeEquipped
+      ),
+    [selectedGecko, activeTrainingProgress, activeEquipped]
   );
 
   const handleClaimDaily = () => {
@@ -144,6 +177,60 @@ export function App() {
       ok: true,
       message: `¡Canjeado! +${reward.candy} 🍬 (${reward.label}) y Sugar Rush 24h activado.`,
     };
+  };
+
+  const handleUnlockCollectible = (collectibleId: CollectibleId): boolean => {
+    if (inventory.unlocked.includes(collectibleId)) {
+      return false;
+    }
+    const nextInv: InventoryState = {
+      ...inventory,
+      unlocked: [...inventory.unlocked, collectibleId],
+    };
+    setInventory(nextInv);
+    saveInventory(inventoryStorageKey, nextInv);
+    return true;
+  };
+
+  const handleEquipCollectible = (
+    geckoId: GeckoId,
+    collectibleId: CollectibleId | null
+  ) => {
+    setInventory((prev) => {
+      const current = prev.equippedByGecko[geckoId] ?? {
+        collectibleId: null,
+        mode: 'BOOST_AND_LOOK' as EquipMode,
+      };
+      return {
+        ...prev,
+        equippedByGecko: {
+          ...prev.equippedByGecko,
+          [geckoId]: {
+            ...current,
+            collectibleId,
+          },
+        },
+      };
+    });
+  };
+
+  const handleChangeEquipMode = (geckoId: GeckoId, mode: EquipMode) => {
+    setInventory((prev) => {
+      const current = prev.equippedByGecko[geckoId] ?? {
+        collectibleId: null,
+        mode: 'BOOST_AND_LOOK' as EquipMode,
+      };
+      return {
+        ...prev,
+        equippedByGecko: {
+          ...prev.equippedByGecko,
+          [geckoId]: {
+            ...current,
+            mode,
+          },
+        },
+      };
+    });
   };
 
   const handleTrainingComplete = (session: {
@@ -299,6 +386,8 @@ export function App() {
             gameMode={gameMode}
             onChangeGameMode={setGameMode}
             trainingProgress={activeTrainingProgress}
+            equippedCollectible={activeEquipped}
+            unlockedCollectibles={inventory.unlocked}
             tokenSymbol={selectedTokenSymbol}
             tokenChange1hPct={simulatedChangePct}
             sugarRushActive={candyState.sugarRushActive}
@@ -306,6 +395,7 @@ export function App() {
             leaderboard={leaderboard}
             onRaceComplete={handleRaceComplete}
             onTrainingComplete={handleTrainingComplete}
+            onUnlockCollectible={handleUnlockCollectible}
             onVerifyRecord={handleVerifyRecord}
           />
         </div>
@@ -345,6 +435,9 @@ export function App() {
           walletConnected={connected}
           onSwitchToNftHolder={() => handleToggleSandbox('NFT_HOLDER')}
           trainingProgressMap={trainingProgressMap}
+          inventory={inventory}
+          onEquipCollectible={handleEquipCollectible}
+          onChangeEquipMode={handleChangeEquipMode}
         />
       </main>
     </div>

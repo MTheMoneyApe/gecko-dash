@@ -1,8 +1,10 @@
 import type {
+  CollectibleItem,
   Gecko,
   Track,
   TokenFuel,
   LeaderboardEntry,
+  MysteryItem,
   TrainableStatKey,
 } from '../types/game';
 
@@ -12,6 +14,147 @@ export const STAT_LABELS: Record<TrainableStatKey, string> = {
   handling: 'Handling',
   itemLuck: 'Item Luck',
 };
+
+export const COLLECTIBLES: CollectibleItem[] = [
+  {
+    id: 'golden_pit_vipers',
+    name: 'Golden Pit Vipers',
+    description: '+4% Top Speed permanente en pista.',
+    statKey: 'topSpeed',
+    statPct: 4,
+    color: '#facc15',
+    icon: '🕶️',
+  },
+  {
+    id: 'solana_jetpack',
+    name: 'Solana Jet-Pack',
+    description: '+6% Nitro Regen permanente.',
+    statKey: 'nitroRegen',
+    statPct: 6,
+    color: '#9333ea',
+    icon: '🚀',
+  },
+  {
+    id: 'coingecko_crown',
+    name: 'CoinGecko Crown',
+    description: '+5% Score Multiplier al finalizar carrera.',
+    scorePct: 5,
+    color: '#22c55e',
+    icon: '👑',
+  },
+  {
+    id: 'neon_cyber_scarf',
+    name: 'Neon Cyber-Scarf',
+    description: '+5% Handling en cambios de carril.',
+    statKey: 'handling',
+    statPct: 5,
+    color: '#22d3ee',
+    icon: '🧣',
+  },
+  {
+    id: 'diamond_hands_gloves',
+    name: 'Diamond Hands Gloves',
+    description: '+5% Item Luck en cajas ?.',
+    statKey: 'itemLuck',
+    statPct: 5,
+    color: '#38bdf8',
+    icon: '💎',
+  },
+];
+
+export const MYSTERY_ITEMS: MysteryItem[] = [
+  // Lanzables (Ofensivos)
+  {
+    id: 'red_candle_missile',
+    name: 'Red Candle Missile',
+    category: 'THROWABLE',
+    description: 'Proyectil teledirigido que impacta al rival más cercano y lo hace girar.',
+    shortLabel: 'MISSILE',
+    color: '#ef4444',
+  },
+  {
+    id: 'rug_pull_banana',
+    name: 'Rug-Pull Banana',
+    category: 'THROWABLE',
+    description: 'Trampa detrás de tu Gecko que frena a los rivales que pasen por ese carril.',
+    shortLabel: 'RUG TRAP',
+    color: '#facc15',
+  },
+  {
+    id: 'gas_fee_shockwave',
+    name: 'Gas Fee Shockwave',
+    category: 'THROWABLE',
+    description: 'Pulso neón que ralentiza rivales cercanos y destruye obstáculos frontales.',
+    shortLabel: 'SHOCKWAVE',
+    color: '#a855f7',
+  },
+  // Boosts instantáneos
+  {
+    id: 'solana_warp_turbo',
+    name: 'Solana Warp Turbo',
+    category: 'BOOST',
+    description: 'Impulso de alta velocidad con invulnerabilidad temporal a obstáculos.',
+    shortLabel: 'WARP TURBO',
+    color: '#22c55e',
+  },
+  {
+    id: 'coingecko_shield',
+    name: 'CoinGecko Shield',
+    category: 'BOOST',
+    description: 'Escudo verde que absorbe 1 choque y otorga +250 puntos extra.',
+    shortLabel: 'SHIELD',
+    color: '#4ade80',
+  },
+  {
+    id: 'liquidity_magnet',
+    name: 'Liquidity Magnet',
+    category: 'BOOST',
+    description: 'Atrae monedas/candies de los 3 carriles durante 6 segundos.',
+    shortLabel: 'MAGNET 6s',
+    color: '#38bdf8',
+  },
+  // Coleccionables desbloqueables
+  {
+    id: 'golden_pit_vipers',
+    name: 'Golden Pit Vipers',
+    category: 'COLLECTIBLE',
+    description: 'Coleccionable permanente: +4% Top Speed.',
+    shortLabel: 'VIPERS',
+    color: '#facc15',
+  },
+  {
+    id: 'solana_jetpack',
+    name: 'Solana Jet-Pack',
+    category: 'COLLECTIBLE',
+    description: 'Coleccionable permanente: +6% Nitro Regen.',
+    shortLabel: 'JETPACK',
+    color: '#9333ea',
+  },
+  {
+    id: 'coingecko_crown',
+    name: 'CoinGecko Crown',
+    category: 'COLLECTIBLE',
+    description: 'Coleccionable permanente: +5% Score Multiplier.',
+    shortLabel: 'CROWN',
+    color: '#22c55e',
+  },
+  {
+    id: 'neon_cyber_scarf',
+    name: 'Neon Cyber-Scarf',
+    category: 'COLLECTIBLE',
+    description: 'Coleccionable permanente: +5% Handling.',
+    shortLabel: 'SCARF',
+    color: '#22d3ee',
+  },
+  {
+    id: 'diamond_hands_gloves',
+    name: 'Diamond Hands Gloves',
+    category: 'COLLECTIBLE',
+    description: 'Coleccionable permanente: +5% Item Luck.',
+    shortLabel: 'GLOVES',
+    color: '#38bdf8',
+  },
+];
 
 export const GECKOS: Gecko[] = [
   {
