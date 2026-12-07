@@ -24,11 +24,15 @@ import {
   checkSolanaTokenBalance,
   connectGuestPeer,
   createHostPeer,
+  depositToPvpEscrow,
   extractRoomCode,
+  fetchEscrowConfig,
   fetchSplTokenDecimals,
   generateRoomCode,
   requestDevnetAirdrop,
+  requestEscrowRefund,
   signPvpAgreement,
+  type EscrowConfig,
   type PvpPeerSession,
 } from '../services/pvpService';
 import {
@@ -122,7 +126,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   t,
 }) => {
   const { connection } = useConnection();
-  const { connected, publicKey, signMessage } = useWallet();
+  const { connected, publicKey, signMessage, signTransaction, sendTransaction } = useWallet();
   const { network, setNetwork } = useSolanaNetwork();
 
   const [tab, setTab] = useState<'HOST' | 'JOIN'>(initialRoomCode ? 'JOIN' : 'HOST');
@@ -142,6 +146,13 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   const [airdropping, setAirdropping] = useState(false);
 
   const [hostSignature, setHostSignature] = useState<string | undefined>(undefined);
+  const [escrowConfig, setEscrowConfig] = useState<EscrowConfig>({
+    enabled: false,
+    escrowPubkey: null,
+  });
+  const hostDepositSigRef = React.useRef<string | undefined>(undefined);
+  const guestDepositSigRef = React.useRef<string | undefined>(undefined);
+  const matchStartedRef = React.useRef<boolean>(false);
   const [hostRoomActive, setHostRoomActive] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -194,10 +205,15 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   }, [racers]);
 
   useEffect(() => {
-    if (!isOpen && peerSessionRef.current && countdown === null) {
-      // Keep peerSession if match is starting; otherwise clean up on manual close
-    }
-  }, [isOpen, countdown]);
+    if (!isOpen) return;
+    let mounted = true;
+    void fetchEscrowConfig().then((cfg) => {
+      if (mounted) setEscrowConfig(cfg);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -227,6 +243,10 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       platformFeeBps: PLATFORM_FEE_BPS,
       wagerAmount: wagerMode === 'wager' ? wagerAmount : 0,
       hostSignature,
+      escrowEnabled: escrowConfig.enabled,
+      escrowPubkey: escrowConfig.escrowPubkey ?? undefined,
+      hostDepositSig: hostDepositSigRef.current,
+      guestDepositSig: guestDepositSigRef.current,
     };
   };
 
@@ -355,6 +375,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   const handleCreateHostRoom = async () => {
     setErrorMsg(null);
     let rules = buildCurrentHostRules();
+    matchStartedRef.current = false;
 
     if (wagerMode === 'wager') {
       const okBal = await handleVerifyBalance(wagerToken, wagerAmount);
@@ -370,6 +391,39 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       } catch {
         setErrorMsg('Firma de contrato cancelada.');
         return;
+      }
+
+      if (escrowConfig.enabled && escrowConfig.escrowPubkey && wagerAmount > 0) {
+        if (!connected || !publicKey) {
+          setErrorMsg('Conecta tu wallet para depositar en Escrow.');
+          return;
+        }
+        try {
+          const depSig = await depositToPvpEscrow({
+            connection,
+            fromPubkey: publicKey,
+            escrowPubkey: escrowConfig.escrowPubkey,
+            amount: wagerAmount,
+            wagerTokenMint: rules.wagerTokenMint,
+            decimals: rules.wagerTokenDecimals,
+            onStatus: setStatusMsg,
+            signTransaction,
+            sendTransaction,
+          });
+          hostDepositSigRef.current = depSig;
+          rules = {
+            ...rules,
+            escrowEnabled: true,
+            escrowPubkey: escrowConfig.escrowPubkey,
+            hostDepositSig: depSig,
+          };
+        } catch (err) {
+          setErrorMsg(
+            err instanceof Error ? err.message : 'Error depositando apuesta en Escrow.'
+          );
+          setStatusMsg(null);
+          return;
+        }
       }
     } else if (connected && signMessage) {
       try {
@@ -398,6 +452,8 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       hostGeckoId: selectedGeckoId,
       getRules: () => ({
         ...rules,
+        hostDepositSig: hostDepositSigRef.current ?? rules.hostDepositSig,
+        guestDepositSig: guestDepositSigRef.current ?? rules.guestDepositSig,
         participants: racersRef.current,
       }),
       onRosterChange: (nextRacers, nextSpectators) => {
@@ -406,6 +462,9 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       },
       onPacket: (packet: PvpPacket) => {
         if (packet.type === 'GUEST_JOIN') {
+          if (packet.guestDepositSig) {
+            guestDepositSigRef.current = packet.guestDepositSig;
+          }
           setStatusMsg(`¡Corredor conectado! (${racersRef.current.length}/${MAX_PVP_RACERS})`);
         }
       },
@@ -420,11 +479,14 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   const handleLaunchHostRace = () => {
     const session = peerSessionRef.current;
     if (!session) return;
+    matchStartedRef.current = true;
     const currentRacers = racersRef.current;
     const firstGuest = currentRacers.find((r) => r.role === 'RACER');
     const finalRules: PvpRules = {
       ...buildCurrentHostRules(),
       guestWallet: firstGuest?.wallet ?? '',
+      hostDepositSig: hostDepositSigRef.current,
+      guestDepositSig: guestDepositSigRef.current,
       participants: currentRacers,
       fillEmptySlotsWithAi,
     };
@@ -537,6 +599,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                 ...curr,
                 guestWallet: myWalletStr,
                 guestSignature,
+                guestDepositSig: guestDepositSigRef.current ?? curr.guestDepositSig,
                 participants: packet.participants ?? racersRef.current,
                 fillEmptySlotsWithAi: packet.fillEmptySlotsWithAi ?? curr.fillEmptySlotsWithAi,
               };
@@ -585,6 +648,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     if (!joinedRules || !peerSessionRef.current) return;
     setErrorMsg(null);
     let sig = guestSignature;
+    let depSig = guestDepositSigRef.current;
 
     if (joinedRules.wagerMode === 'wager' && (joinedRules.wagerToken || joinedRules.wagerTokenMint)) {
       const targetTok: PvpWagerToken = joinedRules.wagerToken ?? {
@@ -616,6 +680,33 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
         setErrorMsg('Firma de contrato cancelada.');
         return;
       }
+
+      if (joinedRules.escrowEnabled && joinedRules.escrowPubkey && joinedRules.wagerAmount > 0 && !depSig) {
+        if (!connected || !publicKey) {
+          setErrorMsg('Conecta tu wallet para depositar tu apuesta en Escrow.');
+          return;
+        }
+        try {
+          depSig = await depositToPvpEscrow({
+            connection,
+            fromPubkey: publicKey,
+            escrowPubkey: joinedRules.escrowPubkey,
+            amount: joinedRules.wagerAmount,
+            wagerTokenMint: joinedRules.wagerTokenMint || targetTok.mintAddress,
+            decimals: joinedRules.wagerTokenDecimals ?? targetTok.decimals,
+            onStatus: setStatusMsg,
+            signTransaction,
+            sendTransaction,
+          });
+          guestDepositSigRef.current = depSig;
+        } catch (err) {
+          setErrorMsg(
+            err instanceof Error ? err.message : 'Error depositando apuesta en Escrow.'
+          );
+          setStatusMsg(null);
+          return;
+        }
+      }
     } else if (connected && signMessage) {
       try {
         sig = await signPvpAgreement(signMessage, joinedRules, 'GUEST');
@@ -631,6 +722,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
         guestId: peerSessionRef.current?.guestId,
         wallet: myWalletStr,
         guestSignature: sig,
+        guestDepositSig: depSig,
         geckoId: selectedGeckoId,
       });
     };
@@ -662,6 +754,27 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       window.clearInterval(joinRetryTimerRef.current);
       joinRetryTimerRef.current = null;
     }
+
+    if (
+      hostRoomActive &&
+      !matchStartedRef.current &&
+      hostDepositSigRef.current &&
+      wagerMode === 'wager' &&
+      connected &&
+      publicKey
+    ) {
+      const sigToRefund = hostDepositSigRef.current;
+      hostDepositSigRef.current = undefined;
+      void requestEscrowRefund({
+        roomId: roomCode,
+        network,
+        tokenMint: buildCurrentHostRules().wagerTokenMint,
+        amount: wagerAmount,
+        hostWallet: publicKey.toBase58(),
+        hostDepositSig: sigToRefund,
+      }).catch(() => {});
+    }
+
     peerSessionRef.current?.close();
     peerSessionRef.current = null;
     setHostRoomActive(false);

@@ -996,3 +996,184 @@ export async function settlePvpWager(params: {
   await waitForSignatureConfirmation(params.connection, signature);
   return { signature, winnerAmount, feeAmount };
 }
+
+export interface EscrowConfig {
+  enabled: boolean;
+  escrowPubkey: string | null;
+}
+
+export async function fetchEscrowConfig(): Promise<EscrowConfig> {
+  try {
+    const res = await fetch('/api/pvp-escrow', { cache: 'no-store' });
+    if (!res.ok) return { enabled: false, escrowPubkey: null };
+    const json = (await res.json()) as Partial<EscrowConfig>;
+    return {
+      enabled: Boolean(json.enabled && json.escrowPubkey),
+      escrowPubkey: json.escrowPubkey ?? null,
+    };
+  } catch {
+    return { enabled: false, escrowPubkey: null };
+  }
+}
+
+export async function depositToPvpEscrow(params: {
+  connection: Connection;
+  fromPubkey: PublicKey;
+  escrowPubkey: string;
+  amount: number;
+  wagerTokenMint?: string;
+  decimals?: number;
+  onStatus?: (status: string) => void;
+  signTransaction?: (tx: Transaction) => Promise<Transaction>;
+  sendTransaction: (
+    tx: Transaction,
+    connection: Connection,
+    options?: { skipPreflight?: boolean }
+  ) => Promise<string>;
+}): Promise<string> {
+  if (!isValidSolanaPublicKey(params.escrowPubkey)) {
+    throw new Error('Dirección de Escrow inválida.');
+  }
+
+  const isSol =
+    !params.wagerTokenMint ||
+    params.wagerTokenMint === 'SOL' ||
+    params.wagerTokenMint === NATIVE_SOL_MINT;
+
+  const escrowPk = new PublicKey(params.escrowPubkey);
+  const decimals = isSol
+    ? 9
+    : params.decimals ??
+      (await fetchSplTokenDecimals(params.connection, params.wagerTokenMint!));
+
+  if (isSol) {
+    const lamports = Math.max(1, Math.floor(params.amount * LAMPORTS_PER_SOL));
+    const [rentExemptMin, escrowBalance] = await Promise.all([
+      params.connection.getMinimumBalanceForRentExemption(0),
+      params.connection.getBalance(escrowPk),
+    ]);
+    if (escrowBalance + lamports < rentExemptMin) {
+      throw new Error(
+        'La cuenta Escrow necesita al menos 0.001 SOL de depósito inicial para cumplir rent-exempt.'
+      );
+    }
+  }
+
+  const { blockhash } = await params.connection.getLatestBlockhash('confirmed');
+  const tx = new Transaction({
+    feePayer: params.fromPubkey,
+    recentBlockhash: blockhash,
+  });
+
+  tx.add(
+    ComputeBudgetProgram.setComputeUnitLimit({ units: 120_000 }),
+    ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 })
+  );
+
+  if (isSol) {
+    const lamports = Math.max(1, Math.floor(params.amount * LAMPORTS_PER_SOL));
+    tx.add(
+      SystemProgram.transfer({
+        fromPubkey: params.fromPubkey,
+        toPubkey: escrowPk,
+        lamports,
+      })
+    );
+  } else {
+    const mintPubkey = new PublicKey(params.wagerTokenMint!);
+    const scale = Math.pow(10, decimals);
+    const units = BigInt(Math.max(1, Math.floor(params.amount * scale)));
+    const senderAta = getAssociatedTokenAddressSync(mintPubkey, params.fromPubkey);
+    const escrowAta = getAssociatedTokenAddressSync(mintPubkey, escrowPk);
+
+    tx.add(
+      createAssociatedTokenAccountIdempotentInstruction(
+        params.fromPubkey,
+        escrowAta,
+        escrowPk,
+        mintPubkey
+      ),
+      createTransferCheckedInstruction(
+        senderAta,
+        mintPubkey,
+        escrowAta,
+        params.fromPubkey,
+        units,
+        decimals
+      )
+    );
+  }
+
+  params.onStatus?.('Esperando firma de depósito Escrow en tu wallet...');
+
+  if (params.signTransaction) {
+    const signed = await params.signTransaction(tx);
+    const rawTx = signed.serialize();
+    const signature = await params.connection.sendRawTransaction(rawTx, {
+      skipPreflight: true,
+      maxRetries: 0,
+    });
+    params.onStatus?.('Confirmando depósito Escrow en Solana...');
+    await waitForSignatureConfirmation(params.connection, signature, rawTx);
+    return signature;
+  }
+
+  const signature = await params.sendTransaction(tx, params.connection, {
+    skipPreflight: true,
+  });
+  params.onStatus?.('Confirmando depósito Escrow en Solana...');
+  await waitForSignatureConfirmation(params.connection, signature);
+  return signature;
+}
+
+export async function requestEscrowPayout(params: {
+  roomId: string;
+  network: 'devnet' | 'mainnet-beta';
+  tokenMint?: string;
+  amount: number;
+  winnerWallet: string;
+  hostDepositSig: string;
+  guestDepositSig: string;
+}): Promise<{ signature: string; winnerAmount: number; feeAmount: number }> {
+  const res = await fetch('/api/pvp-escrow', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'payout',
+      ...params,
+    }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json?.error || `Error ${res.status} liquidando premio Escrow.`);
+  }
+  return {
+    signature: json.signature,
+    winnerAmount: Number(json.winnerAmount ?? 0),
+    feeAmount: Number(json.feeAmount ?? 0),
+  };
+}
+
+export async function requestEscrowRefund(params: {
+  roomId: string;
+  network: 'devnet' | 'mainnet-beta';
+  tokenMint?: string;
+  amount: number;
+  hostWallet: string;
+  hostDepositSig: string;
+}): Promise<{ signature: string }> {
+  const res = await fetch('/api/pvp-escrow', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'refund',
+      ...params,
+    }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json?.error || `Error ${res.status} reembolsando Escrow.`);
+  }
+  return { signature: json.signature };
+}
+

@@ -32,6 +32,7 @@ import { GECKOS, MYSTERY_ITEMS, STAT_LABELS, TRACKS } from '../data/gameData';
 import {
   TREASURY_WALLET,
   isValidSolanaPublicKey,
+  requestEscrowPayout,
   settlePvpWager,
   type PvpPeerSession,
 } from '../services/pvpService';
@@ -839,18 +840,56 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       (pvpMatch.role === 'SIMULATED' || !isValidSolanaPublicKey(resolvedWinnerWallet))
   );
 
+  const isEscrowMatch = Boolean(
+    pvpMatch?.rules.escrowEnabled &&
+      pvpMatch.rules.hostDepositSig &&
+      pvpMatch.rules.guestDepositSig
+  );
+
   const handleSettleWager = useCallback(async () => {
     if (!pvpMatch || isPracticePvp) return;
+    if (!isValidSolanaPublicKey(resolvedWinnerWallet)) {
+      setSettleError('El ganador no tiene una dirección Solana válida.');
+      return;
+    }
+
+    if (isEscrowMatch && pvpMatch.rules.hostDepositSig && pvpMatch.rules.guestDepositSig) {
+      setSettlingTx(true);
+      setSettleError(null);
+      setSettleStatus('Liquidando premio automáticamente...');
+      try {
+        const res = await requestEscrowPayout({
+          roomId: pvpMatch.rules.roomCode,
+          network,
+          tokenMint:
+            pvpMatch.rules.wagerTokenMint || pvpMatch.rules.wagerToken?.mintAddress,
+          amount: pvpMatch.rules.wagerAmount,
+          winnerWallet: resolvedWinnerWallet,
+          hostDepositSig: pvpMatch.rules.hostDepositSig,
+          guestDepositSig: pvpMatch.rules.guestDepositSig,
+        });
+        setSettledTxSig(res.signature);
+        setSettledAmounts({
+          winnerAmount: res.winnerAmount,
+          feeAmount: res.feeAmount,
+        });
+        setSettleStatus(null);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setSettleError(msg || 'Error liquidando premio Escrow.');
+        setSettleStatus(null);
+      } finally {
+        setSettlingTx(false);
+      }
+      return;
+    }
+
     if (
       (!pvpMatch.rules.wagerToken && !pvpMatch.rules.wagerTokenMint) ||
       !connected ||
       !publicKey
     ) {
       setSettleError('Conecta tu wallet Solana para firmar y pagar la apuesta.');
-      return;
-    }
-    if (!isValidSolanaPublicKey(resolvedWinnerWallet)) {
-      setSettleError('El ganador no tiene una dirección Solana válida.');
       return;
     }
     setSettlingTx(true);
@@ -887,6 +926,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   }, [
     pvpMatch,
     isPracticePvp,
+    isEscrowMatch,
+    network,
     connected,
     publicKey,
     resolvedWinnerWallet,
@@ -895,16 +936,19 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     sendTransaction,
   ]);
 
-  // Auto-trigger wallet approval popup once when a human loses a real-money PvP match
+  // Auto-trigger Escrow payout (for both) or wallet approval popup (fallback mode when loser)
   useEffect(() => {
+    const shouldAutoSettle = isEscrowMatch
+      ? Boolean(lastResult)
+      : Boolean(lastResult && lastResult.score < pvpRivalScore.score);
+
     if (
       raceStatus === 'FINISHED' &&
       pvpMatch &&
       !isPracticePvp &&
       !isSpectator &&
       pvpMatch.rules.wagerMode === 'wager' &&
-      lastResult &&
-      lastResult.score < pvpRivalScore.score &&
+      shouldAutoSettle &&
       !settledTxSig &&
       !settlingTx &&
       !autoSettleTriggeredRef.current
@@ -916,6 +960,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     raceStatus,
     pvpMatch,
     isPracticePvp,
+    isEscrowMatch,
     isSpectator,
     lastResult,
     pvpRivalScore.score,

@@ -281,6 +281,10 @@ export interface PvpRules {
   wagerAmount: number;
   hostSignature?: string;
   guestSignature?: string;
+  escrowEnabled?: boolean;
+  escrowPubkey?: string;
+  hostDepositSig?: string;
+  guestDepositSig?: string;
   participants?: PvpRoomParticipant[];
   fillEmptySlotsWithAi?: boolean;
 }
@@ -313,6 +317,7 @@ export type PvpPacket =
       nickname?: string;
       wallet: string;
       guestSignature?: string;
+      guestDepositSig?: string;
       geckoId: GeckoId;
     }
   | {

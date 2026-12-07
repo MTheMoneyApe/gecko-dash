@@ -60,6 +60,7 @@ Play 100% Free-to-Play with **Rookie House Gecko**, or connect Phantom / Solflar
 - **Solana Network Switcher (`DEVNET | MAINNET`)**: Defaults to **`DEVNET`** with a multi-RPC **Devnet SOL Faucet** (`0.5 SOL` with automatic Ankr fallback and `faucet.solana.com` link) so players and judges can test wagers risk-free, with 1-click switching to **`MAINNET`**.
 - **5-Player Rooms + Auto-Spectator + Mobile Arena Focus**: Host creates a 6-character room code & shareable invite link (`https://geckodash.vercel.app/?pvp=CODE`), synced over a zero-dependency multi-broker **WebSocket MQTT 3.1.1** channel (`WssRoomChannel`) + WebRTC (`peerjs`). Host can launch anytime from `2/5` players (with optional AI bot fill). Slot 6+ or latecomers automatically enter **Live Spectator Mode**. On mobile (`< 768px`), racing enters fullscreen **Arena Focus** with zoomed `520px` camera and `2x2` touch controls.
 - **Any Solana SPL Token Wagers & Atomic 95% / 5% Settlement**: Quick-pick **`SOL`**, **`USDC`**, **`BONK`**, **`WIF`**, **`JUP`** or search **any SPL Mint Address** (with automatic onchain `decimals` detection via `getParsedAccountInfo` and CoinGecko USD pricing). Matches use `signMessage` agreements and settle via **one atomic `Transaction`** (`SystemProgram.transfer` for SOL, or `createAssociatedTokenAccountIdempotentInstruction` + `createTransferCheckedInstruction` for SPL tokens) sending **95% to the winner** and **5% to `TREASURY_WALLET`** (`PLATFORM_FEE_BPS = 500`), with Solscan links for both.
+- **Upfront PvP Escrow (`/api/pvp-escrow.ts`)**: When `ESCROW_PRIVATE_KEY` (Base58 or JSON byte array) is configured on the server, both Host and Guest deposit their wager upfront into the Escrow wallet when creating/joining the room (1 signature each). Upon race finish, `/api/pvp-escrow` verifies both deposits on-chain and atomically pays **95% to the winner + 5% to Treasury** without requiring another wallet approval (or refunds 100% if the Host cancels before launch). If `ESCROW_PRIVATE_KEY` is not set, the game seamlessly falls back to direct post-race settlement.
 - **Collapsible Live Stream Chat**: Twitch/Pump.fun-style 16-bit chat with role badges (`HOST`, `RACER`, `SPECTATOR`, `FEED`), 1-click emoji reactions (`🦎`, `🚀`, `🔥`, `💎`, `💀`), real-time room broadcast in PvP, and live match event feeds in Solo/Training.
 
 ---
@@ -73,6 +74,11 @@ npm install
 cp .env.example .env
 npm run dev
 ```
+
+### Environment Variables
+- `COINGECKO_API_KEY`: CoinGecko Analyst API key used by `/api/token`.
+- `VITE_TREASURY_WALLET`: Solana Treasury public key receiving the 5% PvP platform fee.
+- `ESCROW_PRIVATE_KEY`: Optional Solana Escrow Keypair (Base58 or JSON byte array) for `/api/pvp-escrow` upfront wager deposits, automatic 95%/5% payouts, and pre-match refunds.
 
 ### Controls
 - **PC / Laptop**: `▲` / `▼` (or `W` / `S`) to switch lanes • `Shift` for Nitro • `E` / `Enter` to use Alpha Pod item • `1`–`4` / `ESC` in Bullet Time Target Selector.
