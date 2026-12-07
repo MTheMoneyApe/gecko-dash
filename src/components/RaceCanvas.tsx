@@ -2050,7 +2050,24 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           ref={canvasRef}
           width={activeViewW}
           height={CANVAS_H}
-          className="w-full h-full object-contain md:max-h-[52vh] block"
+          onTouchStart={(e) => {
+            if (raceStatus !== 'RACING' || isSpectator) return;
+            const touch = e.touches[0];
+            if (touch) {
+              (e.currentTarget as HTMLCanvasElement).dataset.touchY = String(touch.clientY);
+            }
+          }}
+          onTouchEnd={(e) => {
+            if (raceStatus !== 'RACING' || isSpectator) return;
+            const startY = Number((e.currentTarget as HTMLCanvasElement).dataset.touchY ?? 'NaN');
+            const touch = e.changedTouches[0];
+            if (Number.isFinite(startY) && touch) {
+              const dy = touch.clientY - startY;
+              if (dy > 24) moveLane(1);
+              else if (dy < -24) moveLane(-1);
+            }
+          }}
+          className="w-full h-full object-contain md:max-h-[52vh] block touch-none"
         />
 
         {bulletTimeActive && heldItem && (

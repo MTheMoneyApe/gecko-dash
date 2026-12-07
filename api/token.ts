@@ -51,32 +51,82 @@ async function fetchJson(url: string, headers: Record<string, string> = {}) {
 }
 
 const SAFE_QUERY_REGEX = /^[a-zA-Z0-9._-]{1,64}$/;
+const ALLOWED_QUERY_KEYS = new Set([
+  'q',
+  'ticker',
+  'symbol',
+  'mint',
+  'id',
+  'query',
+  'search',
+  'address',
+  'batch',
+]);
+const TOKEN_PARAM_KEYS = ['q', 'ticker', 'symbol', 'mint', 'id', 'query', 'search', 'address'] as const;
 
 export function sanitizeTokenQuery(raw: unknown): string | null {
   const str = Array.isArray(raw) ? raw[0] : raw;
   if (typeof str !== 'string') return 'SOL';
   const trimmed = str.trim();
   if (!trimmed) return 'SOL';
+  if (trimmed.toLowerCase().includes('%2e') || trimmed.includes('/') || trimmed.includes('\\')) {
+    return null;
+  }
   let decoded = trimmed;
   try {
     decoded = decodeURIComponent(trimmed);
   } catch {
     return null;
   }
-  if (decoded.includes('..') || !SAFE_QUERY_REGEX.test(decoded)) {
+  if (
+    decoded.includes('..') ||
+    decoded.includes('/') ||
+    decoded.includes('\\') ||
+    !SAFE_QUERY_REGEX.test(decoded)
+  ) {
     return null;
   }
   return decoded;
 }
 
 export default async function handler(req: any, res: any) {
-  const rawBatch = Array.isArray(req?.query?.batch) ? req.query.batch[0] : req?.query?.batch;
-  const isBatch = rawBatch === 'true' || rawBatch === '1';
-  const rawQueryCheck = sanitizeTokenQuery(req?.query?.q);
-  if (!isBatch && !rawQueryCheck) {
-    return res.status(400).json({ error: 'Invalid token ticker or Solana mint address.' });
+  const rawQueryObj = (req?.query && typeof req.query === 'object' ? req.query : {}) as Record<
+    string,
+    unknown
+  >;
+
+  for (const key of Object.keys(rawQueryObj)) {
+    if (!ALLOWED_QUERY_KEYS.has(key)) {
+      return res.status(400).json({ error: `Invalid query parameter: ${key}` });
+    }
   }
-  const query = rawQueryCheck ?? 'SOL';
+
+  const rawBatch = Array.isArray(rawQueryObj.batch) ? rawQueryObj.batch[0] : rawQueryObj.batch;
+  if (
+    rawBatch !== undefined &&
+    rawBatch !== 'true' &&
+    rawBatch !== '1' &&
+    rawBatch !== 'false' &&
+    rawBatch !== '0'
+  ) {
+    return res.status(400).json({ error: 'Invalid batch parameter.' });
+  }
+  const isBatch = rawBatch === 'true' || rawBatch === '1';
+
+  let resolvedQuery: string | null = null;
+  for (const key of TOKEN_PARAM_KEYS) {
+    if (rawQueryObj[key] !== undefined) {
+      const sanitized = sanitizeTokenQuery(rawQueryObj[key]);
+      if (!sanitized) {
+        return res.status(400).json({ error: `Invalid ${key} parameter.` });
+      }
+      if (!resolvedQuery) {
+        resolvedQuery = sanitized;
+      }
+    }
+  }
+
+  const query = resolvedQuery ?? 'SOL';
   const apiKey = process.env.COINGECKO_API_KEY?.trim();
 
   if (isBatch) {

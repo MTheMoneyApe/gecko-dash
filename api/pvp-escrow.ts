@@ -269,6 +269,23 @@ async function defaultSendAndConfirmEscrowTx(
   return signature;
 }
 
+const BASE58_PUBKEY_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const BASE58_SIG_RE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
+
+function isValidBase58Pubkey(val: unknown): val is string {
+  if (typeof val !== 'string' || !BASE58_PUBKEY_RE.test(val)) return false;
+  try {
+    new PublicKey(val);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isValidBase58Sig(val: unknown): val is string {
+  return typeof val === 'string' && BASE58_SIG_RE.test(val);
+}
+
 export function createEscrowHandler(deps: EscrowDeps = {}) {
   const getKeypair = deps.getKeypair ?? defaultGetEscrowKeypair;
   const getConn = deps.getConnection ?? defaultGetWorkingConnection;
@@ -300,11 +317,20 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
     const kp = getKeypair();
     if (!kp) {
       return res.status(503).json({
-        error: 'Escrow server no configurado (falta ESCROW_PRIVATE_KEY).',
+        error: 'Escrow service not configured',
       });
     }
 
-    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    let body: any = {};
+    try {
+      body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    } catch {
+      return res.status(400).json({ error: 'Invalid JSON body.' });
+    }
+    if (!body || typeof body !== 'object') {
+      return res.status(400).json({ error: 'Invalid request body.' });
+    }
+
     const action = body.action;
     const escrowPubkeyStr = kp.publicKey.toBase58();
     const treasuryAddress = process.env.VITE_TREASURY_WALLET?.trim() || DEFAULT_TREASURY;
@@ -322,6 +348,15 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
 
       if (!roomId || !winnerWallet || !amount || !hostDepositSig || !guestDepositSig) {
         return res.status(400).json({ error: 'Faltan parámetros requeridos para payout.' });
+      }
+      if (!isValidBase58Pubkey(winnerWallet)) {
+        return res.status(400).json({ error: 'winnerWallet inválida (Base58 requerido).' });
+      }
+      if (!isValidBase58Sig(hostDepositSig) || !isValidBase58Sig(guestDepositSig)) {
+        return res.status(400).json({ error: 'Formato de firma de depósito inválido (Base58 requerido).' });
+      }
+      if (tokenMint && tokenMint !== 'SOL' && !isValidBase58Pubkey(tokenMint)) {
+        return res.status(400).json({ error: 'tokenMint inválido (Base58 requerido).' });
       }
       if (hostDepositSig === guestDepositSig) {
         return res.status(400).json({ error: 'hostDepositSig y guestDepositSig deben ser distintos.' });
@@ -527,6 +562,15 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
       const { roomId, network, tokenMint, amount, hostWallet, hostDepositSig } = body;
       if (!roomId || !hostWallet || !amount || !hostDepositSig) {
         return res.status(400).json({ error: 'Faltan parámetros requeridos para refund.' });
+      }
+      if (!isValidBase58Pubkey(hostWallet)) {
+        return res.status(400).json({ error: 'hostWallet inválida (Base58 requerido).' });
+      }
+      if (!isValidBase58Sig(hostDepositSig)) {
+        return res.status(400).json({ error: 'hostDepositSig inválida (Base58 requerido).' });
+      }
+      if (tokenMint && tokenMint !== 'SOL' && !isValidBase58Pubkey(tokenMint)) {
+        return res.status(400).json({ error: 'tokenMint inválido (Base58 requerido).' });
       }
       if (usedDepositSigs.has(hostDepositSig)) {
         return res.status(409).json({
