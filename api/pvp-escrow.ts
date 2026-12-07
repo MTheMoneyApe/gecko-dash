@@ -14,11 +14,67 @@ import {
   createTransferCheckedInstruction,
   getAssociatedTokenAddressSync,
 } from '@solana/spl-token';
-import bs58 from 'bs58';
+
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const BASE58_MAP = new Map<string, number>(
+  Array.from(BASE58_ALPHABET).map((ch, idx) => [ch, idx])
+);
+
+export function decodeBase58(input: string): Uint8Array {
+  if (!input || typeof input !== 'string') {
+    throw new Error('Invalid Base58 input');
+  }
+  const bytes: number[] = [0];
+  for (let i = 0; i < input.length; i++) {
+    const val = BASE58_MAP.get(input[i]);
+    if (val === undefined) {
+      throw new Error(`Invalid Base58 character: ${input[i]}`);
+    }
+    let carry = val;
+    for (let j = 0; j < bytes.length; j++) {
+      carry += bytes[j] * 58;
+      bytes[j] = carry & 0xff;
+      carry >>= 8;
+    }
+    while (carry > 0) {
+      bytes.push(carry & 0xff);
+      carry >>= 8;
+    }
+  }
+  for (let i = 0; i < input.length && input[i] === '1'; i++) {
+    bytes.push(0);
+  }
+  return Uint8Array.from(bytes.reverse());
+}
+
+export function encodeBase58(bytes: Uint8Array): string {
+  if (bytes.length === 0) return '';
+  const digits: number[] = [0];
+  for (let i = 0; i < bytes.length; i++) {
+    let carry = bytes[i];
+    for (let j = 0; j < digits.length; j++) {
+      carry += digits[j] << 8;
+      digits[j] = carry % 58;
+      carry = (carry / 58) | 0;
+    }
+    while (carry > 0) {
+      digits.push(carry % 58);
+      carry = (carry / 58) | 0;
+    }
+  }
+  let out = '';
+  for (let i = 0; i < bytes.length && bytes[i] === 0; i++) {
+    out += '1';
+  }
+  for (let i = digits.length - 1; i >= 0; i--) {
+    out += BASE58_ALPHABET[digits[i]];
+  }
+  return out;
+}
 
 const DEFAULT_TREASURY = 'BS51qs912q5bBP22QGbCVRzJkYhc5brkQ2WhnAsx97kn';
 const NATIVE_SOL_MINT = 'So11111111111111111111111111111111111111112';
-const MEMO_PROGRAM_ID = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
+const MEMO_PROGRAM_ID_STR = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
 const PLATFORM_FEE_BPS = 500; // 5%
 const MAX_DEPOSIT_AGE_SECONDS = 900; // 15 minutes
 
@@ -57,7 +113,7 @@ function defaultGetEscrowKeypair(): Keypair | null {
       const arr = JSON.parse(raw) as number[];
       return Keypair.fromSecretKey(Uint8Array.from(arr));
     }
-    return Keypair.fromSecretKey(bs58.decode(raw));
+    return Keypair.fromSecretKey(decodeBase58(raw));
   } catch {
     return null;
   }
@@ -431,7 +487,7 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
           ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 }),
           new TransactionInstruction({
             keys: [],
-            programId: MEMO_PROGRAM_ID,
+            programId: new PublicKey(MEMO_PROGRAM_ID_STR),
             data: Buffer.from(
               `gecko-escrow:${roomKey}:${hostDepositSig.slice(0, 16)}:${guestDepositSig.slice(0, 16)}`,
               'utf8'
@@ -624,7 +680,7 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
           ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 }),
           new TransactionInstruction({
             keys: [],
-            programId: MEMO_PROGRAM_ID,
+            programId: new PublicKey(MEMO_PROGRAM_ID_STR),
             data: Buffer.from(`gecko-refund:${roomKey}:${hostDepositSig.slice(0, 16)}`, 'utf8'),
           })
         );
