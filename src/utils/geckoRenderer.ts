@@ -30,196 +30,220 @@ export interface GeckoSkin {
   hasElectricStripes?: boolean;
 }
 
+const OUTLINE = '#090D16';
+
 export const GECKO_SKINS: Record<GeckoSkinKey, GeckoSkin> = {
+  // 1. Rookie House Gecko (/pfp.png): lime-green skin, orange spots, teal/purple jacket, cyan-purple cap, pink-orange Pit Vipers
   rookie_house: {
     id: 'rookie_house',
-    skin: '#22c55e',
-    skinDark: '#15803d',
-    belly: '#bbf7d0',
-    spots: '#f97316',
-    jacketPrimary: '#0891b2',
-    jacketTrim: '#9333ea',
-    sneakerMain: '#0f172a',
-    sneakerSole: '#22c55e',
-    wristband: '#22d3ee',
-    visorFrame: '#0f172a',
-    visorLens: '#38bdf8',
-    headgear: 'none',
+    skin: '#4ADE80',
+    skinDark: '#16A34A',
+    belly: '#BEF264',
+    spots: '#F97316',
+    jacketPrimary: '#0D9488',
+    jacketTrim: '#9333EA',
+    sneakerMain: '#0F172A',
+    sneakerSole: '#2DD4BF',
+    wristband: '#22D3EE',
+    visorFrame: '#EC4899',
+    visorLens: '#F97316',
+    headgear: 'urban_cap',
+    headgearColor: '#2DD4BF',
+    headgearAccent: '#A855F7',
   },
   rookie: {
     id: 'rookie_house',
-    skin: '#22c55e',
-    skinDark: '#15803d',
-    belly: '#bbf7d0',
-    spots: '#f97316',
-    jacketPrimary: '#0891b2',
-    jacketTrim: '#9333ea',
-    sneakerMain: '#0f172a',
-    sneakerSole: '#22c55e',
-    wristband: '#22d3ee',
-    visorFrame: '#0f172a',
-    visorLens: '#38bdf8',
-    headgear: 'none',
+    skin: '#4ADE80',
+    skinDark: '#16A34A',
+    belly: '#BEF264',
+    spots: '#F97316',
+    jacketPrimary: '#0D9488',
+    jacketTrim: '#9333EA',
+    sneakerMain: '#0F172A',
+    sneakerSole: '#2DD4BF',
+    wristband: '#22D3EE',
+    visorFrame: '#EC4899',
+    visorLens: '#F97316',
+    headgear: 'urban_cap',
+    headgearColor: '#2DD4BF',
+    headgearAccent: '#A855F7',
   },
+  // 2. El Flow Caribeño (/geckos/flow-caribeno.png): tropical green, yellow-green belly, orange-gold spots, Hawaiian shirt, straw fedora, pink-cyan Pit Vipers
   flow_caribeno: {
     id: 'flow_caribeno',
-    skin: '#f59e0b',
-    skinDark: '#b45309',
-    belly: '#fef08a',
-    spots: '#14b8a6',
-    jacketPrimary: '#0d9488',
-    jacketTrim: '#facc15',
-    sneakerMain: '#1e293b',
-    sneakerSole: '#2dd4bf',
-    wristband: '#facc15',
-    visorFrame: '#ec4899',
-    visorLens: '#22d3ee',
+    skin: '#22C55E',
+    skinDark: '#15803D',
+    belly: '#FEF08A',
+    spots: '#F59E0B',
+    jacketPrimary: '#EA580C',
+    jacketTrim: '#FACC15',
+    sneakerMain: '#1E293B',
+    sneakerSole: '#2DD4BF',
+    wristband: '#FACC15',
+    visorFrame: '#EC4899',
+    visorLens: '#22D3EE',
     headgear: 'fedora',
-    headgearColor: '#fef3c7',
-    headgearAccent: '#14b8a6',
+    headgearColor: '#FDE68A',
+    headgearAccent: '#EC4899',
   },
   caribeno: {
     id: 'flow_caribeno',
-    skin: '#f59e0b',
-    skinDark: '#b45309',
-    belly: '#fef08a',
-    spots: '#14b8a6',
-    jacketPrimary: '#0d9488',
-    jacketTrim: '#facc15',
-    sneakerMain: '#1e293b',
-    sneakerSole: '#2dd4bf',
-    wristband: '#facc15',
-    visorFrame: '#ec4899',
-    visorLens: '#22d3ee',
+    skin: '#22C55E',
+    skinDark: '#15803D',
+    belly: '#FEF08A',
+    spots: '#F59E0B',
+    jacketPrimary: '#EA580C',
+    jacketTrim: '#FACC15',
+    sneakerMain: '#1E293B',
+    sneakerSole: '#2DD4BF',
+    wristband: '#FACC15',
+    visorFrame: '#EC4899',
+    visorLens: '#22D3EE',
     headgear: 'fedora',
-    headgearColor: '#fef3c7',
-    headgearAccent: '#14b8a6',
+    headgearColor: '#FDE68A',
+    headgearAccent: '#EC4899',
   },
+  // 3. Selva Striker (/geckos/selva-striker.png): olive-jungle green, pale lime belly, amber spots, camo vest & bandana, green-orange Pit Vipers
   selva_striker: {
     id: 'selva_striker',
-    skin: '#10b981',
-    skinDark: '#065f46',
-    belly: '#d9f99d',
-    spots: '#a3e635',
-    jacketPrimary: '#14532d',
-    jacketTrim: '#a3e635',
-    sneakerMain: '#052e16',
-    sneakerSole: '#bef264',
-    wristband: '#a3e635',
-    visorFrame: '#22c55e',
-    visorLens: '#fde047',
-    headgear: 'none',
+    skin: '#65A30D',
+    skinDark: '#3F6212',
+    belly: '#D9F99D',
+    spots: '#F59E0B',
+    jacketPrimary: '#365314',
+    jacketTrim: '#84CC16',
+    sneakerMain: '#1A2E05',
+    sneakerSole: '#BEF264',
+    wristband: '#A3E635',
+    visorFrame: '#22C55E',
+    visorLens: '#F97316',
+    headgear: 'urban_cap',
+    headgearColor: '#3F6212',
+    headgearAccent: '#84CC16',
     hasElectricStripes: true,
   },
   selva: {
     id: 'selva_striker',
-    skin: '#10b981',
-    skinDark: '#065f46',
-    belly: '#d9f99d',
-    spots: '#a3e635',
-    jacketPrimary: '#14532d',
-    jacketTrim: '#a3e635',
-    sneakerMain: '#052e16',
-    sneakerSole: '#bef264',
-    wristband: '#a3e635',
-    visorFrame: '#22c55e',
-    visorLens: '#fde047',
-    headgear: 'none',
+    skin: '#65A30D',
+    skinDark: '#3F6212',
+    belly: '#D9F99D',
+    spots: '#F59E0B',
+    jacketPrimary: '#365314',
+    jacketTrim: '#84CC16',
+    sneakerMain: '#1A2E05',
+    sneakerSole: '#BEF264',
+    wristband: '#A3E635',
+    visorFrame: '#22C55E',
+    visorLens: '#F97316',
+    headgear: 'urban_cap',
+    headgearColor: '#3F6212',
+    headgearAccent: '#84CC16',
     hasElectricStripes: true,
   },
+  // 4. Tarentola Rooftop (/geckos/tarentola-rooftop.png): sandy taupe-olive, cream belly, dark brown spots, charcoal beanie, brown-white skate jacket, lime-cyan Pit Vipers
   tarentola_rooftop: {
     id: 'tarentola_rooftop',
-    skin: '#7e22ce',
-    skinDark: '#4c1d95',
-    belly: '#e9d5ff',
-    spots: '#ec4899',
-    jacketPrimary: '#1e1b4b',
-    jacketTrim: '#ec4899',
-    sneakerMain: '#090d16',
-    sneakerSole: '#f472b6',
-    wristband: '#f472b6',
-    visorFrame: '#a855f7',
-    visorLens: '#4ade80',
+    skin: '#A8A29E',
+    skinDark: '#57534E',
+    belly: '#E7E5E4',
+    spots: '#44403C',
+    jacketPrimary: '#57534E',
+    jacketTrim: '#F8FAFC',
+    sneakerMain: '#18181B',
+    sneakerSole: '#84CC16',
+    wristband: '#84CC16',
+    visorFrame: '#84CC16',
+    visorLens: '#22D3EE',
     headgear: 'urban_cap',
-    headgearColor: '#3b0764',
-    headgearAccent: '#ec4899',
+    headgearColor: '#27272A',
+    headgearAccent: '#84CC16',
   },
   rooftop: {
     id: 'tarentola_rooftop',
-    skin: '#7e22ce',
-    skinDark: '#4c1d95',
-    belly: '#e9d5ff',
-    spots: '#ec4899',
-    jacketPrimary: '#1e1b4b',
-    jacketTrim: '#ec4899',
-    sneakerMain: '#090d16',
-    sneakerSole: '#f472b6',
-    wristband: '#f472b6',
-    visorFrame: '#a855f7',
-    visorLens: '#4ade80',
+    skin: '#A8A29E',
+    skinDark: '#57534E',
+    belly: '#E7E5E4',
+    spots: '#44403C',
+    jacketPrimary: '#57534E',
+    jacketTrim: '#F8FAFC',
+    sneakerMain: '#18181B',
+    sneakerSole: '#84CC16',
+    wristband: '#84CC16',
+    visorFrame: '#84CC16',
+    visorLens: '#22D3EE',
     headgear: 'urban_cap',
-    headgearColor: '#3b0764',
-    headgearAccent: '#ec4899',
+    headgearColor: '#27272A',
+    headgearAccent: '#84CC16',
   },
+  // 5. Cóndor Andino (/geckos/condor-andino.png): emerald-jade skin, bright lime belly, Andean chullo, dark feather poncho, sunset purple-gold Pit Vipers
   condor_andino: {
     id: 'condor_andino',
-    skin: '#94a3b8',
-    skinDark: '#475569',
-    belly: '#e0f2fe',
-    spots: '#38bdf8',
-    jacketPrimary: '#0369a1',
-    jacketTrim: '#facc15',
-    sneakerMain: '#0f172a',
-    sneakerSole: '#facc15',
-    wristband: '#facc15',
-    visorFrame: '#facc15',
-    visorLens: '#38bdf8',
-    headgear: 'none',
+    skin: '#10B981',
+    skinDark: '#047857',
+    belly: '#86EFAC',
+    spots: '#065F46',
+    jacketPrimary: '#1E293B',
+    jacketTrim: '#F59E0B',
+    sneakerMain: '#0F172A',
+    sneakerSole: '#FACC15',
+    wristband: '#FACC15',
+    visorFrame: '#A855F7',
+    visorLens: '#FACC15',
+    headgear: 'urban_cap',
+    headgearColor: '#DC2626',
+    headgearAccent: '#F59E0B',
   },
   andino: {
     id: 'condor_andino',
-    skin: '#94a3b8',
-    skinDark: '#475569',
-    belly: '#e0f2fe',
-    spots: '#38bdf8',
-    jacketPrimary: '#0369a1',
-    jacketTrim: '#facc15',
-    sneakerMain: '#0f172a',
-    sneakerSole: '#facc15',
-    wristband: '#facc15',
-    visorFrame: '#facc15',
-    visorLens: '#38bdf8',
-    headgear: 'none',
+    skin: '#10B981',
+    skinDark: '#047857',
+    belly: '#86EFAC',
+    spots: '#065F46',
+    jacketPrimary: '#1E293B',
+    jacketTrim: '#F59E0B',
+    sneakerMain: '#0F172A',
+    sneakerSole: '#FACC15',
+    wristband: '#FACC15',
+    visorFrame: '#A855F7',
+    visorLens: '#FACC15',
+    headgear: 'urban_cap',
+    headgearColor: '#DC2626',
+    headgearAccent: '#F59E0B',
   },
+  // 6. Bangkok Tokay (/geckos/bangkok-tokay.png): Tokay slate-blue skin, cyan belly, bright orange-red spots, black neon hoodie, purple headband, pink-magenta Pit Vipers
   bangkok_tokay: {
     id: 'bangkok_tokay',
-    skin: '#2563eb',
-    skinDark: '#1e3a8a',
-    belly: '#bfdbfe',
-    spots: '#fb923c',
-    jacketPrimary: '#090d16',
-    jacketTrim: '#fb923c',
-    sneakerMain: '#1e293b',
-    sneakerSole: '#fb923c',
-    wristband: '#fb923c',
-    visorFrame: '#06b6d4',
-    visorLens: '#f43f5e',
-    headgear: 'none',
+    skin: '#38BDF8',
+    skinDark: '#0284C7',
+    belly: '#BAE6FD',
+    spots: '#F97316',
+    jacketPrimary: '#111827',
+    jacketTrim: '#22D3EE',
+    sneakerMain: '#0F172A',
+    sneakerSole: '#EC4899',
+    wristband: '#22D3EE',
+    visorFrame: '#EC4899',
+    visorLens: '#C084FC',
+    headgear: 'urban_cap',
+    headgearColor: '#9333EA',
+    headgearAccent: '#22D3EE',
   },
   bangkok: {
     id: 'bangkok_tokay',
-    skin: '#2563eb',
-    skinDark: '#1e3a8a',
-    belly: '#bfdbfe',
-    spots: '#fb923c',
-    jacketPrimary: '#090d16',
-    jacketTrim: '#fb923c',
-    sneakerMain: '#1e293b',
-    sneakerSole: '#fb923c',
-    wristband: '#fb923c',
-    visorFrame: '#06b6d4',
-    visorLens: '#f43f5e',
-    headgear: 'none',
+    skin: '#38BDF8',
+    skinDark: '#0284C7',
+    belly: '#BAE6FD',
+    spots: '#F97316',
+    jacketPrimary: '#111827',
+    jacketTrim: '#22D3EE',
+    sneakerMain: '#0F172A',
+    sneakerSole: '#EC4899',
+    wristband: '#22D3EE',
+    visorFrame: '#EC4899',
+    visorLens: '#C084FC',
+    headgear: 'urban_cap',
+    headgearColor: '#9333EA',
+    headgearAccent: '#22D3EE',
   },
 };
 
@@ -232,6 +256,8 @@ export interface DrawAnimatedGeckoOptions {
   timeMs?: number;
   animFrame?: number;
   speedRatio?: number;
+  runPhase?: number;
+  phaseOffset?: number;
   state?: GeckoAnimState;
   driftDir?: -1 | 0 | 1;
   hasShield?: boolean;
@@ -239,7 +265,28 @@ export interface DrawAnimatedGeckoOptions {
   equippedCollectibleId?: CollectibleId | null;
 }
 
-function drawLimbSegment(
+function pxRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  fill: string,
+  outline = true
+) {
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  const rw = Math.round(w);
+  const rh = Math.round(h);
+  if (outline) {
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(rx - 2, ry - 2, rw + 4, rh + 4);
+  }
+  ctx.fillStyle = fill;
+  ctx.fillRect(rx, ry, rw, rh);
+}
+
+function drawPixelSegment(
   ctx: CanvasRenderingContext2D,
   x1: number,
   y1: number,
@@ -248,12 +295,22 @@ function drawLimbSegment(
   width: number,
   color: string
 ) {
+  // 2px dark pixel-art outline pass
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = width + 4;
+  ctx.lineCap = 'square';
+  ctx.beginPath();
+  ctx.moveTo(Math.round(x1), Math.round(y1));
+  ctx.lineTo(Math.round(x2), Math.round(y2));
+  ctx.stroke();
+
+  // Inner fill pass
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
-  ctx.lineCap = 'round';
+  ctx.lineCap = 'square';
   ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x2, y2);
+  ctx.moveTo(Math.round(x1), Math.round(y1));
+  ctx.lineTo(Math.round(x2), Math.round(y2));
   ctx.stroke();
 }
 
@@ -270,6 +327,8 @@ export function drawAnimatedGecko(
     timeMs,
     animFrame = 0,
     speedRatio = 1,
+    runPhase,
+    phaseOffset = 0,
     state = 'RUN',
     driftDir = 0,
     hasShield = false,
@@ -281,50 +340,56 @@ export function drawAnimatedGecko(
   const skin = GECKO_SKINS[skinKey] ?? GECKO_SKINS.rookie_house;
 
   const nowMs = typeof timeMs === 'number' ? timeMs : animFrame * 65;
-  const clampedSpeed = Math.max(0.2, Math.min(1.8, speedRatio));
+  const clampedSpeed = Math.max(0.2, Math.min(2.2, speedRatio));
 
-  // 8-phase gait cycle (0..8 continuous)
-  const rate =
-    state === 'IDLE'
-      ? 0.0045
-      : state === 'WIN'
-      ? 0.009
-      : state === 'NITRO'
-      ? 0.022
-      : 0.013 * clampedSpeed;
-  const cycle8 = ((nowMs * rate) % 8 + 8) % 8;
-  const phaseRad = (cycle8 / 8) * Math.PI * 2;
+  // Synchronize gait phase with real speed when runPhase is supplied
+  let phaseRad: number;
+  if (typeof runPhase === 'number' && (state === 'RUN' || state === 'NITRO' || state === 'DRIFT')) {
+    phaseRad = runPhase + phaseOffset;
+  } else {
+    const rate =
+      state === 'IDLE'
+        ? 0.0045
+        : state === 'WIN'
+        ? 0.009
+        : state === 'NITRO'
+        ? 0.022
+        : 0.013 * clampedSpeed;
+    const cycle8 = ((nowMs * rate) % 8 + 8) % 8;
+    phaseRad = (cycle8 / 8) * Math.PI * 2 + phaseOffset;
+  }
 
   // Periodic eye blink (~every 3.2s for 140ms)
-  const blinkMod = nowMs % 3200;
+  const blinkMod = (nowMs + phaseOffset * 400) % 3200;
   const isBlinking = blinkMod > 3060 || state === 'HIT';
 
-  // Vertical bounce & forward torso lean
+  // Vertical bounce & forward sprint torso lean (~12 deg normal, ~18 deg Nitro)
   let bobY = 0;
   let torsoLeanRad = 0;
 
   if (state === 'IDLE') {
-    bobY = Math.sin(phaseRad) * 2.2;
-    torsoLeanRad = 0.05;
+    bobY = Math.sin(phaseRad) * 1.8;
+    torsoLeanRad = 0.04;
   } else if (state === 'RUN') {
-    bobY = -Math.abs(Math.sin(phaseRad)) * 3.2;
+    bobY = -Math.abs(Math.sin(phaseRad)) * 3.0;
     torsoLeanRad = (12 * Math.PI) / 180; // ~12 deg forward
   } else if (state === 'NITRO') {
     bobY = -Math.abs(Math.sin(phaseRad)) * 2.4;
-    torsoLeanRad = (24 * Math.PI) / 180; // ~24 deg aggressive sprint
+    torsoLeanRad = (18 * Math.PI) / 180; // ~18 deg Nitro sprint lean
   } else if (state === 'DRIFT') {
-    bobY = -4;
-    torsoLeanRad = (14 * Math.PI) / 180 + driftDir * 0.14;
+    bobY = -3;
+    torsoLeanRad = (13 * Math.PI) / 180 + driftDir * 0.14;
   } else if (state === 'HIT') {
     bobY = Math.sin(nowMs * 0.03) * 3;
     torsoLeanRad = -0.22;
   } else if (state === 'WIN') {
-    bobY = -Math.abs(Math.sin(phaseRad)) * 8;
+    bobY = -Math.abs(Math.sin(phaseRad)) * 7;
     torsoLeanRad = -0.05;
   }
 
   ctx.save();
-  ctx.translate(x, y + bobY);
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(Math.round(x), Math.round(y + bobY));
   ctx.scale(scale, scale);
 
   if (state === 'HIT') {
@@ -333,71 +398,54 @@ export function drawAnimatedGecko(
 
   // Ground shadow
   ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
-  ctx.beginPath();
-  ctx.ellipse(0, 21 - bobY * 0.5, 16, 4.5, 0, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillRect(-15, Math.round(19 - bobY * 0.5), 30, 5);
 
   // Magnet & Shield auras
   if (hasMagnet) {
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 25, 24, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.strokeRect(-24, -24, 48, 48);
   }
   if (hasShield) {
-    ctx.fillStyle = 'rgba(34, 197, 94, 0.18)';
-    ctx.strokeStyle = '#22c55e';
+    ctx.fillStyle = 'rgba(34, 197, 94, 0.16)';
+    ctx.strokeStyle = '#22C55E';
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 27, 26, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    ctx.fillRect(-26, -26, 52, 52);
+    ctx.strokeRect(-26, -26, 52, 52);
   }
 
-  // Nitro sprint trail
+  // Nitro sprint trail (pixelated 16-bit flame)
   if (state === 'NITRO') {
-    const flamePulse = (Math.floor(cycle8) % 2 === 0 ? 1 : 0.75);
-    ctx.fillStyle = 'rgba(34, 197, 94, 0.75)';
-    ctx.beginPath();
-    ctx.moveTo(-12, 0);
-    ctx.lineTo(-34 * flamePulse, -6);
-    ctx.lineTo(-27 * flamePulse, 1);
-    ctx.lineTo(-36 * flamePulse, 6);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath();
-    ctx.moveTo(-12, 1);
-    ctx.lineTo(-23 * flamePulse, -2);
-    ctx.lineTo(-21 * flamePulse, 4);
-    ctx.closePath();
-    ctx.fill();
+    const flamePulse = Math.floor(phaseRad * 2) % 2 === 0 ? 1 : 0.75;
+    ctx.fillStyle = '#22C55E';
+    ctx.fillRect(-34 * flamePulse, -4, 22 * flamePulse, 4);
+    ctx.fillRect(-28 * flamePulse, 1, 16 * flamePulse, 4);
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(-22 * flamePulse, -2, 12 * flamePulse, 4);
   }
 
   // Pivot around hip center (0, 6)
   ctx.save();
   ctx.translate(0, 6);
 
-  // 1. ARTICULATED 4-SEGMENT TAIL (secondary sinusoidal physics)
+  // 1. ARTICULATED 4-SEGMENT PIXEL TAIL
   const tailFreq = state === 'NITRO' ? 0.024 : 0.011 * clampedSpeed;
-  const tailAmp = state === 'NITRO' ? 2.4 : state === 'IDLE' ? 3.5 : 5.2;
-  const tailStretch = state === 'NITRO' ? 1.32 : 1.0;
+  const tailAmp = state === 'NITRO' ? 2.2 : state === 'IDLE' ? 3.0 : 4.5;
+  const tailStretch = state === 'NITRO' ? 1.28 : 1.0;
 
   let tx = -6;
   let ty = 1;
-  const segLens = [7 * tailStretch, 7 * tailStretch, 6.5 * tailStretch, 6 * tailStretch];
-  const segWidths = [6, 4.8, 3.6, 2.2];
+  const segLens = [7 * tailStretch, 7 * tailStretch, 6 * tailStretch, 5.5 * tailStretch];
+  const segWidths = [6, 5, 4, 2];
 
   for (let i = 0; i < 4; i++) {
     const wave =
       state === 'NITRO'
-        ? Math.sin(nowMs * tailFreq - i * 0.7) * (tailAmp * 0.45)
-        : Math.sin(nowMs * tailFreq - i * 0.9) * (tailAmp * (0.45 + i * 0.2));
+        ? Math.sin(nowMs * tailFreq + phaseOffset - i * 0.7) * (tailAmp * 0.45)
+        : Math.sin(nowMs * tailFreq + phaseOffset - i * 0.9) * (tailAmp * (0.45 + i * 0.2));
     const nx = tx - segLens[i];
-    const ny = ty + (state === 'NITRO' ? wave * 0.45 : -1.2 + wave);
-    drawLimbSegment(
+    const ny = ty + (state === 'NITRO' ? wave * 0.45 : -1 + wave);
+    drawPixelSegment(
       ctx,
       tx,
       ty,
@@ -408,17 +456,17 @@ export function drawAnimatedGecko(
     );
     if (i === 1 || i === 2) {
       ctx.fillStyle = skin.spots;
-      ctx.fillRect((tx + nx) * 0.5 - 1, (ty + ny) * 0.5 - 1, 2.2, 2.2);
+      ctx.fillRect(Math.round((tx + nx) * 0.5 - 1), Math.round((ty + ny) * 0.5 - 1), 2, 2);
     }
     tx = nx;
     ty = ny;
   }
 
-  // Helper to draw an articulated leg + high-top sneaker + ground-contact sparks
+  // 2. ARTICULATED PIXEL LEGS & HIGH-TOP SNEAKERS
   const drawLeg = (legPhase: number, isBack: boolean) => {
-    const stride = state === 'IDLE' ? 0.15 : state === 'WIN' ? 0.25 : 1.0;
-    const hipAngle = Math.sin(legPhase) * 0.72 * stride;
-    const kneeBend = Math.max(0.15, (1 - Math.cos(legPhase)) * 0.65 * stride);
+    const stride = state === 'IDLE' ? 0.14 : state === 'WIN' ? 0.22 : 1.05;
+    const hipAngle = Math.sin(legPhase) * 0.78 * stride;
+    const kneeBend = Math.max(0.18, (1 - Math.cos(legPhase)) * 0.68 * stride);
 
     const hipX = isBack ? -2 : 2;
     const hipY = 1;
@@ -433,60 +481,55 @@ export function drawAnimatedGecko(
     const ankleY = kneeY + Math.cos(shinAngle) * shinLen;
 
     const legColor = isBack ? skin.skinDark : skin.skin;
-    drawLimbSegment(ctx, hipX, hipY, kneeX, kneeY, 4.2, legColor);
-    drawLimbSegment(ctx, kneeX, kneeY, ankleX, ankleY, 3.6, legColor);
+    drawPixelSegment(ctx, hipX, hipY, kneeX, kneeY, 4, legColor);
+    drawPixelSegment(ctx, kneeX, kneeY, ankleX, ankleY, 3, legColor);
 
-    // High-top sneaker
+    // High-top sneaker with 2px dark outline
     ctx.save();
-    ctx.translate(ankleX, ankleY);
-    ctx.rotate(-shinAngle * 0.25);
-    ctx.fillStyle = skin.sneakerMain;
-    ctx.fillRect(-3.5, -2, 8.5, 4.5);
+    ctx.translate(Math.round(ankleX), Math.round(ankleY));
+    ctx.rotate(-shinAngle * 0.22);
+    pxRect(ctx, -3, -2, 8, 5, skin.sneakerMain, true);
     ctx.fillStyle = skin.sneakerSole;
-    ctx.fillRect(-3.5, 2.2, 9.2, 1.8);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(1.5, -1, 2.2, 1.5);
+    ctx.fillRect(-3, 2, 9, 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(1, -1, 3, 2);
 
-    // Ground contact sparks when sole hits lowest point in RUN/NITRO
+    // Ground contact sparks
     const isGroundContact =
       (state === 'RUN' || state === 'NITRO') &&
-      ankleY > 12.2 &&
-      Math.cos(legPhase) > 0.45;
+      ankleY > 11.8 &&
+      Math.cos(legPhase) > 0.4;
     if (isGroundContact) {
-      ctx.fillStyle = state === 'NITRO' ? '#22c55e' : '#facc15';
-      ctx.fillRect(-5, 3, 2.5, 2);
-      ctx.fillRect(-8, 1.5, 2, 1.5);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-6.5, 3.5, 1.5, 1.5);
+      ctx.fillStyle = state === 'NITRO' ? '#22C55E' : '#FACC15';
+      ctx.fillRect(-6, 3, 3, 2);
+      ctx.fillRect(-9, 1, 2, 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(-7, 3, 2, 2);
     }
     ctx.restore();
   };
 
-  // Back leg behind torso
   drawLeg(phaseRad + Math.PI, true);
 
-  // Rotate torso & upper body
+  // Rotate torso & upper body forward
   ctx.save();
   ctx.rotate(torsoLeanRad);
 
-  // Optional Solana Jet-Pack behind torso
   if (equippedCollectibleId === 'solana_jetpack') {
-    ctx.fillStyle = '#9333ea';
-    ctx.fillRect(-10, -14, 6, 11);
-    ctx.fillStyle = '#22c55e';
+    pxRect(ctx, -10, -14, 6, 11, '#9333EA', true);
+    ctx.fillStyle = '#22C55E';
     ctx.fillRect(-9, -12, 3, 4);
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = '#FACC15';
     ctx.fillRect(-9, -3, 4, 3);
   }
 
-  // Back arm behind torso
   const drawArm = (armPhase: number, isBack: boolean) => {
     const swing =
       state === 'IDLE'
-        ? Math.sin(armPhase) * 0.15
+        ? Math.sin(armPhase) * 0.14
         : state === 'WIN'
         ? -2.3 + Math.sin(armPhase * 2) * 0.25
-        : Math.sin(armPhase) * 0.85;
+        : Math.sin(armPhase) * 0.88;
     const shX = isBack ? 3 : -1;
     const shY = -12;
     const upperLen = 6.5;
@@ -497,160 +540,138 @@ export function drawAnimatedGecko(
     const handY = elbowY + Math.cos(swing + 0.55) * foreLen;
 
     const armColor = isBack ? skin.skinDark : skin.skin;
-    drawLimbSegment(ctx, shX, shY, elbowX, elbowY, 3.2, armColor);
-    drawLimbSegment(ctx, elbowX, elbowY, handX, handY, 2.8, armColor);
+    drawPixelSegment(ctx, shX, shY, elbowX, elbowY, 3, armColor);
+    drawPixelSegment(ctx, elbowX, elbowY, handX, handY, 3, armColor);
 
-    // Neon wristband
-    ctx.fillStyle = skin.wristband;
-    ctx.fillRect(handX - 2, handY - 2, 3.6, 3.2);
+    pxRect(ctx, handX - 2, handY - 2, 4, 3, skin.wristband, true);
 
-    // Diamond Hands Gloves if equipped
     if (equippedCollectibleId === 'diamond_hands_gloves') {
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(handX - 2.2, handY - 1.5, 4.2, 4);
+      pxRect(ctx, handX - 2, handY - 2, 4, 4, '#38BDF8', true);
     }
   };
 
   drawArm(phaseRad, true);
 
-  // 2. TORSO WITH SPORTY JACKET
-  ctx.fillStyle = skin.jacketPrimary;
-  ctx.beginPath();
-  ctx.roundRect(-6.5, -14.5, 13, 15.5, 3.5);
-  ctx.fill();
-
-  // Jacket collar & stripe trim
+  // 3. TORSO WITH 16-BIT JACKET & 2px OUTLINE
+  pxRect(ctx, -6, -14, 13, 15, skin.jacketPrimary, true);
   ctx.fillStyle = skin.jacketTrim;
-  ctx.fillRect(-2, -14.5, 4.5, 15);
-  ctx.fillRect(-6.5, -15, 13, 2.5);
-
-  // Belly peek / zipper
+  ctx.fillRect(-2, -14, 4, 15);
+  ctx.fillRect(-6, -14, 13, 3);
   ctx.fillStyle = skin.belly;
-  ctx.fillRect(0.5, -12, 2, 11);
+  ctx.fillRect(1, -11, 2, 10);
 
-  // Electric stripes for Selva Striker
   if (skin.hasElectricStripes) {
-    ctx.fillStyle = '#bef264';
-    ctx.fillRect(-5.5, -10, 3, 2);
-    ctx.fillRect(-5.5, -5, 3, 2);
+    ctx.fillStyle = '#BEF264';
+    ctx.fillRect(-5, -10, 3, 2);
+    ctx.fillRect(-5, -5, 3, 2);
   }
 
-  // Neon Cyber-Scarf if equipped
   if (equippedCollectibleId === 'neon_cyber_scarf') {
-    ctx.fillStyle = '#22d3ee';
-    ctx.fillRect(-7, -15.5, 14, 3.5);
-    ctx.fillRect(-13, -14, 7, 3);
+    pxRect(ctx, -7, -15, 14, 3, '#22D3EE', true);
+    pxRect(ctx, -13, -14, 7, 3, '#22D3EE', true);
   }
 
-  // 3. EXPRESSIVE HEAD & EQUIPMENT SLOTS
+  // 4. REAL GECKO HEAD SILHOUETTE (bulging top eyes, elongated snout, nostrils & smile)
   ctx.save();
-  ctx.translate(1.5, -19.5);
+  ctx.translate(1, -19);
   ctx.rotate(-torsoLeanRad * 0.35);
 
-  // Head base
+  // Cranium + Elongated Snout (2px outline)
+  pxRect(ctx, -8, -6, 15, 11, skin.skin, true);
+  pxRect(ctx, 5, -3, 10, 8, skin.skin, true);
+  // Seamless inner fill connecting cranium and snout
   ctx.fillStyle = skin.skin;
-  ctx.beginPath();
-  ctx.roundRect(-8, -7, 18, 12.5, 4.5);
-  ctx.fill();
+  ctx.fillRect(-7, -5, 14, 9);
+  ctx.fillRect(5, -2, 9, 6);
 
-  // Snout
-  ctx.fillStyle = skin.skin;
-  ctx.beginPath();
-  ctx.roundRect(6, -4.5, 7.5, 8.5, 3);
-  ctx.fill();
-
-  // Jaw / belly accent
+  // Lighter lower jaw / chin
   ctx.fillStyle = skin.belly;
-  ctx.fillRect(-4, 2.5, 15, 2.8);
+  ctx.fillRect(-4, 2, 18, 3);
 
-  // Head spots
+  // Sideways Gecko Smile & Nostrils
+  ctx.fillStyle = OUTLINE;
+  ctx.fillRect(3, 2, 10, 1); // mouth line
+  ctx.fillRect(2, 1, 2, 1);  // smile corner
+  ctx.fillRect(11, -2, 2, 2); // front nostril
+  ctx.fillRect(8, -2, 1, 1);  // rear nostril
+
+  // Characteristic PFP spots on cheek/crown
   ctx.fillStyle = skin.spots;
-  ctx.fillRect(-5.5, -5.5, 3, 2.5);
-  ctx.fillRect(-1.5, -6, 2.5, 2);
+  ctx.fillRect(-6, -4, 3, 2);
+  ctx.fillRect(-2, -5, 3, 2);
+  ctx.fillRect(-5, 0, 2, 2);
 
-  // Eyes (with periodic blink)
+  // Bulging Gecko Eyes positioned on top of head
+  pxRect(ctx, -1, -8, 6, 5, skin.skin, true);
+  pxRect(ctx, 6, -8, 5, 5, skin.skin, true);
+
   if (isBlinking) {
-    ctx.fillStyle = '#090d16';
-    ctx.fillRect(1, -2.5, 4.5, 1.5);
-    ctx.fillRect(7.5, -2.5, 4, 1.5);
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(0, -6, 4, 2);
+    ctx.fillRect(7, -6, 3, 2);
   } else {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(1, -4.2, 4.5, 4.2);
-    ctx.fillRect(7.5, -4.2, 4, 4.2);
-    ctx.fillStyle = '#090d16';
-    ctx.fillRect(3.2, -3.2, 2, 2.4);
-    ctx.fillRect(9.2, -3.2, 2, 2.4);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, -7, 4, 4);
+    ctx.fillRect(7, -7, 3, 4);
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(2, -6, 2, 3);
+    ctx.fillRect(8, -6, 2, 3);
   }
 
-  // Neon glasses / Visor (or Golden Pit Vipers if equipped)
+  // Pit Viper Neon Visor / Shades (or Golden Pit Vipers)
   if (equippedCollectibleId === 'golden_pit_vipers') {
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(0.5, -4.8, 12.5, 4.5);
-    ctx.fillStyle = '#090d16';
-    ctx.fillRect(1.5, -3.8, 4.2, 2.6);
-    ctx.fillRect(7.5, -3.8, 4.2, 2.6);
+    pxRect(ctx, -1, -7, 13, 4, '#FACC15', true);
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(0, -6, 4, 2);
+    ctx.fillRect(7, -6, 4, 2);
   } else {
-    ctx.strokeStyle = skin.visorFrame;
-    ctx.lineWidth = 1.4;
-    ctx.strokeRect(0.5, -4.6, 5.2, 4.6);
-    ctx.strokeRect(7, -4.6, 4.8, 4.6);
-    ctx.fillStyle = `${skin.visorLens}44`;
-    ctx.fillRect(0.8, -4.3, 4.6, 4);
-    ctx.fillRect(7.3, -4.3, 4.2, 4);
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(-1, -7, 13, 5);
+    ctx.fillStyle = skin.visorFrame;
+    ctx.fillRect(0, -6, 11, 1);
+    ctx.fillRect(0, -6, 1, 3);
+    ctx.fillRect(5, -6, 1, 2);
+    ctx.fillRect(10, -6, 1, 3);
+    ctx.fillStyle = skin.visorLens;
+    ctx.fillRect(1, -5, 4, 2);
+    ctx.fillRect(6, -5, 4, 2);
   }
 
-  // Headgear slot (positioned above eyes so face is never covered!)
+  // 5. HEADGEAR SLOT (above bulging eyes)
   if (equippedCollectibleId === 'la_familia_fedora') {
-    // Official La Familia Fedora (@LaFamilia_so) — crisp white fedora with dark ribbon
-    // Brim shadow / bottom edge
+    // Official La Familia Fedora (@LaFamilia_so) — crisp white fedora with dark ribbon & 2px outline
+    pxRect(ctx, -11, -11, 23, 2, '#E2E8F0', true);
     ctx.fillStyle = '#94A3B8';
-    ctx.fillRect(-11, -6.9, 23, 1);
-    // Main brim
-    ctx.fillStyle = '#E2E8F0';
-    ctx.fillRect(-11, -8.5, 23, 1.8);
-    // Brim highlight
+    ctx.fillRect(-11, -9, 23, 1);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(-10, -8.5, 21, 0.8);
-    // Crown main body
-    ctx.fillStyle = '#E2E8F0';
-    ctx.fillRect(-6.5, -14.5, 13, 6.2);
-    // Crown highlights
+    ctx.fillRect(-10, -11, 21, 1);
+    pxRect(ctx, -6, -17, 13, 6, '#E2E8F0', true);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(-5.5, -14.5, 10, 2);
-    // Crown crease shadow
+    ctx.fillRect(-5, -17, 10, 2);
     ctx.fillStyle = '#94A3B8';
-    ctx.fillRect(-2.5, -14.5, 5, 1);
-    // Dark hat ribbon
+    ctx.fillRect(-2, -17, 5, 1);
     ctx.fillStyle = '#0F172A';
-    ctx.fillRect(-6.5, -10.5, 13, 2);
+    ctx.fillRect(-6, -13, 13, 2);
   } else if (equippedCollectibleId === 'coingecko_crown') {
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath();
-    ctx.moveTo(-6, -7.2);
-    ctx.lineTo(-6, -13.5);
-    ctx.lineTo(-2, -10.2);
-    ctx.lineTo(1, -14.5);
-    ctx.lineTo(4, -10.2);
-    ctx.lineTo(8, -13.5);
-    ctx.lineTo(8, -7.2);
-    ctx.closePath();
-    ctx.fill();
+    pxRect(ctx, -5, -15, 12, 5, '#FACC15', true);
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(-3, -15, 2, 2);
+    ctx.fillRect(2, -15, 2, 2);
   } else if (skin.headgear === 'fedora') {
-    ctx.fillStyle = skin.headgearColor ?? '#fef3c7';
-    ctx.fillRect(-10, -8.2, 21, 2.2);
-    ctx.fillRect(-6, -13.8, 12, 5.8);
-    ctx.fillStyle = skin.headgearAccent ?? '#14b8a6';
-    ctx.fillRect(-6, -10.2, 12, 1.8);
+    pxRect(ctx, -10, -11, 21, 2, skin.headgearColor ?? '#FDE68A', true);
+    pxRect(ctx, -6, -16, 12, 5, skin.headgearColor ?? '#FDE68A', true);
+    ctx.fillStyle = skin.headgearAccent ?? '#EC4899';
+    ctx.fillRect(-6, -13, 12, 2);
   } else if (skin.headgear === 'urban_cap') {
-    ctx.fillStyle = skin.headgearColor ?? '#3b0764';
-    ctx.fillRect(-7.5, -11.5, 15, 4.8);
-    ctx.fillStyle = skin.headgearAccent ?? '#ec4899';
-    ctx.fillRect(2, -8.2, 10, 2);
+    pxRect(ctx, -8, -14, 15, 5, skin.headgearColor ?? '#2DD4BF', true);
+    ctx.fillStyle = skin.headgearAccent ?? '#A855F7';
+    ctx.fillRect(-11, -11, 8, 2); // backwards cap brim / trim
+    ctx.fillRect(-5, -14, 9, 2);
   }
 
   ctx.restore(); // end head
 
-  // Front arm in front of torso (opposite front leg)
+  // Front arm in front of torso
   drawArm(phaseRad + Math.PI, false);
 
   ctx.restore(); // end torso

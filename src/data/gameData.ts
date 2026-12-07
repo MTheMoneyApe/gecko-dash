@@ -186,6 +186,7 @@ export const GECKOS: Gecko[] = [
     traits: ['Starter', 'Balanced'],
     homeLandId: 'candy_street',
     ability: 'Equilibrado y confiable. Recibe XP x2 al entrenar en Candy Street.',
+    portrait: '/pfp.png',
     baseStats: {
       topSpeed: 50,
       nitroRegen: 50,

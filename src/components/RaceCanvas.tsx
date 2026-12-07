@@ -237,6 +237,17 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const [heldItem, setHeldItem] = useState<MysteryItem | null>(null);
   const [rouletteLabel, setRouletteLabel] = useState<string | null>(null);
   const [unlockedBanner, setUnlockedBanner] = useState<string | null>(null);
+  const [impactBanner, setImpactBanner] = useState<string | null>(null);
+  const impactTimerRef = useRef<number | null>(null);
+  const triggerImpactBanner = useCallback((rivalName: string) => {
+    setImpactBanner(`🎯 ¡IMPACTO A ${rivalName.toUpperCase()}! (-35 km/h)`);
+    if (impactTimerRef.current) {
+      window.clearTimeout(impactTimerRef.current);
+    }
+    impactTimerRef.current = window.setTimeout(() => {
+      setImpactBanner(null);
+    }, 2600);
+  }, []);
   const [pvpRivalScore, setPvpRivalScore] = useState<{
     distanceM: number;
     score: number;
@@ -296,6 +307,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     roadOffset: 0,
     bgOffset: 0,
     animFrame: 0,
+    runPhase: 0,
     obstacles: [] as Obstacle[],
     particles: [] as CandyParticle[],
     rivals: [] as AiRival[],
@@ -501,11 +513,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       onStreamEvent?.(`🎯 ${item.name} lanzado contra ${targetRival?.name ?? 'rival'}!`);
 
       if (item.id === 'red_candle_missile') {
+        const isTargetBehind = targetRival ? targetRival.distanceM < st.distanceM : false;
         st.projectiles.push({
-          x: 135,
+          x: isTargetBehind ? 95 : 135,
           y: st.y,
           lane: st.lane,
-          vx: 540,
+          vx: isTargetBehind ? -540 : 540,
           type: 'red_candle',
           targetRivalId: targetRival?.id,
           active: true,
@@ -533,13 +546,22 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             o.type === 'alpha_pod'
         );
         if (targetRival) {
+          const rvScreenX = Math.max(40, Math.min(CANVAS_W - 40, 115 + (targetRival.distanceM - st.distanceM) * 4.5));
+          st.shockwaves.push({
+            x: rvScreenX,
+            y: targetRival.y,
+            radius: 12,
+            maxRadius: 150,
+            alpha: 1,
+          });
           targetRival.slowTimer = 2.2;
           targetRival.spinTimer = 1.1;
           st.bonusScore += 180;
+          triggerImpactBanner(targetRival.name);
         }
       }
     },
-    [pvpMatch, onStreamEvent]
+    [pvpMatch, onStreamEvent, triggerImpactBanner]
   );
 
   const useHeldItem = useCallback(() => {
@@ -737,6 +759,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       roadOffset: 0,
       bgOffset: 0,
       animFrame: 0,
+      runPhase: 0,
       obstacles: [],
       particles: [],
       rivals,
@@ -1163,6 +1186,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         const speedKmh = Math.round(baseMps * 3.6);
         if (speedKmh > st.maxSpeedKmh) st.maxSpeedKmh = speedKmh;
+        st.runPhase += Math.max(0.1, baseMps / 3.4) * dt;
 
         st.distanceM += baseMps * dt;
         st.roadOffset = (st.roadOffset + baseMps * 7 * dt) % 64;
@@ -1330,7 +1354,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               .filter((r) => px + (r.distanceM - st.distanceM) * 4.5 > proj.x - 20)
               .sort((a, b) => a.distanceM - b.distanceM)[0];
           if (targetRival) {
-            proj.y += (targetRival.y - proj.y) * Math.min(1, 6 * dt);
+            const targetScreenX = px + (targetRival.distanceM - st.distanceM) * 4.5;
+            if (explicitTarget) {
+              proj.vx = targetScreenX < proj.x ? -560 : 560;
+            }
+            proj.y += (targetRival.y - proj.y) * Math.min(1, 8 * dt);
           }
           proj.x += proj.vx * dt;
 
@@ -1342,9 +1370,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               rv.spinTimer = 1.2;
               st.bonusScore += 220;
               soundEngine.playHit();
+              triggerImpactBanner(rv.name);
+              break;
             }
           }
-          if (proj.x > CANVAS_W + 40) proj.active = false;
+          if (proj.x < -40 || proj.x > CANVAS_W + 40) proj.active = false;
         }
         st.projectiles = st.projectiles.filter((p) => p.active);
 
@@ -1642,7 +1672,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
       // Draw AI / PvP Rivals
       const px = 115;
-      for (const rv of st.rivals) {
+      for (let rvIdx = 0; rvIdx < st.rivals.length; rvIdx++) {
+        const rv = st.rivals[rvIdx];
         const rvScreenX = px + (rv.distanceM - st.distanceM) * 4.5;
         if (rvScreenX > -70 && rvScreenX < CANVAS_W + 70) {
           const rvDrifting = Math.abs(LANE_Y[rv.lane] - rv.y) > 6;
@@ -1663,6 +1694,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             scale: 0.92,
             timeMs: now,
             speedRatio: rv.slowTimer > 0 ? 0.5 : 1.0,
+            runPhase: st.runPhase * (rv.slowTimer > 0 ? 0.55 : 0.94),
+            phaseOffset: (rvIdx + 1) * 1.37,
             state: rvState,
             driftDir: rvDriftDir,
           });
@@ -1702,6 +1735,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           scale: 1.05,
           timeMs: now,
           speedRatio: modifiers.speedMultiplier,
+          runPhase: st.runPhase,
+          phaseOffset: 0,
           state: playerState,
           driftDir: playerDriftDir,
           hasShield: st.hasShield,
@@ -1987,6 +2022,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           <div className="text-slate-300">{hud.distanceM}m</div>
         </div>
       </div>
+
+      {/* Top HUD Impact Notification */}
+      {impactBanner && (
+        <div className="mb-3 px-3 py-2 border-2 border-rose-500 bg-rose-500/20 text-rose-200 font-pixel text-[11px] flex items-center gap-2 animate-pulse">
+          <span>{impactBanner}</span>
+        </div>
+      )}
 
       {/* Unlocked Collectible Arcade Notification */}
       {unlockedBanner && (
