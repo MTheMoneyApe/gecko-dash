@@ -76,8 +76,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     };
   }, []);
 
-  const nftGeckos = GECKOS.filter((g) => g.isNft);
-
   return (
     <div className="min-h-screen bg-[#090d16] text-slate-100 pb-14">
       {/* Top Live Token Fuel Ticker Tape */}
@@ -327,7 +325,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </section>
 
-      {/* ROSTER GALLERY (5 NFT GECKOS) */}
+      {/* ROSTER GALLERY (6 GECKOS) */}
       <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-8">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-pixel text-xs sm:text-sm text-white">
@@ -336,8 +334,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <span className="text-[11px] text-slate-400">{t.landing.rosterHint}</span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {nftGeckos.map((gecko) => {
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          {GECKOS.map((gecko) => {
             const locGecko = getLocalizedGecko(gecko, locale);
             return (
               <button

@@ -320,7 +320,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       mech4Title: 'ONCHAIN PVP & PASS',
       mech4Desc:
         'P2P duels with Host-locked rules, Solana liquid token wagers verified onchain, and race records cryptographically signed with signMessage.',
-      rosterTitle: 'CULTURAL NFT GECKO ROSTER',
+      rosterTitle: 'GECKO ROSTER',
       rosterHint: 'Click any Gecko to race',
       runWithGecko: '▶ RACE WITH THIS GECKO',
       wearablesTitle: 'WEARABLES & ALPHA COLLECTIBLES',
@@ -591,7 +591,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       mech4Title: 'PVP ONCHAIN Y PASAPORTE',
       mech4Desc:
         'Duelos P2P en tiempo real con reglas del Host, apuestas en SOL/SPL verificadas onchain y récords firmados con signMessage.',
-      rosterTitle: 'ROSTER CULTURAL DE GECKOS NFT',
+      rosterTitle: 'ROSTER DE GECKOS',
       rosterHint: 'Haz clic en cualquiera para correr',
       runWithGecko: '▶ CORRER CON ESTE GECKO',
       wearablesTitle: 'WEARABLES Y COLECCIONABLES ALPHA',
@@ -862,7 +862,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       mech4Title: '链上 PVP 与通行证',
       mech4Desc:
         '房主锁定规则的 P2P 对决、Solana 代币链上结算，以及使用 signMessage 加密签名的战绩认证。',
-      rosterTitle: '文化 NFT 壁虎阵容',
+      rosterTitle: '壁虎阵容',
       rosterHint: '点击任意壁虎立即出战',
       runWithGecko: '▶ 使用该壁虎出战',
       wearablesTitle: '穿戴装备与 ALPHA 收藏品',
