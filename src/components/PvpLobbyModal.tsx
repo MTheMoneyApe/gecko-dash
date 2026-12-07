@@ -1093,8 +1093,16 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                       </button>
                     </div>
 
-                    <div className="px-2.5 py-1.5 bg-[#090d16]/85 border border-[#22c55e]/40 text-[11px] text-emerald-200">
-                      ⚡ Puedes iniciar en cualquier momento desde 2 jugadores (sin esperar a 5).
+                    <div className="px-2.5 py-1.5 bg-[#090d16]/85 border border-[#22c55e]/40 text-[11px] text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                      <span>⚡ {t.pvpExtra.noWaitNote}.</span>
+                      <a
+                        href="https://t.me/geckodashdotfun"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sky-300 hover:text-sky-200 hover:underline font-bold shrink-0"
+                      >
+                        {t.community.findRivalsTg} ↗
+                      </a>
                     </div>
 
                     {/* 5 Racer Slots */}

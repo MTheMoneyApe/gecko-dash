@@ -356,12 +356,26 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <a
               href="https://x.com/geckodashdotfun"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="pixel-btn bg-[#090d16]/90 border-2 border-cyan-400/80 text-cyan-300 px-2.5 py-1.5 text-[10px] font-bold flex items-center gap-1 hover:bg-cyan-400/15"
               title="Gecko Dash en X"
             >
               <span>𝕏</span>
               <span className="hidden md:inline">@geckodashdotfun</span>
+            </a>
+
+            <a
+              href="https://t.me/geckodashdotfun"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="pixel-btn bg-[#090d16]/90 border-2 border-sky-400/80 text-sky-300 px-2.5 py-1.5 text-[10px] font-bold flex items-center gap-1 hover:bg-sky-400/15"
+              title={t.community.telegramTooltip}
+            >
+              <svg className="h-3.5 w-3.5 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z" />
+              </svg>
+              <span className="hidden sm:inline">Telegram</span>
+              <span className="sm:hidden">TG</span>
             </a>
 
             <WalletMultiButton className="gecko-wallet-btn" />

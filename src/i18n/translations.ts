@@ -251,6 +251,11 @@ export interface TranslationDict {
     spectatorBadge: string;
     systemBadge: string;
   };
+  community: {
+    telegramCommunity: string;
+    findRivalsTg: string;
+    telegramTooltip: string;
+  };
   spectator: {
     liveBanner: string;
     controlsHidden: string;
@@ -518,6 +523,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       spectatorBadge: 'SPECTATOR',
       systemBadge: 'FEED',
     },
+    community: {
+      telegramCommunity: 'TELEGRAM COMMUNITY',
+      findRivalsTg: '💬 Find rivals on Telegram',
+      telegramTooltip: 'Gecko Dash Official Telegram',
+    },
     spectator: {
       liveBanner: 'LIVE SPECTATOR MODE',
       controlsHidden: 'Watching live room standings — racing controls disabled',
@@ -783,6 +793,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       spectatorBadge: 'ESPECTADOR',
       systemBadge: 'FEED',
     },
+    community: {
+      telegramCommunity: 'COMUNIDAD TELEGRAM',
+      findRivalsTg: '💬 Buscar rivales en Telegram',
+      telegramTooltip: 'Comunidad oficial de Telegram',
+    },
     spectator: {
       liveBanner: 'MODO ESPECTADOR EN VIVO',
       controlsHidden: 'Viendo posiciones de la sala en vivo — controles desactivados',
@@ -1047,6 +1062,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       racerBadge: '车手',
       spectatorBadge: '观众',
       systemBadge: '战况',
+    },
+    community: {
+      telegramCommunity: 'TELEGRAM 社区',
+      findRivalsTg: '💬 在 Telegram 寻找对手',
+      telegramTooltip: 'Gecko Dash 官方 Telegram 社区',
     },
     spectator: {
       liveBanner: '实时观战模式',

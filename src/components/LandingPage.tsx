@@ -203,6 +203,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </button>
               </div>
 
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <a
+                  href="https://x.com/geckodashdotfun"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="pixel-btn bg-[#090d16] border border-cyan-400/70 text-cyan-300 px-3 py-1.5 text-[10px] font-bold flex items-center gap-1.5 hover:bg-cyan-400/15"
+                >
+                  <span>𝕏</span>
+                  <span>@geckodashdotfun</span>
+                </a>
+                <a
+                  href="https://t.me/geckodashdotfun"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="pixel-btn bg-[#090d16] border border-sky-400/70 text-sky-300 px-3 py-1.5 text-[10px] font-bold flex items-center gap-1.5 hover:bg-sky-400/15"
+                >
+                  <span>✈️</span>
+                  <span>{t.community.telegramCommunity}</span>
+                </a>
+              </div>
+
               <div className="mt-5 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                 <span className="px-2 py-0.5 border border-slate-700 bg-[#090d16]">
                   {t.landing.f2pTag}
@@ -518,10 +539,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <a
             href="https://x.com/geckodashdotfun"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="text-[#22c55e] hover:underline font-bold"
           >
             𝕏 @geckodashdotfun
+          </a>
+          <a
+            href="https://t.me/geckodashdotfun"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sky-300 hover:underline font-bold"
+          >
+            ✈️ {t.community.telegramCommunity}
           </a>
           <a
             href="https://github.com/MTheMoneyApe/gecko-dash"

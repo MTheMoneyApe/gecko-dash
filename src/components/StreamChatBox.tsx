@@ -90,23 +90,34 @@ export const StreamChatBox: React.FC<StreamChatBoxProps> = ({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setCollapsed((c) => !c)}
-          className="px-2 py-1 text-[10px] font-bold border border-slate-700 bg-slate-900 text-slate-300 hover:text-white flex items-center gap-1 cursor-pointer"
-        >
-          {collapsed ? (
-            <>
-              <ChevronDown className="h-3.5 w-3.5" />
-              <span>{t.chat.expand}</span>
-            </>
-          ) : (
-            <>
-              <ChevronUp className="h-3.5 w-3.5" />
-              <span>{t.chat.collapse}</span>
-            </>
-          )}
-        </button>
+        <div className="flex items-center gap-2">
+          <a
+            href="https://t.me/geckodashdotfun"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-2 py-1 text-[10px] font-bold border border-sky-500/50 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 hover:text-sky-200 transition shrink-0"
+          >
+            {t.community.findRivalsTg} ↗
+          </a>
+
+          <button
+            type="button"
+            onClick={() => setCollapsed((c) => !c)}
+            className="px-2 py-1 text-[10px] font-bold border border-slate-700 bg-slate-900 text-slate-300 hover:text-white flex items-center gap-1 cursor-pointer"
+          >
+            {collapsed ? (
+              <>
+                <ChevronDown className="h-3.5 w-3.5" />
+                <span>{t.chat.expand}</span>
+              </>
+            ) : (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" />
+                <span>{t.chat.collapse}</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {!collapsed && (

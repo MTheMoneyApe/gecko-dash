@@ -3,6 +3,7 @@
 > **Live Demo:** https://geckodash.vercel.app/  
 > **Repository:** https://github.com/MTheMoneyApe/gecko-dash  
 > **X (Twitter):** https://x.com/geckodashdotfun (`@geckodashdotfun`)  
+> **Telegram:** https://t.me/geckodashdotfun  
 > **Built for:** Solana × CoinGecko Long Tail Hackathon (Superteam Earn)
 
 **Gecko Dash** is a 16-bit cyberpunk arcade racer on Solana powered by **real-time CoinGecko Analyst & Solana Onchain API market data**. Built with a clean 5-view tabbed navigation (`Home`, `Play`, `Garage`, `PvP`, `Ranking`) and full **EN / ES / 中文** i18n support, every race is dynamically driven by live token price action, cultural NFT Geckos, unified Track + Training Lands, **CoinGecko Alpha Pods**, animated pixel insects, and P2P Solana wallet duels.
