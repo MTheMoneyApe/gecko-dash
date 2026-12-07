@@ -173,10 +173,11 @@ export interface TranslationDict {
     refreshTitle: string;
     searchPlaceholder: string;
     searchBtn: string;
-    source: string;
+    liveSource: string;
+    updatedAgo: string;
+    loading: string;
     greenEffect: string;
     redEffect: string;
-    demoSlider: string;
     fallbackErr: string;
     notFoundErr: string;
   };
@@ -444,11 +445,12 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       refreshTitle: 'Refresh live prices',
       searchPlaceholder: 'Ticker (e.g. BONK) or Solana Mint Address...',
       searchBtn: 'Search',
-      source: 'Source:',
+      liveSource: 'Live Data · CoinGecko API',
+      updatedAgo: 'Updated {s}s ago',
+      loading: 'Loading live CoinGecko data...',
       greenEffect: 'Token in Green: +Top Speed & fast Candy/Nitro recharge',
       redEffect: 'Degen Volatility: x{mult} risk points multiplier',
-      demoSlider: 'Demo Pump / Dump Simulator',
-      fallbackErr: 'Could not connect to CoinGecko. Using fallback data.',
+      fallbackErr: 'Could not connect to CoinGecko. Retrying shortly.',
       notFoundErr: 'Token "{q}" not found.',
     },
     candy: {
@@ -714,11 +716,12 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       refreshTitle: 'Refrescar precios en vivo',
       searchPlaceholder: 'Ticker (ej. BONK) o Mint Address de Solana...',
       searchBtn: 'Buscar',
-      source: 'Fuente:',
+      liveSource: 'Datos en vivo · CoinGecko API',
+      updatedAgo: 'Actualizado hace {s}s',
+      loading: 'Cargando datos en vivo de CoinGecko...',
       greenEffect: 'Token en Verde: +Velocidad Punta y recarga rápida de Candy/Nitro',
       redEffect: 'Degen Volatility: Multiplicador x{mult} de puntos por riesgo',
-      demoSlider: 'Simulador Demo Pump / Dump',
-      fallbackErr: 'No se pudo conectar con CoinGecko. Usando datos de respaldo.',
+      fallbackErr: 'No se pudo conectar con CoinGecko. Reintentando pronto.',
       notFoundErr: 'No se encontró el token "{q}".',
     },
     candy: {
@@ -984,11 +987,12 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       refreshTitle: '刷新实时价格',
       searchPlaceholder: '输入代币符号（如 BONK）或 Solana Mint 地址...',
       searchBtn: '搜索',
-      source: '来源:',
+      liveSource: '实时数据 · CoinGecko API',
+      updatedAgo: '{s}秒前更新',
+      loading: '正在加载 CoinGecko 实时数据...',
       greenEffect: '代币上涨：+极速加成与更快 Candy/氮气充能',
       redEffect: 'Degen 波动模式：高风险积分 x{mult} 倍率',
-      demoSlider: '涨跌模拟演示',
-      fallbackErr: '无法连接 CoinGecko，已切换为备用数据。',
+      fallbackErr: '无法连接 CoinGecko，稍后将重试。',
       notFoundErr: '未找到代币 "{q}"。',
     },
     candy: {

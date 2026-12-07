@@ -137,7 +137,7 @@ export function App() {
   const [selectedTrackId, setSelectedTrackId] = useState<TrackId>('candy_street');
   const [selectedGeckoId, setSelectedGeckoId] = useState<GeckoId>('flow_caribeno');
   const [selectedTokenSymbol, setSelectedTokenSymbol] = useState<string>('SOL');
-  const [simulatedChangePct, setSimulatedChangePct] = useState<number>(3.4);
+  const [liveTokenChangePct, setLiveTokenChangePct] = useState<number>(0);
 
   const [candyState, setCandyState] = useState<CandyState>({
     streakDay: 3,
@@ -689,7 +689,7 @@ export function App() {
               equippedCollectible={activeEquipped}
               unlockedCollectibles={inventory.unlocked}
               tokenSymbol={selectedTokenSymbol}
-              tokenChange1hPct={simulatedChangePct}
+              tokenChange1hPct={liveTokenChangePct}
               sugarRushActive={candyState.sugarRushActive}
               streakDay={candyState.streakDay}
               leaderboard={leaderboard}
@@ -715,8 +715,7 @@ export function App() {
             <TokenFuelPanel
               selectedSymbol={selectedTokenSymbol}
               onSelectToken={setSelectedTokenSymbol}
-              simulatedChangePct={simulatedChangePct}
-              onChangeSimulatedPct={setSimulatedChangePct}
+              onTokenChangePct={setLiveTokenChangePct}
               t={t}
             />
 
