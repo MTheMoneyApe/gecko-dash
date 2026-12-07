@@ -1,19 +1,14 @@
-import {
-  ComputeBudgetProgram,
-  Connection,
-  Keypair,
-  LAMPORTS_PER_SOL,
-  PublicKey,
-  SystemProgram,
-  Transaction,
-  TransactionInstruction,
-} from '@solana/web3.js';
-import {
-  TOKEN_PROGRAM_ID,
-  createAssociatedTokenAccountIdempotentInstruction,
-  createTransferCheckedInstruction,
-  getAssociatedTokenAddressSync,
-} from '@solana/spl-token';
+import type { Connection, Keypair, PublicKey, Transaction } from '@solana/web3.js';
+
+const LAMPORTS_PER_SOL = 1_000_000_000;
+
+async function loadSolanaLibs() {
+  const [web3, splToken] = await Promise.all([
+    import('@solana/web3.js'),
+    import('@solana/spl-token'),
+  ]);
+  return { web3, splToken };
+}
 
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const BASE58_MAP = new Map<string, number>(
@@ -109,30 +104,45 @@ function defaultGetEscrowKeypair(): Keypair | null {
   const raw = process.env.ESCROW_PRIVATE_KEY?.trim();
   if (!raw) return null;
   try {
+    let secretKey: Uint8Array;
     if (raw.startsWith('[')) {
       const arr = JSON.parse(raw) as number[];
-      return Keypair.fromSecretKey(Uint8Array.from(arr));
+      secretKey = Uint8Array.from(arr);
+    } else {
+      secretKey = decodeBase58(raw);
     }
-    return Keypair.fromSecretKey(decodeBase58(raw));
+    if (secretKey.length !== 64) return null;
+    const pubBytes = secretKey.slice(32, 64);
+    const pubBase58 = encodeBase58(pubBytes);
+    return {
+      publicKey: {
+        toBase58: () => pubBase58,
+        toString: () => pubBase58,
+        toBytes: () => pubBytes,
+        toBuffer: () => Buffer.from(pubBytes),
+      } as unknown as PublicKey,
+      secretKey,
+    } as Keypair;
   } catch {
     return null;
   }
 }
 
 async function defaultGetWorkingConnection(network?: string): Promise<Connection> {
+  const { web3 } = await loadSolanaLibs();
   if (network === 'devnet') {
-    return new Connection(DEVNET_RPC, 'confirmed');
+    return new web3.Connection(DEVNET_RPC, 'confirmed');
   }
   for (const url of MAINNET_RPCS) {
     try {
-      const conn = new Connection(url, 'confirmed');
+      const conn = new web3.Connection(url, 'confirmed');
       await conn.getLatestBlockhash('confirmed');
       return conn;
     } catch {
       // try next
     }
   }
-  return new Connection(MAINNET_RPCS[0] || 'https://solana-rpc.publicnode.com', 'confirmed');
+  return new web3.Connection(MAINNET_RPCS[0] || 'https://solana-rpc.publicnode.com', 'confirmed');
 }
 
 function isSolToken(tokenMint?: string): boolean {
@@ -283,7 +293,8 @@ async function resolveSplDecimals(
   mintAddress: string
 ): Promise<number> {
   try {
-    const info = await connection.getParsedAccountInfo(new PublicKey(mintAddress));
+    const { web3 } = await loadSolanaLibs();
+    const info = await connection.getParsedAccountInfo(new web3.PublicKey(mintAddress));
     const data = info.value?.data as { parsed?: { info?: { decimals?: number } } } | undefined;
     const dec = data?.parsed?.info?.decimals;
     return typeof dec === 'number' ? dec : 6;
@@ -297,7 +308,9 @@ async function defaultSendAndConfirmEscrowTx(
   tx: Transaction,
   signer: Keypair
 ): Promise<string> {
-  tx.sign(signer);
+  const { web3 } = await loadSolanaLibs();
+  const realSigner = web3.Keypair.fromSecretKey(signer.secretKey);
+  tx.sign(realSigner);
   const rawTx = tx.serialize();
   const signature = await connection.sendRawTransaction(rawTx, {
     skipPreflight: false,
@@ -331,8 +344,7 @@ const BASE58_SIG_RE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
 function isValidBase58Pubkey(val: unknown): val is string {
   if (typeof val !== 'string' || !BASE58_PUBKEY_RE.test(val)) return false;
   try {
-    new PublicKey(val);
-    return true;
+    return decodeBase58(val).length === 32;
   } catch {
     return false;
   }
@@ -370,13 +382,6 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
       return res.status(405).json({ error: 'Method not allowed' });
     }
 
-    const kp = getKeypair();
-    if (!kp) {
-      return res.status(503).json({
-        error: 'Escrow service not configured',
-      });
-    }
-
     let body: any = {};
     try {
       body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
@@ -388,7 +393,10 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
     }
 
     const action = body.action;
-    const escrowPubkeyStr = kp.publicKey.toBase58();
+    if (action !== 'payout' && action !== 'refund') {
+      return res.status(400).json({ error: 'Acción inválida. Usa "payout" o "refund".' });
+    }
+
     const treasuryAddress = process.env.VITE_TREASURY_WALLET?.trim() || DEFAULT_TREASURY;
 
     if (action === 'payout') {
@@ -417,6 +425,14 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
       if (hostDepositSig === guestDepositSig) {
         return res.status(400).json({ error: 'hostDepositSig y guestDepositSig deben ser distintos.' });
       }
+
+      const kp = getKeypair();
+      if (!kp) {
+        return res.status(503).json({
+          error: 'Escrow service not configured',
+        });
+      }
+      const escrowPubkeyStr = kp.publicKey.toBase58();
 
       const roomKey = String(roomId);
       if (settledRooms.has(roomKey) || usedDepositSigs.has(hostDepositSig) || usedDepositSigs.has(guestDepositSig)) {
@@ -472,22 +488,23 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
           );
         }
 
-        const winnerPubkey = new PublicKey(winnerWallet);
-        const treasuryPubkey = new PublicKey(treasuryAddress);
+        const { web3, splToken } = await loadSolanaLibs();
+        const winnerPubkey = new web3.PublicKey(winnerWallet);
+        const treasuryPubkey = new web3.PublicKey(treasuryAddress);
         const totalPot = depositAmount * 2;
         const isSol = isSolToken(tokenMint);
 
         const { blockhash } = await connection.getLatestBlockhash('confirmed');
-        const tx = new Transaction({
+        const tx = new web3.Transaction({
           feePayer: kp.publicKey,
           recentBlockhash: blockhash,
         });
         tx.add(
-          ComputeBudgetProgram.setComputeUnitLimit({ units: 120_000 }),
-          ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 }),
-          new TransactionInstruction({
+          web3.ComputeBudgetProgram.setComputeUnitLimit({ units: 120_000 }),
+          web3.ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 }),
+          new web3.TransactionInstruction({
             keys: [],
-            programId: new PublicKey(MEMO_PROGRAM_ID_STR),
+            programId: new web3.PublicKey(MEMO_PROGRAM_ID_STR),
             data: Buffer.from(
               `gecko-escrow:${roomKey}:${hostDepositSig.slice(0, 16)}:${guestDepositSig.slice(0, 16)}`,
               'utf8'
@@ -526,7 +543,7 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
           }
 
           tx.add(
-            SystemProgram.transfer({
+            web3.SystemProgram.transfer({
               fromPubkey: kp.publicKey,
               toPubkey: winnerPubkey,
               lamports: winnerLamports,
@@ -534,7 +551,7 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
           );
           if (feeLamports > 0) {
             tx.add(
-              SystemProgram.transfer({
+              web3.SystemProgram.transfer({
                 fromPubkey: kp.publicKey,
                 toPubkey: treasuryPubkey,
                 lamports: feeLamports,
@@ -542,31 +559,31 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
             );
           }
         } else {
-          const mintPubkey = new PublicKey(tokenMint);
+          const mintPubkey = new web3.PublicKey(tokenMint);
           const decimals = await resolveSplDecimals(connection, tokenMint);
           const scale = Math.pow(10, decimals);
           const totalBase = BigInt(Math.max(2, Math.floor(totalPot * scale)));
           const feeBase = (totalBase * BigInt(PLATFORM_FEE_BPS)) / BigInt(10_000);
           const winnerBase = totalBase - feeBase;
 
-          const escrowAta = getAssociatedTokenAddressSync(mintPubkey, kp.publicKey);
-          const winnerAta = getAssociatedTokenAddressSync(mintPubkey, winnerPubkey);
-          const treasuryAta = getAssociatedTokenAddressSync(mintPubkey, treasuryPubkey);
+          const escrowAta = splToken.getAssociatedTokenAddressSync(mintPubkey, kp.publicKey);
+          const winnerAta = splToken.getAssociatedTokenAddressSync(mintPubkey, winnerPubkey);
+          const treasuryAta = splToken.getAssociatedTokenAddressSync(mintPubkey, treasuryPubkey);
 
           tx.add(
-            createAssociatedTokenAccountIdempotentInstruction(
+            splToken.createAssociatedTokenAccountIdempotentInstruction(
               kp.publicKey,
               winnerAta,
               winnerPubkey,
               mintPubkey
             ),
-            createAssociatedTokenAccountIdempotentInstruction(
+            splToken.createAssociatedTokenAccountIdempotentInstruction(
               kp.publicKey,
               treasuryAta,
               treasuryPubkey,
               mintPubkey
             ),
-            createTransferCheckedInstruction(
+            splToken.createTransferCheckedInstruction(
               escrowAta,
               mintPubkey,
               winnerAta,
@@ -574,9 +591,9 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
               winnerBase,
               decimals,
               [],
-              TOKEN_PROGRAM_ID
+              splToken.TOKEN_PROGRAM_ID
             ),
-            createTransferCheckedInstruction(
+            splToken.createTransferCheckedInstruction(
               escrowAta,
               mintPubkey,
               treasuryAta,
@@ -584,7 +601,7 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
               feeBase,
               decimals,
               [],
-              TOKEN_PROGRAM_ID
+              splToken.TOKEN_PROGRAM_ID
             )
           );
         }
@@ -628,6 +645,15 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
       if (tokenMint && tokenMint !== 'SOL' && !isValidBase58Pubkey(tokenMint)) {
         return res.status(400).json({ error: 'tokenMint inválido (Base58 requerido).' });
       }
+
+      const kp = getKeypair();
+      if (!kp) {
+        return res.status(503).json({
+          error: 'Escrow service not configured',
+        });
+      }
+      const escrowPubkeyStr = kp.publicKey.toBase58();
+
       if (usedDepositSigs.has(hostDepositSig)) {
         return res.status(409).json({
           error: 'Esta firma de depósito ya fue liquidada o reembolsada.',
@@ -669,18 +695,19 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
           );
         }
 
-        const hostPubkey = new PublicKey(hostDep.signer);
+        const { web3, splToken } = await loadSolanaLibs();
+        const hostPubkey = new web3.PublicKey(hostDep.signer);
         const { blockhash } = await connection.getLatestBlockhash('confirmed');
-        const tx = new Transaction({
+        const tx = new web3.Transaction({
           feePayer: kp.publicKey,
           recentBlockhash: blockhash,
         });
         tx.add(
-          ComputeBudgetProgram.setComputeUnitLimit({ units: 100_000 }),
-          ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 }),
-          new TransactionInstruction({
+          web3.ComputeBudgetProgram.setComputeUnitLimit({ units: 100_000 }),
+          web3.ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 }),
+          new web3.TransactionInstruction({
             keys: [],
-            programId: new PublicKey(MEMO_PROGRAM_ID_STR),
+            programId: new web3.PublicKey(MEMO_PROGRAM_ID_STR),
             data: Buffer.from(`gecko-refund:${roomKey}:${hostDepositSig.slice(0, 16)}`, 'utf8'),
           })
         );
@@ -688,28 +715,28 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
         if (isSolToken(tokenMint)) {
           const lamports = Math.max(1, Math.floor(depositAmount * LAMPORTS_PER_SOL));
           tx.add(
-            SystemProgram.transfer({
+            web3.SystemProgram.transfer({
               fromPubkey: kp.publicKey,
               toPubkey: hostPubkey,
               lamports,
             })
           );
         } else {
-          const mintPubkey = new PublicKey(tokenMint);
+          const mintPubkey = new web3.PublicKey(tokenMint);
           const decimals = await resolveSplDecimals(connection, tokenMint);
           const baseAmount = BigInt(
             Math.max(1, Math.floor(depositAmount * Math.pow(10, decimals)))
           );
-          const escrowAta = getAssociatedTokenAddressSync(mintPubkey, kp.publicKey);
-          const hostAta = getAssociatedTokenAddressSync(mintPubkey, hostPubkey);
+          const escrowAta = splToken.getAssociatedTokenAddressSync(mintPubkey, kp.publicKey);
+          const hostAta = splToken.getAssociatedTokenAddressSync(mintPubkey, hostPubkey);
           tx.add(
-            createAssociatedTokenAccountIdempotentInstruction(
+            splToken.createAssociatedTokenAccountIdempotentInstruction(
               kp.publicKey,
               hostAta,
               hostPubkey,
               mintPubkey
             ),
-            createTransferCheckedInstruction(
+            splToken.createTransferCheckedInstruction(
               escrowAta,
               mintPubkey,
               hostAta,
@@ -717,7 +744,7 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
               baseAmount,
               decimals,
               [],
-              TOKEN_PROGRAM_ID
+              splToken.TOKEN_PROGRAM_ID
             )
           );
         }
@@ -742,4 +769,8 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
   };
 }
 
-export default createEscrowHandler();
+const defaultHandler = createEscrowHandler();
+
+export default async function handler(req: any, res: any) {
+  return defaultHandler(req, res);
+}
