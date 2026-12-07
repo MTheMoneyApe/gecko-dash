@@ -302,6 +302,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     finishedTriggered: false,
   });
 
+  const [currentLane, setCurrentLane] = useState<number>(DEFAULT_CENTER_LANE);
   const heldItemRef = useRef<MysteryItem | null>(null);
   const timeScaleRef = useRef<number>(1.0);
   const [bulletTimeActive, setBulletTimeActive] = useState(false);
@@ -332,6 +333,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     setHeldItem(null);
     heldItemRef.current = null;
     setRouletteLabel(null);
+    setCurrentLane(DEFAULT_CENTER_LANE);
     setHud((prev) => ({
       ...prev,
       elapsedMs: 0,
@@ -348,8 +350,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const moveLane = useCallback((delta: -1 | 1) => {
     const st = stateRef.current;
     const prev = st.lane;
-    st.lane = Math.max(0, Math.min(2, st.lane + delta));
+    st.lane = Math.max(0, Math.min(TOTAL_LANES - 1, st.lane + delta));
     if (st.lane !== prev) {
+      setCurrentLane(st.lane);
       soundEngine.playJump();
     }
   }, []);
@@ -707,6 +710,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
     timeScaleRef.current = 1.0;
     setBulletTimeActive(false);
+    setCurrentLane(DEFAULT_CENTER_LANE);
 
     stateRef.current = {
       lane: DEFAULT_CENTER_LANE,
@@ -2448,7 +2452,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             type="button"
             onClick={() => moveLane(-1)}
             onContextMenu={(e) => e.preventDefault()}
-            disabled={raceStatus !== 'RACING'}
+            disabled={raceStatus !== 'RACING' || currentLane <= 0}
             className="pixel-btn no-touch-callout h-14 sm:h-16 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
           >
             <ChevronUp className="h-5 w-5" /> {t.race.laneUp}
@@ -2490,7 +2494,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             type="button"
             onClick={() => moveLane(1)}
             onContextMenu={(e) => e.preventDefault()}
-            disabled={raceStatus !== 'RACING'}
+            disabled={raceStatus !== 'RACING' || currentLane >= TOTAL_LANES - 1}
             className="pixel-btn no-touch-callout h-14 sm:h-16 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
           >
             <ChevronDown className="h-5 w-5" /> {t.race.laneDown}
