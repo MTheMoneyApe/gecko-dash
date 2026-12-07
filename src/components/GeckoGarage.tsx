@@ -17,18 +17,23 @@ import {
 } from '../i18n/gameDataLocale';
 import { COLLECTIBLES } from '../data/gameData';
 import { computeEffectiveStats } from '../utils/physics';
-import { drawDetailedPixelGecko } from '../utils/geckoSprites';
+import {
+  drawAnimatedGecko,
+  type GeckoAnimState,
+} from '../utils/geckoRenderer';
 import { Lock, Sparkles, Check, Package, Eye, Zap } from 'lucide-react';
 
 interface GeckoPreviewCanvasProps {
   gecko: Gecko;
   isLocked: boolean;
+  isSelected?: boolean;
   equippedCollectibleId?: CollectibleId | null;
 }
 
 const GeckoPreviewCanvas: React.FC<GeckoPreviewCanvasProps> = ({
   gecko,
   isLocked,
+  isSelected = false,
   equippedCollectibleId,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -39,19 +44,33 @@ const GeckoPreviewCanvas: React.FC<GeckoPreviewCanvasProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.globalAlpha = isLocked ? 0.35 : 1;
-    drawDetailedPixelGecko(ctx, {
-      gecko,
-      x: 34,
-      y: 34,
-      scale: 2.8,
-      animFrame: 0,
-      isNitro: false,
-      equippedCollectibleId,
-    });
-  }, [gecko, isLocked, equippedCollectibleId]);
+    let rafId = 0;
+    const render = (now: number) => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.globalAlpha = isLocked ? 0.35 : 1;
+      const animState: GeckoAnimState = isLocked
+        ? 'IDLE'
+        : isSelected
+        ? 'RUN'
+        : 'IDLE';
+      drawAnimatedGecko(ctx, {
+        gecko,
+        x: 44,
+        y: 44,
+        scale: 1.05,
+        timeMs: now,
+        speedRatio: isSelected ? 1.15 : 0.85,
+        state: animState,
+        equippedCollectibleId,
+      });
+      ctx.restore();
+      rafId = requestAnimationFrame(render);
+    };
+
+    rafId = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(rafId);
+  }, [gecko, isLocked, isSelected, equippedCollectibleId]);
 
   return (
     <canvas
@@ -184,6 +203,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                       <GeckoPreviewCanvas
                         gecko={gecko}
                         isLocked={isLocked}
+                        isSelected={isSelected}
                         equippedCollectibleId={equipped?.collectibleId}
                       />
                     )}
@@ -236,22 +256,31 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                   </div>
                 </div>
 
-                {gecko.portrait && equippedItem && (
+                {gecko.portrait && (
                   <div className="mt-2 flex items-center gap-2 bg-slate-900/70 border border-slate-800 px-2 py-1">
                     <GeckoPreviewCanvas
                       gecko={gecko}
                       isLocked={isLocked}
+                      isSelected={isSelected}
                       equippedCollectibleId={equipped?.collectibleId}
                     />
                     <div className="text-[10px]">
-                      <div className="text-[#22c55e] font-bold">
-                        {equippedItem.icon} {locEquipped?.name ?? equippedItem.name}
-                      </div>
-                      <div className="text-slate-400">
-                        {equipped?.mode === 'LOOK_ONLY'
-                          ? t.garage.lookOnly
-                          : t.garage.boostAndLook}
-                      </div>
+                      {equippedItem ? (
+                        <>
+                          <div className="text-[#22c55e] font-bold">
+                            {equippedItem.icon} {locEquipped?.name ?? equippedItem.name}
+                          </div>
+                          <div className="text-slate-400">
+                            {equipped?.mode === 'LOOK_ONLY'
+                              ? t.garage.lookOnly
+                              : t.garage.boostAndLook}
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-slate-400">
+                          {isSelected ? 'RUN • LIVE RIG' : 'IDLE • LIVE RIG'}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

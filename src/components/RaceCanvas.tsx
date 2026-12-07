@@ -26,7 +26,10 @@ import {
   getLaneY,
   hasLandAffinity,
 } from '../utils/physics';
-import { drawDetailedPixelGecko } from '../utils/geckoSprites';
+import {
+  drawAnimatedGecko,
+  type GeckoAnimState,
+} from '../utils/geckoRenderer';
 import { soundEngine } from '../utils/soundEngine';
 import { GECKOS, MYSTERY_ITEMS, STAT_LABELS, TRACKS } from '../data/gameData';
 import {
@@ -1587,13 +1590,26 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       for (const rv of st.rivals) {
         const rvScreenX = px + (rv.distanceM - st.distanceM) * 4.5;
         if (rvScreenX > -70 && rvScreenX < CANVAS_W + 70) {
-          drawDetailedPixelGecko(ctx, {
+          const rvDrifting = Math.abs(LANE_Y[rv.lane] - rv.y) > 6;
+          const rvDriftDir: -1 | 0 | 1 =
+            LANE_Y[rv.lane] > rv.y + 6 ? 1 : LANE_Y[rv.lane] < rv.y - 6 ? -1 : 0;
+          const rvState: GeckoAnimState =
+            raceStatus !== 'RACING'
+              ? 'IDLE'
+              : rv.spinTimer > 0
+              ? 'HIT'
+              : rvDrifting
+              ? 'DRIFT'
+              : 'RUN';
+          drawAnimatedGecko(ctx, {
             gecko: rv.gecko,
             x: rvScreenX,
-            y: rv.y - 8,
-            scale: 2.8,
-            animFrame: st.animFrame,
-            isSpinning: rv.spinTimer > 0,
+            y: rv.y - 6,
+            scale: 0.92,
+            timeMs: now,
+            speedRatio: rv.slowTimer > 0 ? 0.5 : 1.0,
+            state: rvState,
+            driftDir: rvDriftDir,
           });
           const label = rv.label ?? 'CPU';
           const boxW = rv.isPvpRival ? 64 : 36;
@@ -1605,17 +1621,34 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         }
       }
 
-      // Draw Player Gecko with detailed PFP traits + equipped collectible
+      // Draw Player Gecko with articulated rig + equipped collectible
       if (!isSpectator) {
-        drawDetailedPixelGecko(ctx, {
+        const playerIsNitro = (st.isNitro && st.nitro > 1) || st.warpTimer > 0;
+        const playerIsDrifting = Math.abs(LANE_Y[st.lane] - st.y) > 6;
+        const playerDriftDir: -1 | 0 | 1 =
+          LANE_Y[st.lane] > st.y + 6 ? 1 : LANE_Y[st.lane] < st.y - 6 ? -1 : 0;
+        const playerState: GeckoAnimState =
+          raceStatus === 'FINISHED'
+            ? 'WIN'
+            : raceStatus !== 'RACING'
+            ? 'IDLE'
+            : st.spinTimer > 0
+            ? 'HIT'
+            : playerIsNitro
+            ? 'NITRO'
+            : playerIsDrifting
+            ? 'DRIFT'
+            : 'RUN';
+
+        drawAnimatedGecko(ctx, {
           gecko,
           x: px,
-          y: st.y - 8,
-          scale: 3.1,
-          animFrame: st.animFrame,
-          isNitro: (st.isNitro && st.nitro > 1) || st.warpTimer > 0,
-          isJumping: Math.abs(LANE_Y[st.lane] - st.y) > 8,
-          isSpinning: st.spinTimer > 0,
+          y: st.y - 6,
+          scale: 1.05,
+          timeMs: now,
+          speedRatio: modifiers.speedMultiplier,
+          state: playerState,
+          driftDir: playerDriftDir,
           hasShield: st.hasShield,
           hasMagnet: st.magnetTimer > 0,
           equippedCollectibleId: equippedCollectible?.collectibleId ?? null,
