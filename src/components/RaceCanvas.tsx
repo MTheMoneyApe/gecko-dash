@@ -30,6 +30,13 @@ import {
   drawAnimatedGecko,
   type GeckoAnimState,
 } from '../utils/geckoRenderer';
+import {
+  GRAPHICS_PRESETS,
+  loadGraphicsTier,
+  saveGraphicsTier,
+  subscribeGraphicsTier,
+  type GraphicsTier,
+} from '../utils/graphicsQuality';
 import { sanitizePvpStatePacket } from '../utils/security';
 import { soundEngine } from '../utils/soundEngine';
 import { GECKOS, MYSTERY_ITEMS, STAT_LABELS, TRACKS } from '../data/gameData';
@@ -59,6 +66,8 @@ import {
   Swords,
   Coins,
   Eye,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 
 interface RaceCanvasProps {
@@ -190,17 +199,71 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const { connection } = useConnection();
   const { connected, publicKey, signMessage, signTransaction, sendTransaction } = useWallet();
   const { network } = useSolanaNetwork();
+  const raceContainerRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [raceStatus, setRaceStatus] = useState<'IDLE' | 'RACING' | 'FINISHED'>('IDLE');
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isTheaterMode, setIsTheaterMode] = useState(false);
+  const [fps, setFps] = useState<number>(60);
+  const [graphicsTier, setGraphicsTier] = useState<GraphicsTier>(() => loadGraphicsTier());
 
   useEffect(() => {
     const onResize = () => setIsMobileViewport(window.innerWidth < 768);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  useEffect(() => {
+    return subscribeGraphicsTier(setGraphicsTier);
+  }, []);
+
+  const handleSelectGraphicsTier = useCallback((tier: GraphicsTier) => {
+    setGraphicsTier(tier);
+    saveGraphicsTier(tier);
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const active = Boolean(
+        document.fullscreenElement &&
+          document.fullscreenElement === raceContainerRef.current
+      );
+      setIsFullscreen(active);
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    const el = raceContainerRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+        setIsFullscreen(false);
+        return;
+      } catch {
+        // fall through to theater toggle
+      }
+    }
+    if (isTheaterMode) {
+      setIsTheaterMode(false);
+      return;
+    }
+    if (typeof el.requestFullscreen === 'function') {
+      try {
+        await el.requestFullscreen();
+        setIsFullscreen(true);
+        return;
+      } catch {
+        // fallback to theater mode when requestFullscreen is unavailable/blocked
+      }
+    }
+    setIsTheaterMode(true);
+  }, [isTheaterMode]);
   const isSpectator = pvpMatch?.role === 'SPECTATOR';
   const [spectatorStandings, setSpectatorStandings] = useState<
     { id: string; name: string; distanceM: number }[]
@@ -794,6 +857,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     setSettleError(null);
     autoSettleTriggeredRef.current = false;
     setRaceStatus('RACING');
+    requestAnimationFrame(() => {
+      canvasRef.current?.focus({ preventScroll: true });
+    });
   }, [gecko.id, gameMode, pvpMatch, modifiers.speedMultiplier, publicKey]);
 
   // Auto-start when a PvP match is launched from PvpLobbyModal
@@ -1071,9 +1137,35 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     }
   };
 
-  // Keyboard controls: Arrows/WS for lanes, Shift for Nitro, E/Enter for Alpha Pod, 1-4/Esc for Bullet Time
+  // Keyboard controls: Arrows/WS for lanes, Shift for Nitro, E/Enter for Alpha Pod, 1-4/Esc for Bullet Time, plus global scroll lock
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const activeTag = document.activeElement?.tagName;
+      const isTyping =
+        activeTag === 'INPUT' ||
+        activeTag === 'TEXTAREA' ||
+        (document.activeElement instanceof HTMLElement &&
+          document.activeElement.isContentEditable);
+
+      if (
+        !isTyping &&
+        (e.key === 'ArrowUp' ||
+          e.key === 'ArrowDown' ||
+          e.key === 'ArrowLeft' ||
+          e.key === 'ArrowRight' ||
+          e.key === ' ')
+      ) {
+        e.preventDefault();
+      }
+
+      if (isTyping) return;
+
+      if (e.key === 'Escape' && isTheaterMode && !bulletTimeActive) {
+        e.preventDefault();
+        setIsTheaterMode(false);
+        return;
+      }
+
       if (raceStatus !== 'RACING' || isSpectator) return;
 
       if (bulletTimeActive) {
@@ -1118,16 +1210,18 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       }
     };
     const onBlur = () => activateNitro(false);
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', handleKeyDown, { passive: false });
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
   }, [
     raceStatus,
+    isSpectator,
+    isTheaterMode,
     bulletTimeActive,
     rivalSnapshots,
     dismissBulletTime,
@@ -1136,6 +1230,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     activateNitro,
     useHeldItem,
   ]);
+
+  const graphicsPreset = GRAPHICS_PRESETS[graphicsTier];
+  const deviceDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const effectiveDpr = Math.min(deviceDpr, graphicsPreset.maxDpr);
 
   // Main 60 FPS Canvas Loop
   useEffect(() => {
@@ -1146,10 +1244,20 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
     let rafId = 0;
     let lastTime = performance.now();
+    let fpsFrames = 0;
+    let fpsLast = lastTime;
 
     const candyColors = ['#22c55e', '#9333ea', '#facc15', '#ec4899', '#38bdf8'];
 
     const loop = (now: number) => {
+      fpsFrames += 1;
+      if (now - fpsLast >= 500) {
+        const measured = Math.round((fpsFrames * 1000) / (now - fpsLast));
+        setFps(measured);
+        fpsFrames = 0;
+        fpsLast = now;
+      }
+
       const rawDt = Math.min(0.05, (now - lastTime) / 1000);
       const dt = rawDt * timeScaleRef.current;
       lastTime = now;
@@ -1388,7 +1496,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         st.obstacles = st.obstacles.filter((o) => o.x > -60 && !o.hit);
 
         // Sugar Rush candy trail particles
-        if ((sugarRushActive || st.warpTimer > 0) && Math.random() < 0.75) {
+        if (
+          (sugarRushActive || st.warpTimer > 0) &&
+          st.particles.length < graphicsPreset.maxParticles &&
+          Math.random() < 0.75
+        ) {
           st.particles.push({
             x: px - 22,
             y: st.y + (Math.random() * 14 - 7),
@@ -1397,6 +1509,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             color: candyColors[Math.floor(Math.random() * candyColors.length)],
             life: 0.65,
           });
+        }
+        if (st.particles.length > graphicsPreset.maxParticles) {
+          st.particles = st.particles.slice(-graphicsPreset.maxParticles);
         }
         for (const pt of st.particles) {
           pt.x += pt.vx * dt;
@@ -1520,6 +1635,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       }
 
       // --- RENDER ---
+      ctx.setTransform(effectiveDpr, 0, 0, effectiveDpr, 0, 0);
       ctx.imageSmoothingEnabled = false;
 
       const bgImg = trackImagesRef.current[activeTrack.id];
@@ -1844,6 +1960,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     computeSessionXp,
     triggerMysteryRoulette,
     onRaceComplete,
+    graphicsTier,
+    effectiveDpr,
+    graphicsPreset,
   ]);
 
   const raceTimePct = Math.min(
@@ -1861,13 +1980,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
   const isMobileFocus = isMobileViewport && raceStatus === 'RACING';
   const activeViewW = isMobileViewport ? 520 : CANVAS_W;
+  const isExpanded = isFullscreen || isTheaterMode;
 
   return (
     <section
+      ref={raceContainerRef}
       className={
-        isMobileFocus
-          ? 'fixed inset-0 z-40 bg-[#070b14] flex flex-col justify-between p-2'
-          : 'pixel-box-green bg-[#0f172a] p-2.5 sm:p-4'
+        isTheaterMode || isMobileFocus
+          ? 'h-dvh w-screen fixed inset-0 z-50 bg-[#070b14] flex flex-col p-2 sm:p-3 overflow-hidden'
+          : 'pixel-box-green bg-[#0f172a] p-2 sm:p-3 h-full flex flex-col'
       }
     >
       {/* Compact Mobile Racing HUD (< 768px) */}
@@ -1921,119 +2042,136 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </div>
       )}
 
-      {/* Top HUD */}
+      {/* Compact Single-Bar Top Race HUD */}
       <div
         className={`${
           raceStatus === 'RACING' ? 'hidden md:flex' : 'flex'
-        } flex-wrap items-center justify-between gap-3 mb-3`}
+        } items-center justify-between gap-2 mb-1.5 px-2 py-1 bg-[#090d16]/80 border border-slate-800 shrink-0`}
       >
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center gap-2 min-w-0">
           {gecko.portrait && (
             <img
               src={gecko.portrait}
               alt={gecko.name}
               style={{ imageRendering: 'pixelated' }}
-              className="w-9 h-9 object-cover border-2 border-[#22c55e] bg-[#090d16] shrink-0"
+              className="w-7 h-7 object-cover border border-[#22c55e] bg-[#090d16] shrink-0"
             />
           )}
-          <h2 className="font-pixel text-xs sm:text-sm text-[#22c55e]">
+          <h2 className="font-pixel text-[11px] sm:text-xs text-[#22c55e] truncate">
             {pvpMatch
               ? isSpectator
                 ? `👁️ ${t.spectator.liveBanner} (${pvpMatch.rules.durationSeconds}s)`
-                : `PVP ARENA (${pvpMatch.rules.durationSeconds}s)`
+                : `PVP (${pvpMatch.rules.durationSeconds}s)`
               : gameMode === 'RACE'
               ? t.race.titleRace
               : t.race.titleTraining}
           </h2>
-          <span className="hidden md:inline text-[11px] bg-[#090d16] border border-slate-700 px-2 py-0.5 text-slate-300">
-            {gecko.name} (LV.{trainingProgress.level}) • {activeTrack.name} • {modifiers.trackNote}
+          <span className="hidden lg:inline text-[10px] bg-[#0f172a] border border-slate-700 px-1.5 py-0.5 text-slate-300 truncate max-w-[260px]">
+            {gecko.name} (LV.{trainingProgress.level}) • {activeTrack.name}
           </span>
           {pvpMatch && (
-            <span className="text-[10px] font-bold px-2 py-0.5 bg-[#9333ea]/30 border border-purple-400 text-purple-200 flex items-center gap-1">
-              <Swords className="h-3 w-3" /> SALA {pvpMatch.rules.roomCode}
-              {!nitroAllowed && ' • SIN NITRO'}
-              {!pvpMatch.rules.allowNftTraits && ' • IGUALADO'}
+            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-[#9333ea]/30 border border-purple-400 text-purple-200 flex items-center gap-1 shrink-0">
+              <Swords className="h-3 w-3" /> {pvpMatch.rules.roomCode}
             </span>
           )}
           {(gameMode === 'RACE' || pvpMatch) && raceStatus === 'RACING' && !isSpectator && (
-            <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-400/20 border border-amber-400 text-amber-300">
-              POS: {hud.placement}°/{pvpMatch ? Math.max(2, pvpMatch.rules.participants?.length ?? 2) : 3}
+            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-amber-400/20 border border-amber-400 text-amber-300 shrink-0">
+              {hud.placement}°/{pvpMatch ? Math.max(2, pvpMatch.rules.participants?.length ?? 2) : 3}
             </span>
           )}
           {hud.hasShield && (
-            <span className="text-[10px] font-bold px-2 py-0.5 bg-[#22c55e]/20 border border-[#22c55e] text-[#22c55e]">
-              🛡️ SHIELD
+            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-[#22c55e]/20 border border-[#22c55e] text-[#22c55e] shrink-0">
+              🛡️
             </span>
           )}
           {hud.magnetSec > 0 && (
-            <span className="text-[10px] font-bold px-2 py-0.5 bg-cyan-500/20 border border-cyan-400 text-cyan-300">
-              🧲 MAGNET {hud.magnetSec}s
+            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-cyan-500/20 border border-cyan-400 text-cyan-300 shrink-0">
+              🧲 {hud.magnetSec}s
             </span>
           )}
           {hud.warpSec > 0 && (
-            <span className="text-[10px] font-bold px-2 py-0.5 bg-[#9333ea]/30 border border-purple-400 text-purple-200">
-              ⚡ WARP {hud.warpSec}s
+            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-[#9333ea]/30 border border-purple-400 text-purple-200 shrink-0">
+              ⚡ {hud.warpSec}s
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
-          <div className="flex items-center gap-1 text-amber-300 bg-[#090d16] border border-amber-400/40 px-2 py-0.5">
+        <div className="flex items-center gap-2 sm:gap-2.5 text-[11px] font-bold shrink-0">
+          <div className="flex items-center gap-1 text-amber-300 bg-[#0f172a] border border-amber-400/40 px-1.5 py-0.5">
             <span>🦗</span>
-            <span>
-              <span className="hidden md:inline">{t.race.insectsLabel}: </span>
-              {hud.insectsCaught}
-            </span>
+            <span>{hud.insectsCaught}</span>
           </div>
 
-          <div className="flex items-center gap-1 text-slate-200">
-            <Gauge className="h-4 w-4 text-[#22c55e]" />
+          <div className="hidden sm:flex items-center gap-1 text-slate-200">
+            <Gauge className="h-3.5 w-3.5 text-[#22c55e]" />
             <span>{hud.speedKmh} km/h</span>
           </div>
 
           {gameMode === 'RACE' || pvpMatch ? (
             <div
-              className={`font-pixel text-xs px-2.5 py-1 border ${
+              className={`font-pixel text-[11px] px-2 py-0.5 border ${
                 lowTimeWarning
                   ? 'border-rose-500 bg-rose-500/20 text-rose-300 animate-pulse'
-                  : 'border-[#9333ea] bg-[#090d16] text-[#22c55e]'
+                  : 'border-[#9333ea] bg-[#0f172a] text-[#22c55e]'
               }`}
             >
               ⏱ {formatClockMmSs(hud.remainingMs)}
             </div>
           ) : (
-            <div className="flex items-center gap-2">
-              <span className="font-pixel text-[11px] px-2.5 py-1 border border-[#9333ea] bg-[#090d16] text-purple-300">
-                TRAINING: {formatElapsedMmSs(hud.elapsedMs)}
+            <div className="flex items-center gap-1.5">
+              <span className="font-pixel text-[10px] px-2 py-0.5 border border-[#9333ea] bg-[#0f172a] text-purple-300">
+                {formatElapsedMmSs(hud.elapsedMs)}
               </span>
               {raceStatus === 'RACING' && (
                 <button
                   type="button"
                   onClick={finishTrainingSession}
-                  className="pixel-btn bg-amber-400 border-2 border-amber-200 text-[#090d16] px-2.5 py-1 text-[10px] font-pixel flex items-center gap-1 hover:bg-amber-300 cursor-pointer"
+                  className="pixel-btn bg-amber-400 border border-amber-200 text-[#090d16] px-2 py-0.5 text-[9px] font-pixel flex items-center gap-1 hover:bg-amber-300 cursor-pointer"
                 >
-                  <Square className="h-3 w-3 fill-current" />
+                  <Square className="h-2.5 w-2.5 fill-current" />
                   <span>{t.race.endTraining}</span>
                 </button>
               )}
             </div>
           )}
 
-          <div className="text-slate-300">{hud.distanceM}m</div>
+          <div className="text-slate-300 font-mono text-[11px]">{hud.distanceM}m</div>
+
+          <span
+            className="hidden sm:inline font-mono text-[10px] text-slate-400 px-1.5 py-0.5 border border-slate-800 bg-[#0f172a]"
+            title="Frames Per Second"
+          >
+            {fps} FPS
+          </span>
+
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            className="px-2 py-1 border border-slate-600 hover:border-[#22c55e] bg-[#0f172a] text-slate-200 hover:text-[#22c55e] text-[10px] font-mono flex items-center gap-1 cursor-pointer shrink-0"
+            title={isExpanded ? t.graphics.exitFullscreen : t.graphics.fullscreen}
+            aria-label={isExpanded ? t.graphics.exitFullscreen : t.graphics.fullscreen}
+          >
+            {isExpanded ? (
+              <Minimize2 className="h-3.5 w-3.5" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden xl:inline">[⛶]</span>
+          </button>
         </div>
       </div>
 
       {/* Top HUD Impact Notification */}
       {impactBanner && (
-        <div className="mb-3 px-3 py-2 border-2 border-rose-500 bg-rose-500/20 text-rose-200 font-pixel text-[11px] flex items-center gap-2 animate-pulse">
+        <div className="mb-1.5 px-3 py-1 border-2 border-rose-500 bg-rose-500/20 text-rose-200 font-pixel text-[10px] flex items-center gap-2 animate-pulse shrink-0">
           <span>{impactBanner}</span>
         </div>
       )}
 
       {/* Unlocked Collectible Arcade Notification */}
       {unlockedBanner && (
-        <div className="mb-3 px-3 py-2 border-2 border-amber-400 bg-amber-400/15 text-amber-300 font-pixel text-[11px] flex items-center gap-2 animate-pulse">
-          <Sparkles className="h-4 w-4 shrink-0" />
+        <div className="mb-1.5 px-3 py-1 border-2 border-amber-400 bg-amber-400/15 text-amber-300 font-pixel text-[10px] flex items-center gap-2 animate-pulse shrink-0">
+          <Sparkles className="h-3.5 w-3.5 shrink-0" />
           <span>{unlockedBanner}</span>
         </div>
       )}
@@ -2042,18 +2180,18 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       <div
         className={`${
           raceStatus === 'RACING' ? 'hidden md:grid' : 'grid'
-        } grid-cols-1 sm:grid-cols-3 gap-3 mb-3`}
+        } grid-cols-1 sm:grid-cols-3 gap-2 mb-1.5 shrink-0`}
       >
         <div>
           {gameMode === 'RACE' || pvpMatch ? (
             <>
-              <div className="flex justify-between text-[10px] text-slate-400 mb-1">
+              <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
                 <span>
                   ({pvpMatch ? pvpMatch.rules.durationSeconds : 60}s) • DIST: {hud.distanceM}m
                 </span>
                 <span>{Math.round(raceTimePct)}%</span>
               </div>
-              <div className="h-2.5 bg-[#090d16] border border-slate-700">
+              <div className="h-2 bg-[#090d16] border border-slate-700">
                 <div
                   className="h-full bg-[#22c55e] transition-all duration-75"
                   style={{ width: `${raceTimePct}%` }}
@@ -2062,7 +2200,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             </>
           ) : (
             <>
-              <div className="flex justify-between text-[10px] text-slate-400 mb-1">
+              <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
                 <span>
                   TRAINING XP: <strong className="text-[#22c55e]">+{hud.sessionXp} XP</strong>
                 </span>
@@ -2070,7 +2208,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                   {affinityActive ? 'XP x2 AFFINITY' : 'XP x1'}
                 </span>
               </div>
-              <div className="h-2.5 bg-[#090d16] border border-slate-700">
+              <div className="h-2 bg-[#090d16] border border-slate-700">
                 <div
                   className="h-full bg-gradient-to-r from-[#22c55e] to-[#9333ea] transition-all duration-75"
                   style={{ width: `${trainingBarPct}%` }}
@@ -2081,11 +2219,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </div>
 
         <div>
-          <div className="flex justify-between text-[10px] text-slate-400 mb-1">
+          <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
             <span>{nitroAllowed ? '[SHIFT] NITRO' : 'NITRO LOCKED (PVP)'}</span>
             <span className="text-cyan-400">{nitroAllowed ? `${hud.nitro}%` : 'LOCKED'}</span>
           </div>
-          <div className="h-2.5 bg-[#090d16] border border-slate-700">
+          <div className="h-2 bg-[#090d16] border border-slate-700">
             <div
               className="h-full bg-gradient-to-r from-[#9333ea] to-cyan-400 transition-all duration-75"
               style={{ width: `${nitroAllowed ? hud.nitro : 0}%` }}
@@ -2094,12 +2232,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </div>
 
         {/* CoinGecko Alpha Pod Item Slot */}
-        <div className="flex items-center justify-between gap-2 bg-[#090d16] border border-slate-700 px-2.5 py-1">
-          <div className="flex items-center gap-2 min-w-0">
-            <Box className="h-4 w-4 text-[#22c55e] shrink-0" />
-            <div className="truncate text-[11px]">
+        <div className="flex items-center justify-between gap-2 bg-[#090d16] border border-slate-700 px-2 py-0.5">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Box className="h-3.5 w-3.5 text-[#22c55e] shrink-0" />
+            <div className="truncate text-[10px]">
               {rouletteLabel ? (
-                <span className="font-pixel text-[10px] text-amber-300 animate-pulse">
+                <span className="font-pixel text-[9px] text-amber-300 animate-pulse">
                   🦎 {rouletteLabel}
                 </span>
               ) : heldItem ? (
@@ -2109,7 +2247,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               )}
             </div>
           </div>
-          <span className="text-[9px] text-slate-400 shrink-0">[E / ENTER]</span>
+          <span className="text-[9px] text-slate-400 shrink-0">[E]</span>
         </div>
       </div>
 
@@ -2118,13 +2256,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         className={
           isMobileFocus
             ? 'relative w-full flex-1 min-h-0 my-1 overflow-hidden border-2 border-slate-700 bg-[#090d16] flex items-center justify-center'
-            : 'relative w-full h-[42vh] min-h-[240px] max-h-[340px] md:h-auto md:max-h-[52vh] overflow-hidden border-2 border-slate-700 bg-[#090d16]'
+            : 'relative w-full flex-1 min-h-[420px] overflow-hidden border-2 border-slate-700 bg-[#090d16] flex items-center justify-center'
         }
       >
         <canvas
           ref={canvasRef}
-          width={activeViewW}
-          height={CANVAS_H}
+          tabIndex={0}
+          width={Math.round(activeViewW * effectiveDpr)}
+          height={Math.round(CANVAS_H * effectiveDpr)}
+          style={{ touchAction: 'none' }}
           onTouchStart={(e) => {
             if (raceStatus !== 'RACING' || isSpectator) return;
             const touch = e.touches[0];
@@ -2142,7 +2282,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               else if (dy < -24) moveLane(-1);
             }
           }}
-          className="w-full h-full object-contain md:max-h-[52vh] block touch-none"
+          className="w-full h-full object-contain block touch-none outline-none"
         />
 
         {bulletTimeActive && heldItem && (
@@ -2262,6 +2402,26 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 </>
               )}
             </p>
+
+            <div className="flex items-center gap-1.5 mb-3 bg-slate-900/90 border border-slate-700 px-2 py-1">
+              <span className="text-[10px] font-mono text-slate-400 mr-1">
+                {t.graphics.label}:
+              </span>
+              {(['16bit', '32bit', '64bit'] as GraphicsTier[]).map((tier) => (
+                <button
+                  key={tier}
+                  type="button"
+                  onClick={() => handleSelectGraphicsTier(tier)}
+                  className={`px-2 py-0.5 font-pixel text-[9px] border cursor-pointer transition-colors ${
+                    graphicsTier === tier
+                      ? 'bg-[#22c55e] border-emerald-300 text-[#090d16]'
+                      : 'bg-[#090d16] border-slate-700 text-slate-300 hover:border-slate-500 hover:text-white'
+                  }`}
+                >
+                  {GRAPHICS_PRESETS[tier].label}
+                </button>
+              ))}
+            </div>
 
             <button
               type="button"
@@ -2545,63 +2705,108 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           </div>
         </div>
       ) : (
-        <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-2.5">
-          <button
-            type="button"
-            onClick={() => moveLane(-1)}
-            onContextMenu={(e) => e.preventDefault()}
-            disabled={raceStatus !== 'RACING' || currentLane <= 0}
-            className="pixel-btn no-touch-callout h-14 sm:h-16 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
-          >
-            <ChevronUp className="h-5 w-5" /> {t.race.laneUp}
-          </button>
+        <>
+          {/* Mobile / Touch Big Controls */}
+          <div className="mt-2 grid grid-cols-2 gap-2 md:hidden shrink-0">
+            <button
+              type="button"
+              onClick={() => moveLane(-1)}
+              onContextMenu={(e) => e.preventDefault()}
+              disabled={raceStatus !== 'RACING' || currentLane <= 0}
+              className="pixel-btn no-touch-callout h-14 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronUp className="h-5 w-5" /> {t.race.laneUp}
+            </button>
 
-          <button
-            type="button"
-            onMouseDown={() => activateNitro(true)}
-            onMouseUp={() => activateNitro(false)}
-            onMouseLeave={() => activateNitro(false)}
-            onTouchStart={(e) => {
-              e.preventDefault();
-              activateNitro(true);
-            }}
-            onTouchEnd={() => activateNitro(false)}
-            onContextMenu={(e) => e.preventDefault()}
-            disabled={raceStatus !== 'RACING'}
-            className="pixel-btn no-touch-callout h-14 sm:h-16 bg-[#9333ea] border-2 border-purple-400 text-white font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
-          >
-            <Zap className="h-4 w-4 fill-current" /> [SHIFT] {t.race.nitroBtn}
-          </button>
+            <button
+              type="button"
+              onMouseDown={() => activateNitro(true)}
+              onMouseUp={() => activateNitro(false)}
+              onMouseLeave={() => activateNitro(false)}
+              onTouchStart={(e) => {
+                e.preventDefault();
+                activateNitro(true);
+              }}
+              onTouchEnd={() => activateNitro(false)}
+              onContextMenu={(e) => e.preventDefault()}
+              disabled={raceStatus !== 'RACING'}
+              className="pixel-btn no-touch-callout h-14 bg-[#9333ea] border-2 border-purple-400 text-white font-pixel text-[10px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            >
+              <Zap className="h-4 w-4 fill-current" /> [SHIFT] {t.race.nitroBtn}
+            </button>
 
-          <button
-            type="button"
-            onClick={useHeldItem}
-            onContextMenu={(e) => e.preventDefault()}
-            disabled={raceStatus !== 'RACING' || !heldItem}
-            className={`pixel-btn no-touch-callout h-14 sm:h-16 border-2 font-pixel text-[10px] sm:text-[11px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer ${
-              heldItem
-                ? 'bg-amber-400 border-amber-200 text-[#090d16] hover:bg-amber-300'
-                : 'bg-slate-800 border-slate-600 text-slate-300'
-            }`}
-          >
-            <Box className="h-4 w-4" />
-            <span>{heldItem ? `[E] ${heldItem.shortLabel}` : `[E] ${t.race.useItem}`}</span>
-          </button>
+            <button
+              type="button"
+              onClick={useHeldItem}
+              onContextMenu={(e) => e.preventDefault()}
+              disabled={raceStatus !== 'RACING' || !heldItem}
+              className={`pixel-btn no-touch-callout h-14 border-2 font-pixel text-[10px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer ${
+                heldItem
+                  ? 'bg-amber-400 border-amber-200 text-[#090d16] hover:bg-amber-300'
+                  : 'bg-slate-800 border-slate-600 text-slate-300'
+              }`}
+            >
+              <Box className="h-4 w-4" />
+              <span>{heldItem ? `[E] ${heldItem.shortLabel}` : `[E] ${t.race.useItem}`}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => moveLane(1)}
-            onContextMenu={(e) => e.preventDefault()}
-            disabled={raceStatus !== 'RACING' || currentLane >= TOTAL_LANES - 1}
-            className="pixel-btn no-touch-callout h-14 sm:h-16 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
-          >
-            <ChevronDown className="h-5 w-5" /> {t.race.laneDown}
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => moveLane(1)}
+              onContextMenu={(e) => e.preventDefault()}
+              disabled={raceStatus !== 'RACING' || currentLane >= TOTAL_LANES - 1}
+              className="pixel-btn no-touch-callout h-14 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronDown className="h-5 w-5" /> {t.race.laneDown}
+            </button>
+          </div>
+
+          {/* Desktop Compact Keyboard Shortcut Bar */}
+          <div className="hidden md:flex items-center justify-between gap-3 mt-1.5 px-3 py-1.5 bg-[#090d16] border border-slate-800 text-[11px] shrink-0">
+            <div className="flex items-center gap-3 text-slate-300">
+              <span className="flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 bg-slate-800 border border-slate-600 text-[10px] font-mono text-white">
+                  ▲ / W
+                </kbd>
+                <span>{t.race.laneUp}</span>
+              </span>
+              <span className="flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 bg-slate-800 border border-slate-600 text-[10px] font-mono text-white">
+                  ▼ / S
+                </kbd>
+                <span>{t.race.laneDown}</span>
+              </span>
+              <span className="flex items-center gap-1 text-purple-300">
+                <kbd className="px-1.5 py-0.5 bg-[#9333ea]/30 border border-purple-500 text-[10px] font-mono text-purple-200">
+                  SHIFT
+                </kbd>
+                <span>{t.race.nitroBtn}</span>
+              </span>
+              <button
+                type="button"
+                onClick={useHeldItem}
+                disabled={raceStatus !== 'RACING' || !heldItem}
+                className={`flex items-center gap-1 px-2 py-0.5 border text-[10px] font-mono transition-colors ${
+                  heldItem && raceStatus === 'RACING'
+                    ? 'bg-amber-400 border-amber-200 text-[#090d16] font-bold cursor-pointer'
+                    : 'bg-slate-900 border-slate-700 text-slate-400'
+                }`}
+              >
+                <span>[E / ENTER]</span>
+                <span>{heldItem ? heldItem.shortLabel : t.race.useItem}</span>
+              </button>
+            </div>
+            <div className="flex items-center gap-2 text-[10px] font-mono text-slate-400">
+              <span>{GRAPHICS_PRESETS[graphicsTier].label}</span>
+              <span>•</span>
+              <span>{fps} FPS</span>
+            </div>
+          </div>
+        </>
       )}
 
-      {/* Leaderboard */}
-      <div className={isMobileFocus ? 'hidden' : 'mt-4 pt-3 border-t border-slate-800'}>
+      {/* Leaderboard (hidden on desktop cockpit so play screen has zero scroll) */}
+      <div className={isMobileFocus || isExpanded ? 'hidden' : 'lg:hidden mt-4 pt-3 border-t border-slate-800'}>
         <div className="flex items-center gap-2 mb-2">
           <Trophy className="h-4 w-4 text-amber-400" />
           <h3 className="font-pixel text-[11px] text-white">LEADERBOARD (60s RUN)</h3>

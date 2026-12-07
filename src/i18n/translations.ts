@@ -264,6 +264,11 @@ export interface TranslationDict {
     playersCount: string;
     spectatorsCount: string;
   };
+  graphics: {
+    label: string;
+    fullscreen: string;
+    exitFullscreen: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationDict> = {
@@ -537,6 +542,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       playersCount: 'PLAYERS',
       spectatorsCount: 'SPECTATORS',
     },
+    graphics: {
+      label: 'GRAPHICS',
+      fullscreen: 'Fullscreen',
+      exitFullscreen: 'Exit Fullscreen',
+    },
   },
   es: {
     nav: {
@@ -808,6 +818,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       playersCount: 'JUGADORES',
       spectatorsCount: 'ESPECTADORES',
     },
+    graphics: {
+      label: 'GRÁFICOS',
+      fullscreen: 'Pantalla completa',
+      exitFullscreen: 'Salir de pantalla completa',
+    },
   },
   zh: {
     nav: {
@@ -1078,6 +1093,11 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       standings: '实时排名',
       playersCount: '车手',
       spectatorsCount: '观众',
+    },
+    graphics: {
+      label: '画质',
+      fullscreen: '全屏',
+      exitFullscreen: '退出全屏',
     },
   },
 };

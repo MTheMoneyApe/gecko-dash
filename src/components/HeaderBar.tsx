@@ -22,6 +22,13 @@ import type { MediaEmbed } from './AudioSettingsModal';
 import { useSolanaNetwork } from '../contexts/SolanaNetworkContext';
 import { requestDevnetAirdrop } from '../services/pvpService';
 import { fetchQuickTokens, formatUsdPrice } from '../services/coingeckoService';
+import {
+  GRAPHICS_PRESETS,
+  loadGraphicsTier,
+  saveGraphicsTier,
+  subscribeGraphicsTier,
+  type GraphicsTier,
+} from '../utils/graphicsQuality';
 
 interface HeaderBarProps {
   sandboxMode: SandboxMode;
@@ -68,6 +75,11 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [airdropFallbackUrl, setAirdropFallbackUrl] = useState<string | null>(null);
   const [liveTokens, setLiveTokens] = useState<LiveTokenData[]>([]);
   const [loadingTokens, setLoadingTokens] = useState<boolean>(true);
+  const [graphicsTier, setGraphicsTier] = useState<GraphicsTier>(() => loadGraphicsTier());
+
+  useEffect(() => {
+    return subscribeGraphicsTier(setGraphicsTier);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -291,6 +303,32 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 </span>
               </button>
             )}
+
+            {/* Graphics Quality Selector: 16-BIT | 32-BIT | 64-BIT */}
+            <div
+              className="flex items-center bg-[#090d16]/95 border-2 border-slate-700 p-0.5 text-[10px] font-bold"
+              title={t.graphics.label}
+              role="group"
+              aria-label={t.graphics.label}
+            >
+              {(['16bit', '32bit', '64bit'] as GraphicsTier[]).map((tier) => (
+                <button
+                  key={tier}
+                  type="button"
+                  onClick={() => {
+                    setGraphicsTier(tier);
+                    saveGraphicsTier(tier);
+                  }}
+                  className={`px-1.5 py-1 cursor-pointer transition ${
+                    graphicsTier === tier
+                      ? 'bg-cyan-400 text-[#090d16]'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {GRAPHICS_PRESETS[tier].label}
+                </button>
+              ))}
+            </div>
 
             {/* Language Switcher: EN | ES | 中文 */}
             <div className="flex items-center bg-[#090d16]/95 border-2 border-slate-700 p-0.5 text-[10px] font-bold">

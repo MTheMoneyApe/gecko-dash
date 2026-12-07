@@ -10,6 +10,13 @@ import { GECKOS, TRACKS, COLLECTIBLES } from '../data/gameData';
 import { fetchQuickTokens, formatUsdPrice } from '../services/coingeckoService';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import {
+  GRAPHICS_PRESETS,
+  loadGraphicsTier,
+  saveGraphicsTier,
+  subscribeGraphicsTier,
+  type GraphicsTier,
+} from '../utils/graphicsQuality';
+import {
   Play,
   Swords,
   Fuel,
@@ -51,6 +58,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 }) => {
   const [liveTokens, setLiveTokens] = useState<LiveTokenData[]>([]);
   const [loadingTokens, setLoadingTokens] = useState<boolean>(true);
+  const [graphicsTier, setGraphicsTier] = useState<GraphicsTier>(() => loadGraphicsTier());
+
+  useEffect(() => {
+    return subscribeGraphicsTier(setGraphicsTier);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -128,6 +140,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <div
+              className="flex items-center bg-[#090d16] border-2 border-slate-700 p-0.5 text-[10px] font-bold"
+              title={t.graphics.label}
+              role="group"
+              aria-label={t.graphics.label}
+            >
+              {(['16bit', '32bit', '64bit'] as GraphicsTier[]).map((tier) => (
+                <button
+                  key={tier}
+                  type="button"
+                  onClick={() => {
+                    setGraphicsTier(tier);
+                    saveGraphicsTier(tier);
+                  }}
+                  className={`px-1.5 py-1 cursor-pointer transition ${
+                    graphicsTier === tier
+                      ? 'bg-cyan-400 text-[#090d16]'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {GRAPHICS_PRESETS[tier].label}
+                </button>
+              ))}
+            </div>
             <div className="flex items-center bg-[#090d16] border-2 border-slate-700 p-0.5 text-[10px] font-bold">
               {(['en', 'es', 'zh'] as Locale[]).map((loc) => (
                 <button

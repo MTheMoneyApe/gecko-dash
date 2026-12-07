@@ -623,7 +623,13 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-100 pb-24 overflow-x-hidden">
+    <div
+      className={`min-h-screen bg-[#090d16] text-slate-100 overflow-x-hidden ${
+        activeTab === 'play'
+          ? 'pb-24 lg:pb-0 lg:h-dvh lg:overflow-hidden flex flex-col'
+          : 'pb-24'
+      }`}
+    >
       <HeaderBar
         sandboxMode={sandboxMode}
         onToggleSandbox={handleToggleSandbox}
@@ -642,93 +648,105 @@ export function App() {
         t={t}
       />
 
-      <main className="max-w-7xl mx-auto px-3 sm:px-6 mt-5 space-y-5">
+      <main
+        className={
+          activeTab === 'play'
+            ? 'max-w-7xl w-full mx-auto px-3 sm:px-6 mt-4 lg:mt-1.5 space-y-4 lg:space-y-0 lg:h-[calc(100dvh-56px)] lg:overflow-hidden lg:pb-2 flex flex-col'
+            : 'max-w-7xl mx-auto px-3 sm:px-6 mt-5 space-y-5'
+        }
+      >
         {activeTab === 'play' && (
           <>
-            <div className="pixel-box bg-[#0f172a] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="px-2 py-0.5 bg-gradient-to-r from-amber-400 to-rose-500 text-[#090d16] font-pixel text-[9px]">
-                  {t.landing.officialCollab}
-                </span>
-                <span className="text-slate-300">
-                  {selectedGecko.name} •{' '}
-                  {activeEquipped?.collectibleId === 'la_familia_fedora' &&
-                  activeEquipped?.mode === 'BOOST_AND_LOOK'
-                    ? t.appBar.fedoraEquipped
-                    : t.appBar.fedoraPrompt}
-                </span>
+            <div className="lg:hidden space-y-4">
+              <div className="pixel-box bg-[#0f172a] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="px-2 py-0.5 bg-gradient-to-r from-amber-400 to-rose-500 text-[#090d16] font-pixel text-[9px]">
+                    {t.landing.officialCollab}
+                  </span>
+                  <span className="text-slate-300">
+                    {selectedGecko.name} •{' '}
+                    {activeEquipped?.collectibleId === 'la_familia_fedora' &&
+                    activeEquipped?.mode === 'BOOST_AND_LOOK'
+                      ? t.appBar.fedoraEquipped
+                      : t.appBar.fedoraPrompt}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleEquipLaFamiliaFedora(false)}
+                  className={`pixel-btn px-3 py-1.5 border-2 font-pixel text-[10px] cursor-pointer ${
+                    activeEquipped?.collectibleId === 'la_familia_fedora' &&
+                    activeEquipped?.mode === 'BOOST_AND_LOOK'
+                      ? 'bg-amber-400/20 border-amber-400 text-amber-300'
+                      : 'bg-gradient-to-r from-amber-500 to-rose-600 border-amber-300 text-white hover:brightness-110'
+                  }`}
+                >
+                  {t.appBar.equipFedora}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => handleEquipLaFamiliaFedora(false)}
-                className={`pixel-btn px-3 py-1.5 border-2 font-pixel text-[10px] cursor-pointer ${
-                  activeEquipped?.collectibleId === 'la_familia_fedora' &&
-                  activeEquipped?.mode === 'BOOST_AND_LOOK'
-                    ? 'bg-amber-400/20 border-amber-400 text-amber-300'
-                    : 'bg-gradient-to-r from-amber-500 to-rose-600 border-amber-300 text-white hover:brightness-110'
-                }`}
-              >
-                {t.appBar.equipFedora}
-              </button>
+
+              <CandyBoostBar
+                candyState={candyState}
+                onClaimDaily={handleClaimDaily}
+                onRedeemCode={handleRedeemCode}
+                t={t}
+              />
             </div>
 
-            <CandyBoostBar
-              candyState={candyState}
-              onClaimDaily={handleClaimDaily}
-              onRedeemCode={handleRedeemCode}
-              t={t}
-            />
+            <div className="lg:flex-1 lg:min-h-0 flex flex-col">
+              <RaceCanvas
+                gecko={selectedGecko}
+                effectiveStats={effectiveStats}
+                track={selectedTrack}
+                gameMode={gameMode}
+                onChangeGameMode={setGameMode}
+                trainingProgress={activeTrainingProgress}
+                equippedCollectible={activeEquipped}
+                unlockedCollectibles={inventory.unlocked}
+                tokenSymbol={selectedTokenSymbol}
+                tokenChange1hPct={liveTokenChangePct}
+                sugarRushActive={candyState.sugarRushActive}
+                streakDay={candyState.streakDay}
+                leaderboard={leaderboard}
+                onRaceComplete={handleRaceComplete}
+                onTrainingComplete={handleTrainingComplete}
+                onUnlockCollectible={handleUnlockCollectible}
+                onVerifyRecord={handleVerifyRecord}
+                pvpMatch={pvpMatch}
+                onExitPvp={handleExitPvp}
+                onStreamEvent={handleStreamEvent}
+                t={t}
+              />
+            </div>
 
-            <RaceCanvas
-              gecko={selectedGecko}
-              effectiveStats={effectiveStats}
-              track={selectedTrack}
-              gameMode={gameMode}
-              onChangeGameMode={setGameMode}
-              trainingProgress={activeTrainingProgress}
-              equippedCollectible={activeEquipped}
-              unlockedCollectibles={inventory.unlocked}
-              tokenSymbol={selectedTokenSymbol}
-              tokenChange1hPct={liveTokenChangePct}
-              sugarRushActive={candyState.sugarRushActive}
-              streakDay={candyState.streakDay}
-              leaderboard={leaderboard}
-              onRaceComplete={handleRaceComplete}
-              onTrainingComplete={handleTrainingComplete}
-              onUnlockCollectible={handleUnlockCollectible}
-              onVerifyRecord={handleVerifyRecord}
-              pvpMatch={pvpMatch}
-              onExitPvp={handleExitPvp}
-              onStreamEvent={handleStreamEvent}
-              t={t}
-            />
+            <div className="lg:hidden space-y-4">
+              <StreamChatBox
+                messages={chatMessages}
+                onSendMessage={handleSendChat}
+                pvpActive={Boolean(pvpMatch)}
+                racersCount={pvpRacersCount}
+                spectatorsCount={pvpSpectatorsCount}
+                t={t}
+              />
 
-            <StreamChatBox
-              messages={chatMessages}
-              onSendMessage={handleSendChat}
-              pvpActive={Boolean(pvpMatch)}
-              racersCount={pvpRacersCount}
-              spectatorsCount={pvpSpectatorsCount}
-              t={t}
-            />
+              <TokenFuelPanel
+                selectedSymbol={selectedTokenSymbol}
+                onSelectToken={setSelectedTokenSymbol}
+                onTokenChangePct={setLiveTokenChangePct}
+                t={t}
+              />
 
-            <TokenFuelPanel
-              selectedSymbol={selectedTokenSymbol}
-              onSelectToken={setSelectedTokenSymbol}
-              onTokenChangePct={setLiveTokenChangePct}
-              t={t}
-            />
-
-            <TrackSelector
-              tracks={TRACKS}
-              selectedTrackId={selectedTrackId}
-              onSelectTrack={setSelectedTrackId}
-              selectedGecko={selectedGecko}
-              gameMode={gameMode}
-              onChangeGameMode={setGameMode}
-              locale={locale}
-              t={t}
-            />
+              <TrackSelector
+                tracks={TRACKS}
+                selectedTrackId={selectedTrackId}
+                onSelectTrack={setSelectedTrackId}
+                selectedGecko={selectedGecko}
+                gameMode={gameMode}
+                onChangeGameMode={setGameMode}
+                locale={locale}
+                t={t}
+              />
+            </div>
           </>
         )}
 

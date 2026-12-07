@@ -1,4 +1,5 @@
 import type { CollectibleId, Gecko, GeckoId } from '../types/game';
+import { GRAPHICS_PRESETS, type GraphicsTier } from './graphicsQuality';
 
 export type GeckoAnimState = 'IDLE' | 'RUN' | 'NITRO' | 'DRIFT' | 'HIT' | 'WIN';
 
@@ -263,6 +264,7 @@ export interface DrawAnimatedGeckoOptions {
   hasShield?: boolean;
   hasMagnet?: boolean;
   equippedCollectibleId?: CollectibleId | null;
+  graphicsTier?: GraphicsTier;
 }
 
 function pxRect(
@@ -334,7 +336,10 @@ export function drawAnimatedGecko(
     hasShield = false,
     hasMagnet = false,
     equippedCollectibleId = null,
+    graphicsTier = '32bit',
   } = opts;
+
+  const neonShadowBlur = GRAPHICS_PRESETS[graphicsTier].shadowBlur;
 
   const skinKey: GeckoSkinKey = gecko?.id ?? geckoId ?? 'rookie_house';
   const skin = GECKO_SKINS[skinKey] ?? GECKO_SKINS.rookie_house;
@@ -402,26 +407,44 @@ export function drawAnimatedGecko(
 
   // Magnet & Shield auras
   if (hasMagnet) {
+    ctx.save();
+    if (neonShadowBlur > 0) {
+      ctx.shadowBlur = neonShadowBlur;
+      ctx.shadowColor = '#38BDF8';
+    }
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
     ctx.lineWidth = 2;
     ctx.strokeRect(-24, -24, 48, 48);
+    ctx.restore();
   }
   if (hasShield) {
+    ctx.save();
+    if (neonShadowBlur > 0) {
+      ctx.shadowBlur = neonShadowBlur;
+      ctx.shadowColor = '#22C55E';
+    }
     ctx.fillStyle = 'rgba(34, 197, 94, 0.16)';
     ctx.strokeStyle = '#22C55E';
     ctx.lineWidth = 2;
     ctx.fillRect(-26, -26, 52, 52);
     ctx.strokeRect(-26, -26, 52, 52);
+    ctx.restore();
   }
 
   // Nitro sprint trail (pixelated 16-bit flame)
   if (state === 'NITRO') {
     const flamePulse = Math.floor(phaseRad * 2) % 2 === 0 ? 1 : 0.75;
+    ctx.save();
+    if (neonShadowBlur > 0) {
+      ctx.shadowBlur = neonShadowBlur;
+      ctx.shadowColor = '#22C55E';
+    }
     ctx.fillStyle = '#22C55E';
     ctx.fillRect(-34 * flamePulse, -4, 22 * flamePulse, 4);
     ctx.fillRect(-28 * flamePulse, 1, 16 * flamePulse, 4);
     ctx.fillStyle = '#FACC15';
     ctx.fillRect(-22 * flamePulse, -2, 12 * flamePulse, 4);
+    ctx.restore();
   }
 
   // Pivot around hip center (0, 6)
@@ -620,13 +643,24 @@ export function drawAnimatedGecko(
 
   // Pit Viper Neon Visor / Shades (or Golden Pit Vipers)
   if (equippedCollectibleId === 'golden_pit_vipers') {
+    ctx.save();
+    if (neonShadowBlur > 0) {
+      ctx.shadowBlur = neonShadowBlur;
+      ctx.shadowColor = '#FACC15';
+    }
     pxRect(ctx, -1, -7, 13, 4, '#FACC15', true);
+    ctx.restore();
     ctx.fillStyle = OUTLINE;
     ctx.fillRect(0, -6, 4, 2);
     ctx.fillRect(7, -6, 4, 2);
   } else {
     ctx.fillStyle = OUTLINE;
     ctx.fillRect(-1, -7, 13, 5);
+    ctx.save();
+    if (neonShadowBlur > 0) {
+      ctx.shadowBlur = neonShadowBlur;
+      ctx.shadowColor = skin.visorFrame;
+    }
     ctx.fillStyle = skin.visorFrame;
     ctx.fillRect(0, -6, 11, 1);
     ctx.fillRect(0, -6, 1, 3);
@@ -635,6 +669,7 @@ export function drawAnimatedGecko(
     ctx.fillStyle = skin.visorLens;
     ctx.fillRect(1, -5, 4, 2);
     ctx.fillRect(6, -5, 4, 2);
+    ctx.restore();
   }
 
   // 5. HEADGEAR SLOT (above bulging eyes)
