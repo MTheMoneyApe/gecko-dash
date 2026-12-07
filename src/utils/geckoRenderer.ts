@@ -601,11 +601,27 @@ export function drawAnimatedGecko(
 
   // Headgear slot (positioned above eyes so face is never covered!)
   if (equippedCollectibleId === 'la_familia_fedora') {
-    // Official La Familia Fedora
-    ctx.fillStyle = '#090d16';
-    ctx.fillRect(-11, -8.5, 23, 2.4);
+    // Official La Familia Fedora (@LaFamilia_so) — crisp white fedora with dark ribbon
+    // Brim shadow / bottom edge
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(-11, -6.9, 23, 1);
+    // Main brim
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillRect(-11, -8.5, 23, 1.8);
+    // Brim highlight
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(-10, -8.5, 21, 0.8);
+    // Crown main body
+    ctx.fillStyle = '#E2E8F0';
     ctx.fillRect(-6.5, -14.5, 13, 6.2);
-    ctx.fillStyle = '#fbbf24';
+    // Crown highlights
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(-5.5, -14.5, 10, 2);
+    // Crown crease shadow
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(-2.5, -14.5, 5, 1);
+    // Dark hat ribbon
+    ctx.fillStyle = '#0F172A';
     ctx.fillRect(-6.5, -10.5, 13, 2);
   } else if (equippedCollectibleId === 'coingecko_crown') {
     ctx.fillStyle = '#facc15';
