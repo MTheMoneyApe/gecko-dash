@@ -1,6 +1,17 @@
 import React, { createContext, useContext, useMemo, useState } from 'react';
 import { ConnectionProvider, WalletProvider } from '@solana/wallet-adapter-react';
 import { WalletModalProvider } from '@solana/wallet-adapter-react-ui';
+import {
+  SolflareWalletAdapter,
+  PhantomWalletAdapter,
+  CoinbaseWalletAdapter,
+  TrustWalletAdapter,
+  LedgerWalletAdapter,
+  BitgetWalletAdapter,
+  Coin98WalletAdapter,
+  MathWalletAdapter,
+  TorusWalletAdapter,
+} from '@solana/wallet-adapter-wallets';
 
 export type SolanaNetwork = 'devnet' | 'mainnet-beta';
 
@@ -57,10 +68,25 @@ export const SolanaNetworkProvider: React.FC<{ children: React.ReactNode }> = ({
     return 'https://solana-rpc.publicnode.com';
   }, [network]);
 
+  const wallets = useMemo(
+    () => [
+      new SolflareWalletAdapter(),
+      new PhantomWalletAdapter(),
+      new CoinbaseWalletAdapter(),
+      new TrustWalletAdapter(),
+      new LedgerWalletAdapter(),
+      new BitgetWalletAdapter(),
+      new Coin98WalletAdapter(),
+      new MathWalletAdapter(),
+      new TorusWalletAdapter(),
+    ],
+    []
+  );
+
   return (
     <SolanaNetworkContext.Provider value={{ network, setNetwork, endpoint }}>
       <ConnectionProvider endpoint={endpoint}>
-        <WalletProvider wallets={[]} autoConnect>
+        <WalletProvider wallets={wallets} autoConnect>
           <WalletModalProvider>{children}</WalletModalProvider>
         </WalletProvider>
       </ConnectionProvider>
