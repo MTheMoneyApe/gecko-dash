@@ -27,6 +27,7 @@ import {
   hasLandAffinity,
 } from '../utils/physics';
 import { drawDetailedPixelGecko } from '../utils/geckoSprites';
+import { sanitizePvpStatePacket } from '../utils/security';
 import { soundEngine } from '../utils/soundEngine';
 import { GECKOS, MYSTERY_ITEMS, STAT_LABELS, TRACKS } from '../data/gameData';
 import {
@@ -788,15 +789,20 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         const rival =
           st.rivals.find((r) => r.id === packet.state.wallet) ?? st.rivals[0];
         if (!rival) return;
-        rival.lane = Math.max(0, Math.min(TOTAL_LANES - 1, packet.state.lane));
-        rival.distanceM = packet.state.distanceM;
-        rival.spinTimer = packet.state.isSpinning ? 0.6 : 0;
-        const foundGecko = GECKOS.find((g) => g.id === packet.state.geckoId);
+        const safeState = sanitizePvpStatePacket(
+          packet.state,
+          rival.isPvpRival ? rival.id : undefined
+        );
+        if (!safeState) return;
+        rival.lane = safeState.lane;
+        rival.distanceM = safeState.distanceM;
+        rival.spinTimer = safeState.isSpinning ? 0.6 : 0;
+        const foundGecko = GECKOS.find((g) => g.id === safeState.geckoId);
         if (foundGecko) rival.gecko = foundGecko;
         setPvpRivalScore({
-          distanceM: packet.state.distanceM,
-          score: packet.state.score,
-          wallet: packet.state.wallet,
+          distanceM: safeState.distanceM,
+          score: safeState.score,
+          wallet: safeState.wallet,
         });
       } else if (packet.type === 'ATTACK') {
         if (!isSpectator && st.warpTimer <= 0) {

@@ -6,6 +6,7 @@ import {
   PublicKey,
   SystemProgram,
   Transaction,
+  TransactionInstruction,
 } from '@solana/web3.js';
 import {
   TOKEN_PROGRAM_ID,
@@ -17,7 +18,9 @@ import bs58 from 'bs58';
 
 const DEFAULT_TREASURY = 'BS51qs912q5bBP22QGbCVRzJkYhc5brkQ2WhnAsx97kn';
 const NATIVE_SOL_MINT = 'So11111111111111111111111111111111111111112';
+const MEMO_PROGRAM_ID = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
 const PLATFORM_FEE_BPS = 500; // 5%
+const MAX_DEPOSIT_AGE_SECONDS = 900; // 15 minutes
 
 const MAINNET_RPCS = [
   process.env.SOLANA_MAINNET_RPC_URL?.trim(),
@@ -28,11 +31,25 @@ const MAINNET_RPCS = [
 
 const DEVNET_RPC = 'https://api.devnet.solana.com';
 
-// In-memory replay protection (warm serverless instance)
-const settledRooms = new Map<string, { signature: string; winnerAmount: number; feeAmount: number; at: number }>();
-const usedDepositSigs = new Set<string>();
+class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
 
-function getEscrowKeypair(): Keypair | null {
+export interface EscrowDeps {
+  getKeypair?: () => Keypair | null;
+  getConnection?: (network?: string) => Promise<Connection>;
+  sendAndConfirm?: (
+    connection: Connection,
+    tx: Transaction,
+    signer: Keypair
+  ) => Promise<string>;
+}
+
+function defaultGetEscrowKeypair(): Keypair | null {
   const raw = process.env.ESCROW_PRIVATE_KEY?.trim();
   if (!raw) return null;
   try {
@@ -46,7 +63,7 @@ function getEscrowKeypair(): Keypair | null {
   }
 }
 
-async function getWorkingConnection(network?: string): Promise<Connection> {
+async function defaultGetWorkingConnection(network?: string): Promise<Connection> {
   if (network === 'devnet') {
     return new Connection(DEVNET_RPC, 'confirmed');
   }
@@ -66,51 +83,88 @@ function isSolToken(tokenMint?: string): boolean {
   return !tokenMint || tokenMint === 'SOL' || tokenMint === NATIVE_SOL_MINT;
 }
 
+function extractTxSigner(tx: any): string {
+  const keys = tx?.transaction?.message?.accountKeys ?? [];
+  for (const k of keys) {
+    if (typeof k === 'object' && k?.signer) {
+      return k.pubkey?.toBase58?.() ?? String(k.pubkey);
+    }
+  }
+  const first = keys[0];
+  if (!first) return '';
+  return typeof first === 'string'
+    ? first
+    : first.pubkey?.toBase58?.() ?? String(first.pubkey ?? '');
+}
+
 async function verifyDepositOnChain(
   connection: Connection,
   signature: string,
   escrowPubkeyStr: string,
   expectedAmountUi: number,
   tokenMint?: string
-): Promise<void> {
-  let tx = null;
-  for (let attempt = 0; attempt < 4; attempt++) {
+): Promise<{ signer: string; receivedAmount: number }> {
+  let tx: any = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
     tx = await connection.getParsedTransaction(signature, {
       commitment: 'confirmed',
       maxSupportedTransactionVersion: 0,
     });
     if (tx) break;
-    await new Promise((r) => setTimeout(r, 1200));
+    await new Promise((r) => setTimeout(r, 900));
   }
 
   if (!tx) {
-    throw new Error(`Depósito ${signature.slice(0, 10)}... aún no encontrado en blockchain.`);
+    throw new HttpError(
+      400,
+      `Depósito ${signature.slice(0, 10)}... no encontrado o no confirmado en blockchain.`
+    );
   }
-  if (tx.meta?.err) {
-    throw new Error(`El depósito ${signature.slice(0, 10)}... falló en Solana.`);
+  if (tx.meta?.err !== null && tx.meta?.err !== undefined) {
+    throw new HttpError(
+      400,
+      `El depósito ${signature.slice(0, 10)}... falló en Solana (meta.err !== null).`
+    );
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (typeof tx.blockTime !== 'number' || nowSec - tx.blockTime > MAX_DEPOSIT_AGE_SECONDS) {
+    throw new HttpError(
+      400,
+      `El depósito ${signature.slice(0, 10)}... expiró (antigüedad > 15 minutos).`
+    );
+  }
+
+  const signer = extractTxSigner(tx);
+  if (!signer) {
+    throw new HttpError(400, `No se pudo verificar el firmante de ${signature.slice(0, 10)}...`);
   }
 
   if (isSolToken(tokenMint)) {
-    const keys = tx.transaction.message.accountKeys.map((k: any) =>
+    const keys = (tx.transaction?.message?.accountKeys ?? []).map((k: any) =>
       typeof k === 'string' ? k : k.pubkey?.toBase58?.() ?? String(k.pubkey)
     );
     const idx = keys.indexOf(escrowPubkeyStr);
     if (idx === -1) {
-      throw new Error(`El depósito ${signature.slice(0, 10)}... no tiene como destino el Escrow.`);
+      throw new HttpError(
+        400,
+        `El depósito ${signature.slice(0, 10)}... no tiene como destino el Escrow.`
+      );
     }
     const pre = tx.meta?.preBalances?.[idx] ?? 0;
     const post = tx.meta?.postBalances?.[idx] ?? 0;
     const receivedLamports = post - pre;
     const expectedLamports = Math.floor(expectedAmountUi * LAMPORTS_PER_SOL);
     if (receivedLamports < expectedLamports * 0.99) {
-      throw new Error(
+      throw new HttpError(
+        400,
         `Monto insuficiente en depósito ${signature.slice(0, 10)}... (${receivedLamports} < ${expectedLamports} lamports).`
       );
     }
-    return;
+    return { signer, receivedAmount: receivedLamports / LAMPORTS_PER_SOL };
   }
 
-  // SPL token verification
+  // SPL token verification (exact mint & destination)
   const preTokens = tx.meta?.preTokenBalances ?? [];
   const postTokens = tx.meta?.postTokenBalances ?? [];
   let preAmt = 0;
@@ -127,10 +181,44 @@ async function verifyDepositOnChain(
     }
   }
 
-  if (postAmt - preAmt < expectedAmountUi * 0.99) {
-    throw new Error(
-      `Depósito SPL ${signature.slice(0, 10)}... no acreditó ${expectedAmountUi} tokens al Escrow.`
+  const receivedSpl = postAmt - preAmt;
+  if (receivedSpl < expectedAmountUi * 0.99) {
+    throw new HttpError(
+      400,
+      `Depósito SPL ${signature.slice(0, 10)}... no acreditó ${expectedAmountUi} tokens del mint exacto al Escrow.`
     );
+  }
+
+  return { signer, receivedAmount: receivedSpl };
+}
+
+async function checkEscrowReplayOnChain(
+  connection: Connection,
+  escrowPubkey: PublicKey,
+  roomId: string,
+  depositSigs: string[]
+): Promise<void> {
+  try {
+    const recent = await connection.getSignaturesForAddress(escrowPubkey, { limit: 50 });
+    const sigPrefixes = depositSigs.map((s) => s.slice(0, 16));
+    for (const info of recent) {
+      const memo = typeof info.memo === 'string' ? info.memo : '';
+      if (!memo) continue;
+      if (memo.includes(`gecko-escrow:${roomId}:`) || memo.includes(`gecko-refund:${roomId}:`)) {
+        throw new HttpError(409, `La sala ${roomId} ya fue liquidada on-chain (anti-replay).`);
+      }
+      for (const pref of sigPrefixes) {
+        if (pref && memo.includes(pref)) {
+          throw new HttpError(
+            409,
+            `Depósito ${pref}... ya fue utilizado en una liquidación previa (anti-replay).`
+          );
+        }
+      }
+    }
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    // Ignore transient RPC errors on history scan; in-memory & sig locks still protect
   }
 }
 
@@ -148,7 +236,7 @@ async function resolveSplDecimals(
   }
 }
 
-async function sendAndConfirmEscrowTx(
+async function defaultSendAndConfirmEscrowTx(
   connection: Connection,
   tx: Transaction,
   signer: Keypair
@@ -167,7 +255,7 @@ async function sendAndConfirmEscrowTx(
     });
     const st = res?.value?.[0];
     if (st?.err) {
-      throw new Error(`Transacción Escrow fallida: ${JSON.stringify(st.err)}`);
+      throw new HttpError(500, `Transacción Escrow fallida: ${JSON.stringify(st.err)}`);
     }
     if (
       st?.confirmationStatus === 'confirmed' ||
@@ -181,34 +269,46 @@ async function sendAndConfirmEscrowTx(
   return signature;
 }
 
-export default async function handler(req: any, res: any) {
-  res.setHeader('Cache-Control', 'no-store');
+export function createEscrowHandler(deps: EscrowDeps = {}) {
+  const getKeypair = deps.getKeypair ?? defaultGetEscrowKeypair;
+  const getConn = deps.getConnection ?? defaultGetWorkingConnection;
+  const sendAndConfirm = deps.sendAndConfirm ?? defaultSendAndConfirmEscrowTx;
 
-  if (req.method === 'GET') {
-    const kp = getEscrowKeypair();
-    return res.status(200).json({
-      enabled: Boolean(kp),
-      escrowPubkey: kp ? kp.publicKey.toBase58() : null,
-    });
-  }
+  const settledRooms = new Map<
+    string,
+    { signature: string; winnerAmount: number; feeAmount: number; at: number }
+  >();
+  const usedDepositSigs = new Set<string>();
+  const inFlightRooms = new Set<string>();
+  const inFlightSigs = new Set<string>();
 
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
+  return async function handler(req: any, res: any) {
+    res.setHeader('Cache-Control', 'no-store');
 
-  const kp = getEscrowKeypair();
-  if (!kp) {
-    return res.status(503).json({
-      error: 'Escrow server no configurado (falta ESCROW_PRIVATE_KEY).',
-    });
-  }
+    if (req.method === 'GET') {
+      const kp = getKeypair();
+      return res.status(200).json({
+        enabled: Boolean(kp),
+        escrowPubkey: kp ? kp.publicKey.toBase58() : null,
+      });
+    }
 
-  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
-  const action = body.action;
-  const escrowPubkeyStr = kp.publicKey.toBase58();
-  const treasuryAddress = process.env.VITE_TREASURY_WALLET?.trim() || DEFAULT_TREASURY;
+    if (req.method !== 'POST') {
+      return res.status(405).json({ error: 'Method not allowed' });
+    }
 
-  try {
+    const kp = getKeypair();
+    if (!kp) {
+      return res.status(503).json({
+        error: 'Escrow server no configurado (falta ESCROW_PRIVATE_KEY).',
+      });
+    }
+
+    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    const action = body.action;
+    const escrowPubkeyStr = kp.publicKey.toBase58();
+    const treasuryAddress = process.env.VITE_TREASURY_WALLET?.trim() || DEFAULT_TREASURY;
+
     if (action === 'payout') {
       const {
         roomId,
@@ -223,150 +323,204 @@ export default async function handler(req: any, res: any) {
       if (!roomId || !winnerWallet || !amount || !hostDepositSig || !guestDepositSig) {
         return res.status(400).json({ error: 'Faltan parámetros requeridos para payout.' });
       }
-
-      const existing = settledRooms.get(String(roomId));
-      if (existing) {
-        return res.status(200).json({
-          signature: existing.signature,
-          winnerAmount: existing.winnerAmount,
-          feeAmount: existing.feeAmount,
-          alreadySettled: true,
-        });
+      if (hostDepositSig === guestDepositSig) {
+        return res.status(400).json({ error: 'hostDepositSig y guestDepositSig deben ser distintos.' });
       }
 
-      if (usedDepositSigs.has(hostDepositSig) || usedDepositSigs.has(guestDepositSig)) {
+      const roomKey = String(roomId);
+      if (settledRooms.has(roomKey) || usedDepositSigs.has(hostDepositSig) || usedDepositSigs.has(guestDepositSig)) {
         return res.status(409).json({
-          error: 'Una de las firmas de depósito ya fue utilizada previamente.',
+          error: 'Esta sala o firma de depósito ya fue liquidada (anti-replay).',
         });
       }
 
-      const connection = await getWorkingConnection(network);
-      const depositAmount = Number(amount);
+      // Synchronous in-flight lock BEFORE any await to prevent race conditions
+      if (inFlightRooms.has(roomKey) || inFlightSigs.has(hostDepositSig) || inFlightSigs.has(guestDepositSig)) {
+        return res.status(409).json({
+          error: 'Liquidación ya en progreso para esta sala o depósito (race-condition guard).',
+        });
+      }
+      inFlightRooms.add(roomKey);
+      inFlightSigs.add(hostDepositSig);
+      inFlightSigs.add(guestDepositSig);
 
-      // Verify both deposits on-chain in parallel
-      await Promise.all([
-        verifyDepositOnChain(connection, hostDepositSig, escrowPubkeyStr, depositAmount, tokenMint),
-        verifyDepositOnChain(connection, guestDepositSig, escrowPubkeyStr, depositAmount, tokenMint),
-      ]);
+      try {
+        const connection = await getConn(network);
+        const depositAmount = Number(amount);
+        if (!Number.isFinite(depositAmount) || depositAmount <= 0) {
+          throw new HttpError(400, 'Monto de apuesta inválido.');
+        }
 
-      const winnerPubkey = new PublicKey(winnerWallet);
-      const treasuryPubkey = new PublicKey(treasuryAddress);
-      const totalPot = depositAmount * 2;
-      const isSol = isSolToken(tokenMint);
-
-      const { blockhash } = await connection.getLatestBlockhash('confirmed');
-      const tx = new Transaction({
-        feePayer: kp.publicKey,
-        recentBlockhash: blockhash,
-      });
-      tx.add(
-        ComputeBudgetProgram.setComputeUnitLimit({ units: 120_000 }),
-        ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 })
-      );
-
-      let winnerAmount = Number(((totalPot * (10_000 - PLATFORM_FEE_BPS)) / 10_000).toFixed(6));
-      let feeAmount = Number((totalPot - winnerAmount).toFixed(6));
-
-      if (isSol) {
-        const totalLamports = Math.max(2, Math.floor(totalPot * LAMPORTS_PER_SOL));
-        let feeLamports = Math.max(1, Math.floor((totalLamports * PLATFORM_FEE_BPS) / 10_000));
-        let winnerLamports = Math.max(1, totalLamports - feeLamports);
-
-        const [rentExemptMin, winnerBal, treasuryBal] = await Promise.all([
-          connection.getMinimumBalanceForRentExemption(0),
-          connection.getBalance(winnerPubkey),
-          connection.getBalance(treasuryPubkey),
+        // Cold-start on-chain replay check + deposit verifications in parallel
+        const [, hostDep, guestDep] = await Promise.all([
+          checkEscrowReplayOnChain(connection, kp.publicKey, roomKey, [
+            hostDepositSig,
+            guestDepositSig,
+          ]),
+          verifyDepositOnChain(
+            connection,
+            hostDepositSig,
+            escrowPubkeyStr,
+            depositAmount,
+            tokenMint
+          ),
+          verifyDepositOnChain(
+            connection,
+            guestDepositSig,
+            escrowPubkeyStr,
+            depositAmount,
+            tokenMint
+          ),
         ]);
 
-        if (winnerBal + winnerLamports < rentExemptMin) {
-          return res.status(400).json({
-            error:
-              'La wallet ganadora está vacía (0 SOL) y necesita recibir al menos 0.001 SOL para cumplir rent-exempt.',
-          });
+        // Strict third-party prohibition: winnerWallet MUST be host or guest deposit signer
+        if (winnerWallet !== hostDep.signer && winnerWallet !== guestDep.signer) {
+          throw new HttpError(
+            403,
+            'Prohibido: winnerWallet no coincide con ninguno de los firmantes reales de los depósitos.'
+          );
         }
 
-        if (treasuryBal + feeLamports < rentExemptMin) {
-          winnerLamports = totalLamports;
-          feeLamports = 0;
-          winnerAmount = totalPot;
-          feeAmount = 0;
-        }
+        const winnerPubkey = new PublicKey(winnerWallet);
+        const treasuryPubkey = new PublicKey(treasuryAddress);
+        const totalPot = depositAmount * 2;
+        const isSol = isSolToken(tokenMint);
 
+        const { blockhash } = await connection.getLatestBlockhash('confirmed');
+        const tx = new Transaction({
+          feePayer: kp.publicKey,
+          recentBlockhash: blockhash,
+        });
         tx.add(
-          SystemProgram.transfer({
-            fromPubkey: kp.publicKey,
-            toPubkey: winnerPubkey,
-            lamports: winnerLamports,
+          ComputeBudgetProgram.setComputeUnitLimit({ units: 120_000 }),
+          ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 }),
+          new TransactionInstruction({
+            keys: [],
+            programId: MEMO_PROGRAM_ID,
+            data: Buffer.from(
+              `gecko-escrow:${roomKey}:${hostDepositSig.slice(0, 16)}:${guestDepositSig.slice(0, 16)}`,
+              'utf8'
+            ),
           })
         );
-        if (feeLamports > 0) {
+
+        let winnerAmount = Number(
+          ((totalPot * (10_000 - PLATFORM_FEE_BPS)) / 10_000).toFixed(6)
+        );
+        let feeAmount = Number((totalPot - winnerAmount).toFixed(6));
+
+        if (isSol) {
+          const totalLamports = Math.max(2, Math.floor(totalPot * LAMPORTS_PER_SOL));
+          let feeLamports = Math.max(1, Math.floor((totalLamports * PLATFORM_FEE_BPS) / 10_000));
+          let winnerLamports = Math.max(1, totalLamports - feeLamports);
+
+          const [rentExemptMin, winnerBal, treasuryBal] = await Promise.all([
+            connection.getMinimumBalanceForRentExemption(0),
+            connection.getBalance(winnerPubkey),
+            connection.getBalance(treasuryPubkey),
+          ]);
+
+          if (winnerBal + winnerLamports < rentExemptMin) {
+            throw new HttpError(
+              400,
+              'La wallet ganadora está vacía (0 SOL) y necesita recibir al menos 0.001 SOL para cumplir rent-exempt.'
+            );
+          }
+
+          if (treasuryBal + feeLamports < rentExemptMin) {
+            winnerLamports = totalLamports;
+            feeLamports = 0;
+            winnerAmount = totalPot;
+            feeAmount = 0;
+          }
+
           tx.add(
             SystemProgram.transfer({
               fromPubkey: kp.publicKey,
-              toPubkey: treasuryPubkey,
-              lamports: feeLamports,
+              toPubkey: winnerPubkey,
+              lamports: winnerLamports,
             })
           );
+          if (feeLamports > 0) {
+            tx.add(
+              SystemProgram.transfer({
+                fromPubkey: kp.publicKey,
+                toPubkey: treasuryPubkey,
+                lamports: feeLamports,
+              })
+            );
+          }
+        } else {
+          const mintPubkey = new PublicKey(tokenMint);
+          const decimals = await resolveSplDecimals(connection, tokenMint);
+          const scale = Math.pow(10, decimals);
+          const totalBase = BigInt(Math.max(2, Math.floor(totalPot * scale)));
+          const feeBase = (totalBase * BigInt(PLATFORM_FEE_BPS)) / BigInt(10_000);
+          const winnerBase = totalBase - feeBase;
+
+          const escrowAta = getAssociatedTokenAddressSync(mintPubkey, kp.publicKey);
+          const winnerAta = getAssociatedTokenAddressSync(mintPubkey, winnerPubkey);
+          const treasuryAta = getAssociatedTokenAddressSync(mintPubkey, treasuryPubkey);
+
+          tx.add(
+            createAssociatedTokenAccountIdempotentInstruction(
+              kp.publicKey,
+              winnerAta,
+              winnerPubkey,
+              mintPubkey
+            ),
+            createAssociatedTokenAccountIdempotentInstruction(
+              kp.publicKey,
+              treasuryAta,
+              treasuryPubkey,
+              mintPubkey
+            ),
+            createTransferCheckedInstruction(
+              escrowAta,
+              mintPubkey,
+              winnerAta,
+              kp.publicKey,
+              winnerBase,
+              decimals,
+              [],
+              TOKEN_PROGRAM_ID
+            ),
+            createTransferCheckedInstruction(
+              escrowAta,
+              mintPubkey,
+              treasuryAta,
+              kp.publicKey,
+              feeBase,
+              decimals,
+              [],
+              TOKEN_PROGRAM_ID
+            )
+          );
         }
-      } else {
-        const mintPubkey = new PublicKey(tokenMint);
-        const decimals = await resolveSplDecimals(connection, tokenMint);
-        const scale = Math.pow(10, decimals);
-        const totalBase = BigInt(Math.max(2, Math.floor(totalPot * scale)));
-        const feeBase = (totalBase * BigInt(PLATFORM_FEE_BPS)) / BigInt(10_000);
-        const winnerBase = totalBase - feeBase;
 
-        const escrowAta = getAssociatedTokenAddressSync(mintPubkey, kp.publicKey);
-        const winnerAta = getAssociatedTokenAddressSync(mintPubkey, winnerPubkey);
-        const treasuryAta = getAssociatedTokenAddressSync(mintPubkey, treasuryPubkey);
+        const signature = await sendAndConfirm(connection, tx, kp);
+        usedDepositSigs.add(hostDepositSig);
+        usedDepositSigs.add(guestDepositSig);
+        settledRooms.set(roomKey, {
+          signature,
+          winnerAmount,
+          feeAmount,
+          at: Date.now(),
+        });
 
-        tx.add(
-          createAssociatedTokenAccountIdempotentInstruction(
-            kp.publicKey,
-            winnerAta,
-            winnerPubkey,
-            mintPubkey
-          ),
-          createAssociatedTokenAccountIdempotentInstruction(
-            kp.publicKey,
-            treasuryAta,
-            treasuryPubkey,
-            mintPubkey
-          ),
-          createTransferCheckedInstruction(
-            escrowAta,
-            mintPubkey,
-            winnerAta,
-            kp.publicKey,
-            winnerBase,
-            decimals,
-            [],
-            TOKEN_PROGRAM_ID
-          ),
-          createTransferCheckedInstruction(
-            escrowAta,
-            mintPubkey,
-            treasuryAta,
-            kp.publicKey,
-            feeBase,
-            decimals,
-            [],
-            TOKEN_PROGRAM_ID
-          )
-        );
+        return res.status(200).json({ signature, winnerAmount, feeAmount });
+      } catch (err) {
+        if (err instanceof HttpError) {
+          return res.status(err.status).json({ error: err.message });
+        }
+        return res.status(500).json({
+          error: err instanceof Error ? err.message : 'Error ejecutando payout Escrow.',
+        });
+      } finally {
+        inFlightRooms.delete(roomKey);
+        inFlightSigs.delete(hostDepositSig);
+        inFlightSigs.delete(guestDepositSig);
       }
-
-      const signature = await sendAndConfirmEscrowTx(connection, tx, kp);
-      usedDepositSigs.add(hostDepositSig);
-      usedDepositSigs.add(guestDepositSig);
-      settledRooms.set(String(roomId), {
-        signature,
-        winnerAmount,
-        feeAmount,
-        at: Date.now(),
-      });
-
-      return res.status(200).json({ signature, winnerAmount, feeAmount });
     }
 
     if (action === 'refund') {
@@ -380,71 +534,112 @@ export default async function handler(req: any, res: any) {
         });
       }
 
-      const connection = await getWorkingConnection(network);
-      const depositAmount = Number(amount);
-      await verifyDepositOnChain(
-        connection,
-        hostDepositSig,
-        escrowPubkeyStr,
-        depositAmount,
-        tokenMint
-      );
+      const roomKey = String(roomId);
+      if (inFlightRooms.has(roomKey) || inFlightSigs.has(hostDepositSig)) {
+        return res.status(409).json({
+          error: 'Operación ya en progreso para esta sala o depósito.',
+        });
+      }
+      inFlightRooms.add(roomKey);
+      inFlightSigs.add(hostDepositSig);
 
-      const hostPubkey = new PublicKey(hostWallet);
-      const { blockhash } = await connection.getLatestBlockhash('confirmed');
-      const tx = new Transaction({
-        feePayer: kp.publicKey,
-        recentBlockhash: blockhash,
-      });
-      tx.add(
-        ComputeBudgetProgram.setComputeUnitLimit({ units: 100_000 }),
-        ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 })
-      );
+      try {
+        const connection = await getConn(network);
+        const depositAmount = Number(amount);
+        if (!Number.isFinite(depositAmount) || depositAmount <= 0) {
+          throw new HttpError(400, 'Monto de depósito inválido.');
+        }
 
-      if (isSolToken(tokenMint)) {
-        const lamports = Math.max(1, Math.floor(depositAmount * LAMPORTS_PER_SOL));
+        const [, hostDep] = await Promise.all([
+          checkEscrowReplayOnChain(connection, kp.publicKey, roomKey, [hostDepositSig]),
+          verifyDepositOnChain(
+            connection,
+            hostDepositSig,
+            escrowPubkeyStr,
+            depositAmount,
+            tokenMint
+          ),
+        ]);
+
+        // Strict third-party prohibition: refund ONLY to the original hostDeposit signer
+        if (hostWallet !== hostDep.signer) {
+          throw new HttpError(
+            403,
+            'Prohibido: hostWallet no coincide con el firmante real del depósito.'
+          );
+        }
+
+        const hostPubkey = new PublicKey(hostDep.signer);
+        const { blockhash } = await connection.getLatestBlockhash('confirmed');
+        const tx = new Transaction({
+          feePayer: kp.publicKey,
+          recentBlockhash: blockhash,
+        });
         tx.add(
-          SystemProgram.transfer({
-            fromPubkey: kp.publicKey,
-            toPubkey: hostPubkey,
-            lamports,
+          ComputeBudgetProgram.setComputeUnitLimit({ units: 100_000 }),
+          ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 }),
+          new TransactionInstruction({
+            keys: [],
+            programId: MEMO_PROGRAM_ID,
+            data: Buffer.from(`gecko-refund:${roomKey}:${hostDepositSig.slice(0, 16)}`, 'utf8'),
           })
         );
-      } else {
-        const mintPubkey = new PublicKey(tokenMint);
-        const decimals = await resolveSplDecimals(connection, tokenMint);
-        const baseAmount = BigInt(Math.max(1, Math.floor(depositAmount * Math.pow(10, decimals))));
-        const escrowAta = getAssociatedTokenAddressSync(mintPubkey, kp.publicKey);
-        const hostAta = getAssociatedTokenAddressSync(mintPubkey, hostPubkey);
-        tx.add(
-          createAssociatedTokenAccountIdempotentInstruction(
-            kp.publicKey,
-            hostAta,
-            hostPubkey,
-            mintPubkey
-          ),
-          createTransferCheckedInstruction(
-            escrowAta,
-            mintPubkey,
-            hostAta,
-            kp.publicKey,
-            baseAmount,
-            decimals,
-            [],
-            TOKEN_PROGRAM_ID
-          )
-        );
-      }
 
-      const signature = await sendAndConfirmEscrowTx(connection, tx, kp);
-      usedDepositSigs.add(hostDepositSig);
-      return res.status(200).json({ signature });
+        if (isSolToken(tokenMint)) {
+          const lamports = Math.max(1, Math.floor(depositAmount * LAMPORTS_PER_SOL));
+          tx.add(
+            SystemProgram.transfer({
+              fromPubkey: kp.publicKey,
+              toPubkey: hostPubkey,
+              lamports,
+            })
+          );
+        } else {
+          const mintPubkey = new PublicKey(tokenMint);
+          const decimals = await resolveSplDecimals(connection, tokenMint);
+          const baseAmount = BigInt(
+            Math.max(1, Math.floor(depositAmount * Math.pow(10, decimals)))
+          );
+          const escrowAta = getAssociatedTokenAddressSync(mintPubkey, kp.publicKey);
+          const hostAta = getAssociatedTokenAddressSync(mintPubkey, hostPubkey);
+          tx.add(
+            createAssociatedTokenAccountIdempotentInstruction(
+              kp.publicKey,
+              hostAta,
+              hostPubkey,
+              mintPubkey
+            ),
+            createTransferCheckedInstruction(
+              escrowAta,
+              mintPubkey,
+              hostAta,
+              kp.publicKey,
+              baseAmount,
+              decimals,
+              [],
+              TOKEN_PROGRAM_ID
+            )
+          );
+        }
+
+        const signature = await sendAndConfirm(connection, tx, kp);
+        usedDepositSigs.add(hostDepositSig);
+        return res.status(200).json({ signature });
+      } catch (err) {
+        if (err instanceof HttpError) {
+          return res.status(err.status).json({ error: err.message });
+        }
+        return res.status(500).json({
+          error: err instanceof Error ? err.message : 'Error reembolsando Escrow.',
+        });
+      } finally {
+        inFlightRooms.delete(roomKey);
+        inFlightSigs.delete(hostDepositSig);
+      }
     }
 
     return res.status(400).json({ error: 'Acción inválida. Usa "payout" o "refund".' });
-  } catch (err) {
-    return res.status(500).json({
-      error: err instanceof Error ? err.message : 'Error ejecutando operación Escrow.',
-    });
-  }
+  };
 }
+
+export default createEscrowHandler();

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { MessageSquare, Send, ChevronDown, ChevronUp, Eye, Users } from 'lucide-react';
 import type { StreamChatMessage } from '../types/game';
 import type { TranslationDict } from '../i18n/translations';
+import { sanitizeChatInput, MAX_CHAT_LENGTH } from '../utils/security';
 
 interface StreamChatBoxProps {
   messages: StreamChatMessage[];
@@ -25,6 +26,7 @@ export const StreamChatBox: React.FC<StreamChatBoxProps> = ({
   const [collapsed, setCollapsed] = useState(false);
   const [input, setInput] = useState('');
   const listRef = useRef<HTMLDivElement | null>(null);
+  const lastSentAtRef = useRef<number>(0);
 
   useEffect(() => {
     if (listRef.current && !collapsed) {
@@ -34,9 +36,10 @@ export const StreamChatBox: React.FC<StreamChatBoxProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = input.trim();
-    if (!trimmed) return;
-    onSendMessage(trimmed);
+    const res = sanitizeChatInput(input, lastSentAtRef.current, Date.now());
+    if (!res.ok) return;
+    lastSentAtRef.current = Date.now();
+    onSendMessage(res.text);
     setInput('');
   };
 
@@ -167,7 +170,12 @@ export const StreamChatBox: React.FC<StreamChatBoxProps> = ({
               <button
                 key={emoji}
                 type="button"
-                onClick={() => onSendMessage(emoji)}
+                onClick={() => {
+                  const res = sanitizeChatInput(emoji, lastSentAtRef.current, Date.now());
+                  if (!res.ok) return;
+                  lastSentAtRef.current = Date.now();
+                  onSendMessage(res.text);
+                }}
                 className="px-2 py-1 text-xs bg-[#090d16] border border-slate-700 hover:border-[#22c55e] hover:bg-emerald-950/30 transition cursor-pointer"
               >
                 {emoji}
@@ -180,7 +188,7 @@ export const StreamChatBox: React.FC<StreamChatBoxProps> = ({
             <input
               type="text"
               value={input}
-              maxLength={140}
+              maxLength={MAX_CHAT_LENGTH}
               onChange={(e) => setInput(e.target.value)}
               placeholder={t.chat.placeholder}
               className="flex-1 bg-[#090d16] border-2 border-slate-700 focus:border-[#22c55e] outline-none px-2.5 py-1.5 text-xs text-white"

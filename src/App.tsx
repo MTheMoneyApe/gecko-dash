@@ -60,6 +60,7 @@ import {
   type MediaEmbed,
 } from './components/AudioSettingsModal';
 import { HowToPlayModal } from './components/HowToPlayModal';
+import { validateLeaderboardSubmission } from './utils/security';
 import { soundEngine } from './utils/soundEngine';
 import { Swords, Eye } from 'lucide-react';
 
@@ -411,6 +412,15 @@ export function App() {
     addr: string,
     signature: string
   ) => {
+    const check = validateLeaderboardSubmission({
+      player: addr,
+      score: result.score,
+      distanceM: result.distanceM,
+      timeMs: result.timeMs,
+      verified: true,
+      signature,
+    });
+    if (!check.ok) return;
     const shortAddr = `${addr.slice(0, 4)}...${addr.slice(-4)}`;
     setLeaderboard((prev) => {
       let updated = false;

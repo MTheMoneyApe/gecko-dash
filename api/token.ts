@@ -50,11 +50,33 @@ async function fetchJson(url: string, headers: Record<string, string> = {}) {
   return response.json();
 }
 
+const SAFE_QUERY_REGEX = /^[a-zA-Z0-9._-]{1,64}$/;
+
+export function sanitizeTokenQuery(raw: unknown): string | null {
+  const str = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof str !== 'string') return 'SOL';
+  const trimmed = str.trim();
+  if (!trimmed) return 'SOL';
+  let decoded = trimmed;
+  try {
+    decoded = decodeURIComponent(trimmed);
+  } catch {
+    return null;
+  }
+  if (decoded.includes('..') || !SAFE_QUERY_REGEX.test(decoded)) {
+    return null;
+  }
+  return decoded;
+}
+
 export default async function handler(req: any, res: any) {
   const rawBatch = Array.isArray(req?.query?.batch) ? req.query.batch[0] : req?.query?.batch;
   const isBatch = rawBatch === 'true' || rawBatch === '1';
-  const rawQuery = Array.isArray(req?.query?.q) ? req.query.q[0] : req?.query?.q;
-  const query = typeof rawQuery === 'string' && rawQuery.trim() ? rawQuery.trim() : 'SOL';
+  const rawQueryCheck = sanitizeTokenQuery(req?.query?.q);
+  if (!isBatch && !rawQueryCheck) {
+    return res.status(400).json({ error: 'Invalid token ticker or Solana mint address.' });
+  }
+  const query = rawQueryCheck ?? 'SOL';
   const apiKey = process.env.COINGECKO_API_KEY?.trim();
 
   if (isBatch) {

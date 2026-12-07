@@ -4,11 +4,49 @@ const FALLBACK_MAINNET_RPCS = [
   'https://api.mainnet-beta.solana.com',
 ];
 
+const MAX_BODY_BYTES = 32 * 1024; // 32 KB
+const MAX_BATCH_CALLS = 5;
+
+export const ALLOWED_RPC_METHODS = new Set([
+  'getLatestBlockhash',
+  'sendTransaction',
+  'getSignatureStatuses',
+  'getBalance',
+  'getParsedTokenAccountsByOwner',
+  'getMinimumBalanceForRentExemption',
+  'getTransaction',
+  'getAccountInfo',
+  'getFeeForMessage',
+]);
+
+export function isAllowedCorsOrigin(origin?: string): boolean {
+  if (!origin) return true; // Same-origin or server-to-server without Origin header
+  if (
+    origin === 'https://geckodash.vercel.app' ||
+    origin === 'http://localhost:5173' ||
+    origin === 'http://127.0.0.1:5173'
+  ) {
+    return true;
+  }
+  return /^https:\/\/[a-zA-Z0-9-]+\.vercel\.app$/.test(origin);
+}
+
 export default async function handler(req: any, res: any) {
-  if (req.method === 'OPTIONS') {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+  const origin = typeof req?.headers?.origin === 'string' ? req.headers.origin : undefined;
+  res.setHeader('Vary', 'Origin');
+
+  if (!isAllowedCorsOrigin(origin)) {
+    res.status(403).json({ error: 'CORS origin not allowed' });
+    return;
+  }
+
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  }
+
+  if (req.method === 'OPTIONS') {
     res.status(204).end();
     return;
   }
@@ -18,17 +56,55 @@ export default async function handler(req: any, res: any) {
     return;
   }
 
-  let bodyPayload = req.body;
-  if (typeof bodyPayload !== 'string') {
+  let bodyPayload: string;
+  let parsedBody: unknown;
+
+  if (typeof req.body === 'string') {
+    bodyPayload = req.body;
+    if (Buffer.byteLength(bodyPayload, 'utf8') > MAX_BODY_BYTES) {
+      res.status(413).json({ error: 'Payload too large (max 32 KB)' });
+      return;
+    }
     try {
-      bodyPayload = JSON.stringify(bodyPayload ?? {});
+      parsedBody = JSON.parse(bodyPayload || '{}');
     } catch {
       res.status(400).json({ error: 'Invalid JSON-RPC payload' });
       return;
     }
+  } else {
+    parsedBody = req.body ?? {};
+    try {
+      bodyPayload = JSON.stringify(parsedBody);
+    } catch {
+      res.status(400).json({ error: 'Invalid JSON-RPC payload' });
+      return;
+    }
+    if (Buffer.byteLength(bodyPayload, 'utf8') > MAX_BODY_BYTES) {
+      res.status(413).json({ error: 'Payload too large (max 32 KB)' });
+      return;
+    }
   }
 
-  // Deterministic fixed order so getLatestBlockhash, sendRawTransaction and getSignatureStatuses hit the same node
+  // Enforce batch limit and strict RPC method allowlist
+  const items = Array.isArray(parsedBody) ? parsedBody : [parsedBody];
+  if (items.length === 0 || items.length > MAX_BATCH_CALLS) {
+    res.status(400).json({
+      error: `RPC batch size must be between 1 and ${MAX_BATCH_CALLS}`,
+    });
+    return;
+  }
+
+  for (const item of items) {
+    const method = (item as { method?: unknown })?.method;
+    if (typeof method !== 'string' || !ALLOWED_RPC_METHODS.has(method)) {
+      res.status(403).json({
+        error: `RPC method not allowed: ${String(method ?? 'unknown')}`,
+      });
+      return;
+    }
+  }
+
+  // Deterministic fixed order so getLatestBlockhash, sendTransaction and getSignatureStatuses hit the same node
   const endpoints = [
     process.env.SOLANA_MAINNET_RPC_URL?.trim(),
     ...FALLBACK_MAINNET_RPCS,
@@ -52,7 +128,6 @@ export default async function handler(req: any, res: any) {
         continue;
       }
 
-      // Check for JSON-RPC rate-limit error inside 200 payload
       try {
         const parsed = JSON.parse(text);
         const errCode = parsed?.error?.code;

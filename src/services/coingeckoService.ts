@@ -88,8 +88,16 @@ export function formatUsdPrice(price: number): string {
 }
 
 function getApiKey(): string | undefined {
+  if (!import.meta.env.DEV) return undefined;
   const key = import.meta.env.VITE_COINGECKO_API_KEY;
   return typeof key === 'string' && key.trim().length > 0 ? key.trim() : undefined;
+}
+
+function buildProHeaders(usePro: boolean, apiKey?: string): Record<string, string> {
+  if (import.meta.env.DEV && usePro && apiKey) {
+    return { 'x-cg-pro-api-key': apiKey };
+  }
+  return {};
 }
 
 async function fetchJsonWithTimeout(url: string, headers: Record<string, string> = {}, timeoutMs = 6000) {
@@ -113,7 +121,7 @@ async function fetchFromCoinGeckoSimple(
   apiKey?: string
 ): Promise<LiveTokenData> {
   const base = usePro ? PRO_BASE : PUBLIC_CG_BASE;
-  const headers: Record<string, string> = usePro && apiKey ? { 'x-cg-pro-api-key': apiKey } : {};
+  const headers = buildProHeaders(usePro, apiKey);
   const url = `${base}/simple/price?ids=${encodeURIComponent(
     coinId
   )}&vs_currencies=usd&include_24hr_change=true&include_24hr_vol=true`;
@@ -143,7 +151,7 @@ async function searchCoinGeckoBySymbol(
   apiKey?: string
 ): Promise<LiveTokenData> {
   const base = usePro ? PRO_BASE : PUBLIC_CG_BASE;
-  const headers: Record<string, string> = usePro && apiKey ? { 'x-cg-pro-api-key': apiKey } : {};
+  const headers = buildProHeaders(usePro, apiKey);
   const searchUrl = `${base}/search?query=${encodeURIComponent(query)}`;
   const searchJson = await fetchJsonWithTimeout(searchUrl, headers);
   const coins = Array.isArray(searchJson?.coins) ? searchJson.coins : [];
@@ -175,7 +183,7 @@ async function fetchOnchainByAddress(
   apiKey?: string
 ): Promise<LiveTokenData> {
   const base = usePro ? `${PRO_BASE}/onchain` : GECKOTERMINAL_BASE;
-  const headers: Record<string, string> = usePro && apiKey ? { 'x-cg-pro-api-key': apiKey } : {};
+  const headers = buildProHeaders(usePro, apiKey);
   const url = `${base}/networks/solana/tokens/${encodeURIComponent(address)}`;
   const json = await fetchJsonWithTimeout(url, headers);
   const attr = json?.data?.attributes;
