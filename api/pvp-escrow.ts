@@ -1,14 +1,4 @@
-import type { Connection, Keypair, PublicKey, Transaction } from '@solana/web3.js';
-
-const LAMPORTS_PER_SOL = 1_000_000_000;
-
-async function loadSolanaLibs() {
-  const [web3, splToken] = await Promise.all([
-    import('@solana/web3.js'),
-    import('@solana/spl-token'),
-  ]);
-  return { web3, splToken };
-}
+import crypto from 'node:crypto';
 
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const BASE58_MAP = new Map<string, number>(
@@ -19,8 +9,12 @@ export function decodeBase58(input: string): Uint8Array {
   if (!input || typeof input !== 'string') {
     throw new Error('Invalid Base58 input');
   }
-  const bytes: number[] = [0];
-  for (let i = 0; i < input.length; i++) {
+  let zeros = 0;
+  while (zeros < input.length && input[zeros] === '1') {
+    zeros++;
+  }
+  const bytes: number[] = [];
+  for (let i = zeros; i < input.length; i++) {
     const val = BASE58_MAP.get(input[i]);
     if (val === undefined) {
       throw new Error(`Invalid Base58 character: ${input[i]}`);
@@ -36,25 +30,25 @@ export function decodeBase58(input: string): Uint8Array {
       carry >>= 8;
     }
   }
-  for (let i = 0; i < input.length && input[i] === '1'; i++) {
+  for (let i = 0; i < zeros; i++) {
     bytes.push(0);
   }
   return Uint8Array.from(bytes.reverse());
 }
 
 export function encodeBase58(bytes: Uint8Array): string {
-  if (bytes.length === 0) return '';
+  if (!bytes || bytes.length === 0) return '';
   const digits: number[] = [0];
   for (let i = 0; i < bytes.length; i++) {
     let carry = bytes[i];
     for (let j = 0; j < digits.length; j++) {
       carry += digits[j] << 8;
       digits[j] = carry % 58;
-      carry = (carry / 58) | 0;
+      carry = Math.floor(carry / 58);
     }
     while (carry > 0) {
       digits.push(carry % 58);
-      carry = (carry / 58) | 0;
+      carry = Math.floor(carry / 58);
     }
   }
   let out = '';
@@ -69,7 +63,13 @@ export function encodeBase58(bytes: Uint8Array): string {
 
 const DEFAULT_TREASURY = 'BS51qs912q5bBP22QGbCVRzJkYhc5brkQ2WhnAsx97kn';
 const NATIVE_SOL_MINT = 'So11111111111111111111111111111111111111112';
-const MEMO_PROGRAM_ID_STR = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
+const SYSTEM_PROGRAM_ID = '11111111111111111111111111111111';
+const TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const ASSOCIATED_TOKEN_PROGRAM_ID = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
+const COMPUTE_BUDGET_PROGRAM_ID = 'ComputeBudget111111111111111111111111111111';
+const MEMO_PROGRAM_ID = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
+
+const LAMPORTS_PER_SOL = 1_000_000_000;
 const PLATFORM_FEE_BPS = 500; // 5%
 const MAX_DEPOSIT_AGE_SECONDS = 900; // 15 minutes
 
@@ -82,6 +82,9 @@ const MAINNET_RPCS = [
 
 const DEVNET_RPC = 'https://api.devnet.solana.com';
 
+// Ed25519 PKCS#8 DER header for a 32-byte raw private seed (RFC 8410)
+const ED25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex');
+
 class HttpError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -90,17 +93,344 @@ class HttpError extends Error {
   }
 }
 
+export interface EscrowPubkeyLike {
+  toBase58(): string;
+  toBytes?(): Uint8Array;
+}
+
+export interface EscrowKeypairLike {
+  publicKey: EscrowPubkeyLike;
+  secretKey: Uint8Array;
+}
+
+export interface RpcClient {
+  getParsedTransaction(
+    signature: string,
+    opts?: { commitment?: string; maxSupportedTransactionVersion?: number }
+  ): Promise<any>;
+  getSignaturesForAddress(
+    pubkey: EscrowPubkeyLike | string,
+    opts?: { limit?: number }
+  ): Promise<any[]>;
+  getLatestBlockhash(commitment?: string): Promise<{ blockhash: string }>;
+  getMinimumBalanceForRentExemption(size: number): Promise<number>;
+  getBalance(pubkey: EscrowPubkeyLike | string): Promise<number>;
+  getParsedAccountInfo?(pubkey: EscrowPubkeyLike | string): Promise<any>;
+  sendRawTransaction?(
+    rawTx: Uint8Array,
+    opts?: { skipPreflight?: boolean; maxRetries?: number }
+  ): Promise<string>;
+  getSignatureStatuses?(
+    signatures: string[],
+    opts?: { searchTransactionHistory?: boolean }
+  ): Promise<{ value: Array<{ err: any; confirmationStatus?: string } | null> }>;
+}
+
+export interface SolanaInstruction {
+  programId: string;
+  keys: Array<{ pubkey: string; isSigner: boolean; isWritable: boolean }>;
+  data: Uint8Array;
+}
+
+export interface SolanaLegacyTx {
+  feePayer: string;
+  recentBlockhash: string;
+  instructions: SolanaInstruction[];
+}
+
 export interface EscrowDeps {
-  getKeypair?: () => Keypair | null;
-  getConnection?: (network?: string) => Promise<Connection>;
+  getKeypair?: () => EscrowKeypairLike | null;
+  getConnection?: (network?: string) => Promise<RpcClient>;
   sendAndConfirm?: (
-    connection: Connection,
-    tx: Transaction,
-    signer: Keypair
+    connection: RpcClient,
+    tx: SolanaLegacyTx,
+    signer: EscrowKeypairLike
   ) => Promise<string>;
 }
 
-function defaultGetEscrowKeypair(): Keypair | null {
+// --- Pure BigInt Ed25519 curve check for ATA PDA derivation ---
+const ED25519_P = (1n << 255n) - 19n;
+
+function modP(a: bigint): bigint {
+  const r = a % ED25519_P;
+  return r >= 0n ? r : r + ED25519_P;
+}
+
+function modPowP(base: bigint, exp: bigint): bigint {
+  let res = 1n;
+  let b = modP(base);
+  let e = exp;
+  while (e > 0n) {
+    if (e & 1n) res = (res * b) % ED25519_P;
+    e >>= 1n;
+    b = (b * b) % ED25519_P;
+  }
+  return res;
+}
+
+function modInvP(a: bigint): bigint {
+  return modPowP(a, ED25519_P - 2n);
+}
+
+const ED25519_D = modP(-121665n * modInvP(121666n));
+const ED25519_SQRT_M1 = modPowP(2n, (ED25519_P - 1n) / 4n);
+
+function isOnEd25519Curve(bytes: Uint8Array): boolean {
+  if (bytes.length !== 32) return false;
+  let y = 0n;
+  for (let i = 0; i < 32; i++) {
+    y |= BigInt(bytes[i]) << BigInt(8 * i);
+  }
+  const sign = (y >> 255n) & 1n;
+  y &= (1n << 255n) - 1n;
+  if (y >= ED25519_P) return false;
+  const y2 = modP(y * y);
+  const u = modP(y2 - 1n);
+  const v = modP(ED25519_D * y2 + 1n);
+  if (v === 0n) return false;
+  const x2 = modP(u * modInvP(v));
+  if (x2 === 0n) return sign === 0n;
+  const x = modPowP(x2, (ED25519_P + 3n) / 8n);
+  if (modP(x * x) === x2) return true;
+  const xAlt = modP(x * ED25519_SQRT_M1);
+  return modP(xAlt * xAlt) === x2;
+}
+
+export function deriveAssociatedTokenAddress(ownerBase58: string, mintBase58: string): string {
+  const ownerBytes = decodeBase58(ownerBase58);
+  const mintBytes = decodeBase58(mintBase58);
+  const tokenProgBytes = decodeBase58(TOKEN_PROGRAM_ID);
+  const ataProgBytes = decodeBase58(ASSOCIATED_TOKEN_PROGRAM_ID);
+  const marker = Buffer.from('ProgramDerivedAddress', 'utf8');
+
+  for (let nonce = 255; nonce >= 0; nonce--) {
+    const hash = crypto
+      .createHash('sha256')
+      .update(ownerBytes)
+      .update(tokenProgBytes)
+      .update(mintBytes)
+      .update(Uint8Array.from([nonce]))
+      .update(ataProgBytes)
+      .update(marker)
+      .digest();
+    if (!isOnEd25519Curve(hash)) {
+      return encodeBase58(hash);
+    }
+  }
+  throw new Error('Unable to derive Associated Token Address');
+}
+
+// --- Native Solana Legacy Transaction Serialization & Signing ---
+function encodeCompactU16(val: number): Uint8Array {
+  const out: number[] = [];
+  let rem = val;
+  while (rem >= 0x80) {
+    out.push((rem & 0x7f) | 0x80);
+    rem >>= 7;
+  }
+  out.push(rem & 0x7f);
+  return Uint8Array.from(out);
+}
+
+function uint32LE(val: number): Uint8Array {
+  const buf = new Uint8Array(4);
+  const view = new DataView(buf.buffer);
+  view.setUint32(0, val >>> 0, true);
+  return buf;
+}
+
+function uint64LE(val: bigint): Uint8Array {
+  const buf = new Uint8Array(8);
+  const view = new DataView(buf.buffer);
+  view.setBigUint64(0, val, true);
+  return buf;
+}
+
+export function serializeAndSignLegacyTx(
+  tx: SolanaLegacyTx,
+  secretKey: Uint8Array
+): Uint8Array {
+  if (secretKey.length !== 64) {
+    throw new Error('Invalid 64-byte Solana secretKey');
+  }
+
+  const accountMeta = new Map<string, { isSigner: boolean; isWritable: boolean }>();
+  const addMeta = (pubkey: string, isSigner: boolean, isWritable: boolean) => {
+    const prev = accountMeta.get(pubkey);
+    if (prev) {
+      prev.isSigner = prev.isSigner || isSigner;
+      prev.isWritable = prev.isWritable || isWritable;
+    } else {
+      accountMeta.set(pubkey, { isSigner, isWritable });
+    }
+  };
+
+  // feePayer is always a writable signer
+  addMeta(tx.feePayer, true, true);
+  for (const ix of tx.instructions) {
+    for (const k of ix.keys) {
+      addMeta(k.pubkey, k.isSigner, k.isWritable);
+    }
+    addMeta(ix.programId, false, false);
+  }
+
+  const writableSigners: string[] = [tx.feePayer];
+  const readonlySigners: string[] = [];
+  const writableNonSigners: string[] = [];
+  const readonlyNonSigners: string[] = [];
+
+  for (const [pubkey, meta] of accountMeta.entries()) {
+    if (pubkey === tx.feePayer) continue;
+    if (meta.isSigner && meta.isWritable) writableSigners.push(pubkey);
+    else if (meta.isSigner && !meta.isWritable) readonlySigners.push(pubkey);
+    else if (!meta.isSigner && meta.isWritable) writableNonSigners.push(pubkey);
+    else readonlyNonSigners.push(pubkey);
+  }
+
+  const orderedKeys = [
+    ...writableSigners,
+    ...readonlySigners,
+    ...writableNonSigners,
+    ...readonlyNonSigners,
+  ];
+  const keyIndex = new Map<string, number>(orderedKeys.map((k, i) => [k, i]));
+
+  const header = Uint8Array.from([
+    writableSigners.length + readonlySigners.length,
+    readonlySigners.length,
+    readonlyNonSigners.length,
+  ]);
+
+  const keyBytes = orderedKeys.map((k) => {
+    const decoded = decodeBase58(k);
+    if (decoded.length !== 32) {
+      throw new Error(`Invalid pubkey length for ${k}`);
+    }
+    return decoded;
+  });
+
+  const blockhashBytes = decodeBase58(tx.recentBlockhash);
+  if (blockhashBytes.length !== 32) {
+    throw new Error('Invalid recentBlockhash');
+  }
+
+  const compiledIxs: Uint8Array[] = [];
+  for (const ix of tx.instructions) {
+    const progIdx = keyIndex.get(ix.programId);
+    if (progIdx === undefined) throw new Error('Missing programId index');
+    const accIndices = Uint8Array.from(
+      ix.keys.map((k) => {
+        const idx = keyIndex.get(k.pubkey);
+        if (idx === undefined) throw new Error(`Missing key index for ${k.pubkey}`);
+        return idx;
+      })
+    );
+    compiledIxs.push(
+      Buffer.concat([
+        Uint8Array.from([progIdx]),
+        encodeCompactU16(accIndices.length),
+        accIndices,
+        encodeCompactU16(ix.data.length),
+        ix.data,
+      ])
+    );
+  }
+
+  const messageBytes = Buffer.concat([
+    header,
+    encodeCompactU16(orderedKeys.length),
+    ...keyBytes,
+    blockhashBytes,
+    encodeCompactU16(compiledIxs.length),
+    ...compiledIxs,
+  ]);
+
+  const seed = secretKey.subarray(0, 32);
+  const pkcs8Key = crypto.createPrivateKey({
+    key: Buffer.concat([ED25519_PKCS8_PREFIX, seed]),
+    format: 'der',
+    type: 'pkcs8',
+  });
+  const signature = crypto.sign(null, messageBytes, pkcs8Key);
+
+  return Buffer.concat([encodeCompactU16(1), signature, messageBytes]);
+}
+
+// --- Native Instruction Builders ---
+function ixSetComputeUnitLimit(units: number): SolanaInstruction {
+  return {
+    programId: COMPUTE_BUDGET_PROGRAM_ID,
+    keys: [],
+    data: Buffer.concat([Uint8Array.from([2]), uint32LE(units)]),
+  };
+}
+
+function ixSetComputeUnitPrice(microLamports: bigint): SolanaInstruction {
+  return {
+    programId: COMPUTE_BUDGET_PROGRAM_ID,
+    keys: [],
+    data: Buffer.concat([Uint8Array.from([3]), uint64LE(microLamports)]),
+  };
+}
+
+function ixMemo(text: string): SolanaInstruction {
+  return {
+    programId: MEMO_PROGRAM_ID,
+    keys: [],
+    data: Buffer.from(text, 'utf8'),
+  };
+}
+
+function ixSystemTransfer(fromPubkey: string, toPubkey: string, lamports: bigint): SolanaInstruction {
+  return {
+    programId: SYSTEM_PROGRAM_ID,
+    keys: [
+      { pubkey: fromPubkey, isSigner: true, isWritable: true },
+      { pubkey: toPubkey, isSigner: false, isWritable: true },
+    ],
+    data: Buffer.concat([Uint8Array.from([2, 0, 0, 0]), uint64LE(lamports)]),
+  };
+}
+
+function ixCreateAtaIdempotent(
+  payerPubkey: string,
+  ataPubkey: string,
+  ownerPubkey: string,
+  mintPubkey: string
+): SolanaInstruction {
+  return {
+    programId: ASSOCIATED_TOKEN_PROGRAM_ID,
+    keys: [
+      { pubkey: payerPubkey, isSigner: true, isWritable: true },
+      { pubkey: ataPubkey, isSigner: false, isWritable: true },
+      { pubkey: ownerPubkey, isSigner: false, isWritable: false },
+      { pubkey: mintPubkey, isSigner: false, isWritable: false },
+      { pubkey: SYSTEM_PROGRAM_ID, isSigner: false, isWritable: false },
+      { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+    ],
+    data: Uint8Array.from([1]),
+  };
+}
+
+function ixSplTransfer(
+  sourceAta: string,
+  destAta: string,
+  ownerPubkey: string,
+  amount: bigint
+): SolanaInstruction {
+  return {
+    programId: TOKEN_PROGRAM_ID,
+    keys: [
+      { pubkey: sourceAta, isSigner: false, isWritable: true },
+      { pubkey: destAta, isSigner: false, isWritable: true },
+      { pubkey: ownerPubkey, isSigner: true, isWritable: false },
+    ],
+    data: Buffer.concat([Uint8Array.from([3]), uint64LE(amount)]),
+  };
+}
+
+// --- Keypair & Native Fetch JSON-RPC Client ---
+function defaultGetEscrowKeypair(): EscrowKeypairLike | null {
   const raw = process.env.ESCROW_PRIVATE_KEY?.trim();
   if (!raw) return null;
   try {
@@ -117,32 +447,113 @@ function defaultGetEscrowKeypair(): Keypair | null {
     return {
       publicKey: {
         toBase58: () => pubBase58,
-        toString: () => pubBase58,
         toBytes: () => pubBytes,
-        toBuffer: () => Buffer.from(pubBytes),
-      } as unknown as PublicKey,
+      },
       secretKey,
-    } as Keypair;
+    };
   } catch {
     return null;
   }
 }
 
-async function defaultGetWorkingConnection(network?: string): Promise<Connection> {
-  const { web3 } = await loadSolanaLibs();
+async function rpcCall(rpcUrl: string, method: string, params: unknown[]): Promise<any> {
+  const response = await fetch(rpcUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method,
+      params,
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(`RPC HTTP ${response.status}`);
+  }
+  const json = (await response.json()) as { result?: any; error?: { message?: string } };
+  if (json.error) {
+    throw new Error(json.error.message || 'Solana RPC error');
+  }
+  return json.result;
+}
+
+function createFetchRpcClient(rpcUrl: string): RpcClient {
+  const toAddr = (p: EscrowPubkeyLike | string) =>
+    typeof p === 'string' ? p : p.toBase58();
+
+  return {
+    async getParsedTransaction(signature, opts) {
+      return rpcCall(rpcUrl, 'getTransaction', [
+        signature,
+        {
+          encoding: 'jsonParsed',
+          commitment: opts?.commitment ?? 'confirmed',
+          maxSupportedTransactionVersion: opts?.maxSupportedTransactionVersion ?? 0,
+        },
+      ]);
+    },
+    async getSignaturesForAddress(pubkey, opts) {
+      return (
+        (await rpcCall(rpcUrl, 'getSignaturesForAddress', [
+          toAddr(pubkey),
+          { limit: opts?.limit ?? 50 },
+        ])) ?? []
+      );
+    },
+    async getLatestBlockhash(commitment = 'confirmed') {
+      const res = await rpcCall(rpcUrl, 'getLatestBlockhash', [{ commitment }]);
+      return { blockhash: res?.value?.blockhash };
+    },
+    async getMinimumBalanceForRentExemption(size) {
+      return Number(await rpcCall(rpcUrl, 'getMinimumBalanceForRentExemption', [size]));
+    },
+    async getBalance(pubkey) {
+      const res = await rpcCall(rpcUrl, 'getBalance', [
+        toAddr(pubkey),
+        { commitment: 'confirmed' },
+      ]);
+      return Number(res?.value ?? 0);
+    },
+    async getParsedAccountInfo(pubkey) {
+      return rpcCall(rpcUrl, 'getAccountInfo', [
+        toAddr(pubkey),
+        { encoding: 'jsonParsed', commitment: 'confirmed' },
+      ]);
+    },
+    async sendRawTransaction(rawTx, opts) {
+      const b64 = Buffer.from(rawTx).toString('base64');
+      return rpcCall(rpcUrl, 'sendTransaction', [
+        b64,
+        {
+          encoding: 'base64',
+          skipPreflight: opts?.skipPreflight ?? false,
+          maxRetries: opts?.maxRetries ?? 3,
+        },
+      ]);
+    },
+    async getSignatureStatuses(signatures, opts) {
+      return rpcCall(rpcUrl, 'getSignatureStatuses', [
+        signatures,
+        { searchTransactionHistory: opts?.searchTransactionHistory ?? true },
+      ]);
+    },
+  };
+}
+
+async function defaultGetWorkingConnection(network?: string): Promise<RpcClient> {
   if (network === 'devnet') {
-    return new web3.Connection(DEVNET_RPC, 'confirmed');
+    return createFetchRpcClient(DEVNET_RPC);
   }
   for (const url of MAINNET_RPCS) {
     try {
-      const conn = new web3.Connection(url, 'confirmed');
-      await conn.getLatestBlockhash('confirmed');
-      return conn;
+      const client = createFetchRpcClient(url);
+      const bh = await client.getLatestBlockhash('confirmed');
+      if (bh?.blockhash) return client;
     } catch {
       // try next
     }
   }
-  return new web3.Connection(MAINNET_RPCS[0] || 'https://solana-rpc.publicnode.com', 'confirmed');
+  return createFetchRpcClient(MAINNET_RPCS[0] || 'https://solana-rpc.publicnode.com');
 }
 
 function isSolToken(tokenMint?: string): boolean {
@@ -164,7 +575,7 @@ function extractTxSigner(tx: any): string {
 }
 
 async function verifyDepositOnChain(
-  connection: Connection,
+  connection: RpcClient,
   signature: string,
   escrowPubkeyStr: string,
   expectedAmountUi: number,
@@ -259,8 +670,8 @@ async function verifyDepositOnChain(
 }
 
 async function checkEscrowReplayOnChain(
-  connection: Connection,
-  escrowPubkey: PublicKey,
+  connection: RpcClient,
+  escrowPubkey: EscrowPubkeyLike,
   roomId: string,
   depositSigs: string[]
 ): Promise<void> {
@@ -289,14 +700,13 @@ async function checkEscrowReplayOnChain(
 }
 
 async function resolveSplDecimals(
-  connection: Connection,
+  connection: RpcClient,
   mintAddress: string
 ): Promise<number> {
   try {
-    const { web3 } = await loadSolanaLibs();
-    const info = await connection.getParsedAccountInfo(new web3.PublicKey(mintAddress));
-    const data = info.value?.data as { parsed?: { info?: { decimals?: number } } } | undefined;
-    const dec = data?.parsed?.info?.decimals;
+    if (!connection.getParsedAccountInfo) return 6;
+    const info = await connection.getParsedAccountInfo(mintAddress);
+    const dec = info?.value?.data?.parsed?.info?.decimals;
     return typeof dec === 'number' ? dec : 6;
   } catch {
     return 6;
@@ -304,14 +714,14 @@ async function resolveSplDecimals(
 }
 
 async function defaultSendAndConfirmEscrowTx(
-  connection: Connection,
-  tx: Transaction,
-  signer: Keypair
+  connection: RpcClient,
+  tx: SolanaLegacyTx,
+  signer: EscrowKeypairLike
 ): Promise<string> {
-  const { web3 } = await loadSolanaLibs();
-  const realSigner = web3.Keypair.fromSecretKey(signer.secretKey);
-  tx.sign(realSigner);
-  const rawTx = tx.serialize();
+  if (!connection.sendRawTransaction || !connection.getSignatureStatuses) {
+    throw new HttpError(500, 'RPC client missing transaction broadcast support.');
+  }
+  const rawTx = serializeAndSignLegacyTx(tx, signer.secretKey);
   const signature = await connection.sendRawTransaction(rawTx, {
     skipPreflight: false,
     maxRetries: 3,
@@ -488,29 +898,17 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
           );
         }
 
-        const { web3, splToken } = await loadSolanaLibs();
-        const winnerPubkey = new web3.PublicKey(winnerWallet);
-        const treasuryPubkey = new web3.PublicKey(treasuryAddress);
         const totalPot = depositAmount * 2;
         const isSol = isSolToken(tokenMint);
-
         const { blockhash } = await connection.getLatestBlockhash('confirmed');
-        const tx = new web3.Transaction({
-          feePayer: kp.publicKey,
-          recentBlockhash: blockhash,
-        });
-        tx.add(
-          web3.ComputeBudgetProgram.setComputeUnitLimit({ units: 120_000 }),
-          web3.ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 }),
-          new web3.TransactionInstruction({
-            keys: [],
-            programId: new web3.PublicKey(MEMO_PROGRAM_ID_STR),
-            data: Buffer.from(
-              `gecko-escrow:${roomKey}:${hostDepositSig.slice(0, 16)}:${guestDepositSig.slice(0, 16)}`,
-              'utf8'
-            ),
-          })
-        );
+
+        const instructions: SolanaInstruction[] = [
+          ixSetComputeUnitLimit(120_000),
+          ixSetComputeUnitPrice(150_000n),
+          ixMemo(
+            `gecko-escrow:${roomKey}:${hostDepositSig.slice(0, 16)}:${guestDepositSig.slice(0, 16)}`
+          ),
+        ];
 
         let winnerAmount = Number(
           ((totalPot * (10_000 - PLATFORM_FEE_BPS)) / 10_000).toFixed(6)
@@ -524,8 +922,8 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
 
           const [rentExemptMin, winnerBal, treasuryBal] = await Promise.all([
             connection.getMinimumBalanceForRentExemption(0),
-            connection.getBalance(winnerPubkey),
-            connection.getBalance(treasuryPubkey),
+            connection.getBalance(winnerWallet),
+            connection.getBalance(treasuryAddress),
           ]);
 
           if (winnerBal + winnerLamports < rentExemptMin) {
@@ -542,69 +940,38 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
             feeAmount = 0;
           }
 
-          tx.add(
-            web3.SystemProgram.transfer({
-              fromPubkey: kp.publicKey,
-              toPubkey: winnerPubkey,
-              lamports: winnerLamports,
-            })
+          instructions.push(
+            ixSystemTransfer(escrowPubkeyStr, winnerWallet, BigInt(winnerLamports))
           );
           if (feeLamports > 0) {
-            tx.add(
-              web3.SystemProgram.transfer({
-                fromPubkey: kp.publicKey,
-                toPubkey: treasuryPubkey,
-                lamports: feeLamports,
-              })
+            instructions.push(
+              ixSystemTransfer(escrowPubkeyStr, treasuryAddress, BigInt(feeLamports))
             );
           }
         } else {
-          const mintPubkey = new web3.PublicKey(tokenMint);
           const decimals = await resolveSplDecimals(connection, tokenMint);
           const scale = Math.pow(10, decimals);
           const totalBase = BigInt(Math.max(2, Math.floor(totalPot * scale)));
           const feeBase = (totalBase * BigInt(PLATFORM_FEE_BPS)) / BigInt(10_000);
           const winnerBase = totalBase - feeBase;
 
-          const escrowAta = splToken.getAssociatedTokenAddressSync(mintPubkey, kp.publicKey);
-          const winnerAta = splToken.getAssociatedTokenAddressSync(mintPubkey, winnerPubkey);
-          const treasuryAta = splToken.getAssociatedTokenAddressSync(mintPubkey, treasuryPubkey);
+          const escrowAta = deriveAssociatedTokenAddress(escrowPubkeyStr, tokenMint);
+          const winnerAta = deriveAssociatedTokenAddress(winnerWallet, tokenMint);
+          const treasuryAta = deriveAssociatedTokenAddress(treasuryAddress, tokenMint);
 
-          tx.add(
-            splToken.createAssociatedTokenAccountIdempotentInstruction(
-              kp.publicKey,
-              winnerAta,
-              winnerPubkey,
-              mintPubkey
-            ),
-            splToken.createAssociatedTokenAccountIdempotentInstruction(
-              kp.publicKey,
-              treasuryAta,
-              treasuryPubkey,
-              mintPubkey
-            ),
-            splToken.createTransferCheckedInstruction(
-              escrowAta,
-              mintPubkey,
-              winnerAta,
-              kp.publicKey,
-              winnerBase,
-              decimals,
-              [],
-              splToken.TOKEN_PROGRAM_ID
-            ),
-            splToken.createTransferCheckedInstruction(
-              escrowAta,
-              mintPubkey,
-              treasuryAta,
-              kp.publicKey,
-              feeBase,
-              decimals,
-              [],
-              splToken.TOKEN_PROGRAM_ID
-            )
+          instructions.push(
+            ixCreateAtaIdempotent(escrowPubkeyStr, winnerAta, winnerWallet, tokenMint),
+            ixCreateAtaIdempotent(escrowPubkeyStr, treasuryAta, treasuryAddress, tokenMint),
+            ixSplTransfer(escrowAta, winnerAta, escrowPubkeyStr, winnerBase),
+            ixSplTransfer(escrowAta, treasuryAta, escrowPubkeyStr, feeBase)
           );
         }
+
+        const tx: SolanaLegacyTx = {
+          feePayer: escrowPubkeyStr,
+          recentBlockhash: blockhash,
+          instructions,
+        };
 
         const signature = await sendAndConfirm(connection, tx, kp);
         usedDepositSigs.add(hostDepositSig);
@@ -695,59 +1062,36 @@ export function createEscrowHandler(deps: EscrowDeps = {}) {
           );
         }
 
-        const { web3, splToken } = await loadSolanaLibs();
-        const hostPubkey = new web3.PublicKey(hostDep.signer);
         const { blockhash } = await connection.getLatestBlockhash('confirmed');
-        const tx = new web3.Transaction({
-          feePayer: kp.publicKey,
-          recentBlockhash: blockhash,
-        });
-        tx.add(
-          web3.ComputeBudgetProgram.setComputeUnitLimit({ units: 100_000 }),
-          web3.ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 150_000 }),
-          new web3.TransactionInstruction({
-            keys: [],
-            programId: new web3.PublicKey(MEMO_PROGRAM_ID_STR),
-            data: Buffer.from(`gecko-refund:${roomKey}:${hostDepositSig.slice(0, 16)}`, 'utf8'),
-          })
-        );
+        const instructions: SolanaInstruction[] = [
+          ixSetComputeUnitLimit(100_000),
+          ixSetComputeUnitPrice(150_000n),
+          ixMemo(`gecko-refund:${roomKey}:${hostDepositSig.slice(0, 16)}`),
+        ];
 
         if (isSolToken(tokenMint)) {
           const lamports = Math.max(1, Math.floor(depositAmount * LAMPORTS_PER_SOL));
-          tx.add(
-            web3.SystemProgram.transfer({
-              fromPubkey: kp.publicKey,
-              toPubkey: hostPubkey,
-              lamports,
-            })
+          instructions.push(
+            ixSystemTransfer(escrowPubkeyStr, hostDep.signer, BigInt(lamports))
           );
         } else {
-          const mintPubkey = new web3.PublicKey(tokenMint);
           const decimals = await resolveSplDecimals(connection, tokenMint);
           const baseAmount = BigInt(
             Math.max(1, Math.floor(depositAmount * Math.pow(10, decimals)))
           );
-          const escrowAta = splToken.getAssociatedTokenAddressSync(mintPubkey, kp.publicKey);
-          const hostAta = splToken.getAssociatedTokenAddressSync(mintPubkey, hostPubkey);
-          tx.add(
-            splToken.createAssociatedTokenAccountIdempotentInstruction(
-              kp.publicKey,
-              hostAta,
-              hostPubkey,
-              mintPubkey
-            ),
-            splToken.createTransferCheckedInstruction(
-              escrowAta,
-              mintPubkey,
-              hostAta,
-              kp.publicKey,
-              baseAmount,
-              decimals,
-              [],
-              splToken.TOKEN_PROGRAM_ID
-            )
+          const escrowAta = deriveAssociatedTokenAddress(escrowPubkeyStr, tokenMint);
+          const hostAta = deriveAssociatedTokenAddress(hostDep.signer, tokenMint);
+          instructions.push(
+            ixCreateAtaIdempotent(escrowPubkeyStr, hostAta, hostDep.signer, tokenMint),
+            ixSplTransfer(escrowAta, hostAta, escrowPubkeyStr, baseAmount)
           );
         }
+
+        const tx: SolanaLegacyTx = {
+          feePayer: escrowPubkeyStr,
+          recentBlockhash: blockhash,
+          instructions,
+        };
 
         const signature = await sendAndConfirm(connection, tx, kp);
         usedDepositSigs.add(hostDepositSig);
