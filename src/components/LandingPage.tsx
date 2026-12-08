@@ -33,7 +33,9 @@ import {
 
 interface LandingPageProps {
   onStartGame: () => void;
+  onOpenGarage: () => void;
   onOpenPvp: () => void;
+  onOpenLeaderboard: () => void;
   onOpenHowToPlay: () => void;
   onSelectTokenAndPlay: (symbol: string) => void;
   onSelectGeckoAndPlay: (geckoId: GeckoId) => void;
@@ -46,7 +48,9 @@ interface LandingPageProps {
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   onStartGame,
+  onOpenGarage,
   onOpenPvp,
+  onOpenLeaderboard,
   onOpenHowToPlay,
   onSelectTokenAndPlay,
   onSelectGeckoAndPlay,
@@ -410,6 +414,71 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </button>
             );
           })}
+        </div>
+      </section>
+
+      {/* QUICK ACCESS CARDS: GARAGE, PVP ESCROW, RANKING */}
+      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <button
+            type="button"
+            onClick={onOpenGarage}
+            className="pixel-box bg-[#0f172a] p-4 text-left hover:border-amber-400 transition cursor-pointer group flex flex-col justify-between"
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="font-pixel text-[11px] text-amber-300">
+                  🎩 {t.landing.quickGarageTitle}
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {t.landing.quickGarageDesc}
+              </p>
+            </div>
+            <div className="mt-3 text-[11px] font-bold text-amber-300 group-hover:underline">
+              {t.landing.quickGarageCta}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenPvp}
+            className="pixel-box-purple bg-[#0f172a] p-4 text-left hover:border-[#22c55e] transition cursor-pointer group flex flex-col justify-between"
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="font-pixel text-[11px] text-purple-300">
+                  ⚔️ {t.landing.quickPvpTitle}
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {t.landing.quickPvpDesc}
+              </p>
+            </div>
+            <div className="mt-3 text-[11px] font-bold text-[#22c55e] group-hover:underline">
+              {t.landing.quickPvpCta}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenLeaderboard}
+            className="pixel-box bg-[#0f172a] p-4 text-left hover:border-cyan-400 transition cursor-pointer group flex flex-col justify-between"
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="font-pixel text-[11px] text-cyan-300">
+                  🏆 {t.landing.quickRankingTitle}
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {t.landing.quickRankingDesc}
+              </p>
+            </div>
+            <div className="mt-3 text-[11px] font-bold text-cyan-300 group-hover:underline">
+              {t.landing.quickRankingCta}
+            </div>
+          </button>
         </div>
       </section>
 

@@ -61,6 +61,15 @@ export interface TranslationDict {
     equipFedoraBtn: string;
     landsTitle: string;
     landsHint: string;
+    quickGarageTitle: string;
+    quickGarageDesc: string;
+    quickGarageCta: string;
+    quickPvpTitle: string;
+    quickPvpDesc: string;
+    quickPvpCta: string;
+    quickRankingTitle: string;
+    quickRankingDesc: string;
+    quickRankingCta: string;
   };
   howToPlay: {
     title: string;
@@ -348,6 +357,15 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       equipFedoraBtn: '🎩 EQUIP LA FAMILIA FEDORA',
       landsTitle: 'THE 6 UNIFIED LANDS (TRACK + TRAINING)',
       landsHint: 'Select a Land to start',
+      quickGarageTitle: 'GARAGE & HATS',
+      quickGarageDesc: 'Equip La Familia Fedora, upgrade speed & shield, and customize your runner.',
+      quickGarageCta: 'OPEN GARAGE →',
+      quickPvpTitle: 'PVP ESCROW ARENA',
+      quickPvpDesc: '1v1 on-chain Solana duels with verified upfront deposit and instant payout.',
+      quickPvpCta: 'ENTER PVP →',
+      quickRankingTitle: '.SKR / .SOL RANKING',
+      quickRankingDesc: 'Global leaderboard, verified signMessage runs, and distance records.',
+      quickRankingCta: 'VIEW RANKING →',
     },
     howToPlay: {
       title: 'HOW TO PLAY GECKO DASH',
@@ -639,6 +657,15 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       equipFedoraBtn: '🎩 EQUIPAR LA FAMILIA FEDORA',
       landsTitle: 'LAS 6 TIERRAS (CIRCUITO + TRAINING LAND)',
       landsHint: 'Elige una Tierra para iniciar',
+      quickGarageTitle: 'GARAJE Y SOMBREROS',
+      quickGarageDesc: 'Equipa La Familia Fedora, mejora velocidad/escudo y personaliza tu corredor.',
+      quickGarageCta: 'ABRIR GARAJE →',
+      quickPvpTitle: 'ARENA PVP CON ESCROW',
+      quickPvpDesc: 'Retos 1v1 on-chain en Solana con depósito verificado y pago automático.',
+      quickPvpCta: 'ENTRAR A PVP →',
+      quickRankingTitle: 'RANKING .SKR / .SOL',
+      quickRankingDesc: 'Clasificación global, carreras firmadas con signMessage y récords de distancia.',
+      quickRankingCta: 'VER RANKING →',
     },
     howToPlay: {
       title: 'CÓMO JUGAR A GECKO DASH',
@@ -930,6 +957,15 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       equipFedoraBtn: '🎩 装备 LA FAMILIA 礼帽',
       landsTitle: '6 大领地 (赛道 + 训练场)',
       landsHint: '选择领地开始竞速',
+      quickGarageTitle: '车库与帽子装扮',
+      quickGarageDesc: '装备 La Familia 礼帽，升级速度与护盾，定制专属壁虎车手。',
+      quickGarageCta: '进入车库 →',
+      quickPvpTitle: 'PVP 托管竞技场',
+      quickPvpDesc: 'Solana 链上 1v1 对决，预存托管自动验证与即时结算。',
+      quickPvpCta: '进入 PVP →',
+      quickRankingTitle: '.SKR / .SOL 排行榜',
+      quickRankingDesc: '全球积分榜、signMessage 链上验证战绩与距离纪录。',
+      quickRankingCta: '查看榜单 →',
     },
     howToPlay: {
       title: 'GECKO DASH 玩法指南',

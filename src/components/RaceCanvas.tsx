@@ -400,6 +400,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     }, 3500);
   }, []);
 
+  const swipeConsumedRef = useRef<boolean>(false);
   const touchStateRef = useRef<{
     active: boolean;
     anchorY: number;
@@ -503,13 +504,14 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         window.clearTimeout(ts.holdTimer);
         ts.holdTimer = null;
       }
+      swipeConsumedRef.current = false;
       ts.active = true;
       ts.anchorY = touch.clientY;
       ts.swiped = false;
       ts.clientX = touch.clientX;
       ts.clientY = touch.clientY;
       ts.holdTimer = window.setTimeout(() => {
-        if (touchStateRef.current.active && !touchStateRef.current.swiped) {
+        if (touchStateRef.current.active && !swipeConsumedRef.current) {
           activateNitro(true);
           const rect = canvasRef.current?.getBoundingClientRect();
           if (rect) {
@@ -519,7 +521,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             });
           }
         }
-      }, 120);
+      }, 140);
     },
     [raceStatus, isSpectator, activateNitro]
   );
@@ -534,26 +536,18 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       ts.clientX = touch.clientX;
       ts.clientY = touch.clientY;
       const dy = touch.clientY - ts.anchorY;
-      const SWIPE_THRESHOLD = 24;
-      if (Math.abs(dy) >= SWIPE_THRESHOLD) {
-        if (!ts.swiped) {
-          ts.swiped = true;
-          if (ts.holdTimer) {
-            window.clearTimeout(ts.holdTimer);
-            ts.holdTimer = null;
-          }
-          activateNitro(false);
-          setTouchHalo(null);
+      const SWIPE_THRESHOLD = 28;
+      if (!swipeConsumedRef.current && Math.abs(dy) >= SWIPE_THRESHOLD) {
+        swipeConsumedRef.current = true;
+        ts.swiped = true;
+        if (ts.holdTimer) {
+          window.clearTimeout(ts.holdTimer);
+          ts.holdTimer = null;
         }
-        const steps = Math.trunc(dy / SWIPE_THRESHOLD);
-        if (steps !== 0) {
-          const dir: -1 | 1 = steps > 0 ? 1 : -1;
-          for (let s = 0; s < Math.abs(steps); s++) {
-            moveLane(dir);
-          }
-          ts.anchorY += steps * SWIPE_THRESHOLD;
-        }
-      } else if (ts.swiped === false && stateRef.current.isNitro) {
+        activateNitro(false);
+        setTouchHalo(null);
+        moveLane(dy > 0 ? 1 : -1);
+      } else if (!swipeConsumedRef.current && stateRef.current.isNitro) {
         const rect = canvasRef.current?.getBoundingClientRect();
         if (rect) {
           setTouchHalo({
@@ -573,6 +567,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       }
       const ts = touchStateRef.current;
       ts.active = false;
+      swipeConsumedRef.current = false;
       if (ts.holdTimer) {
         window.clearTimeout(ts.holdTimer);
         ts.holdTimer = null;
@@ -604,7 +599,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     });
 
     setRivalSnapshots(snaps);
-    timeScaleRef.current = 0.18;
+    timeScaleRef.current = 0.25;
     setBulletTimeActive(true);
     soundEngine.playSlowMo();
     onStreamEvent?.('⚡ Bullet Time activado — apuntando objetivo...');
@@ -1393,10 +1388,21 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         fpsLast = now;
       }
 
-      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
-      const dt = rawDt * timeScaleRef.current;
+      const deltaSec = (now - lastTime) / 1000;
+      const rawDt = Number.isFinite(deltaSec) && deltaSec >= 0 ? Math.min(0.05, deltaSec) : 0.016;
+      const safeTimeScale = Number.isFinite(timeScaleRef.current)
+        ? Math.max(0.25, timeScaleRef.current)
+        : 1.0;
+      const dt = rawDt * safeTimeScale;
       lastTime = now;
       const st = stateRef.current;
+
+      try {
+      if (!Number.isFinite(st.lane)) st.lane = DEFAULT_CENTER_LANE;
+      st.lane = Math.max(0, Math.min(TOTAL_LANES - 1, Math.round(st.lane)));
+      if (!Number.isFinite(st.y)) st.y = LANE_Y[st.lane] ?? LANE_Y[DEFAULT_CENTER_LANE];
+      if (!Number.isFinite(st.distanceM)) st.distanceM = 0;
+      if (!Number.isFinite(st.runPhase)) st.runPhase = 0;
 
       if (raceStatus === 'RACING' && !st.finishedTriggered) {
         st.elapsedMs += dt * 1000;
@@ -1426,6 +1432,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         if (st.turboTimer > 0) baseMps *= 1.3;
         if (st.warpTimer > 0) baseMps *= 1.48;
         if (st.slowTimer > 0 && st.warpTimer <= 0) baseMps *= 0.55;
+        if (!Number.isFinite(baseMps) || baseMps <= 0) baseMps = 48;
 
         const speedKmh = Math.round(baseMps * 3.6);
         if (speedKmh > st.maxSpeedKmh) st.maxSpeedKmh = speedKmh;
@@ -1436,10 +1443,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         st.bgOffset = (st.bgOffset + baseMps * 2.5 * dt) % CANVAS_W;
 
         // Smooth lane interpolation
-        const targetY = LANE_Y[st.lane];
-        const laneLerp =
-          (10 + effectiveStats.handling * 0.08) / track.laneDriftMultiplier;
-        st.y += (targetY - st.y) * Math.min(1, laneLerp * dt);
+        const targetY = LANE_Y[st.lane] ?? LANE_Y[DEFAULT_CENTER_LANE];
+        const rawLerp = (10 + effectiveStats.handling * 0.08) / Math.max(0.2, track.laneDriftMultiplier || 1);
+        const laneLerp = Number.isFinite(rawLerp) ? rawLerp : 12;
+        const nextY = st.y + (targetY - st.y) * Math.min(1, laneLerp * dt);
+        st.y = Number.isFinite(nextY) ? nextY : targetY;
 
         // Spawn obstacles, turbo pads & animated insects
         st.spawnTimer -= dt;
@@ -1588,24 +1596,30 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         // Update Projectiles (Red Candle Missile)
         for (const proj of st.projectiles) {
           if (!proj.active) continue;
+          if (!Number.isFinite(proj.x) || !Number.isFinite(proj.y) || !Number.isFinite(proj.vx)) {
+            proj.active = false;
+            continue;
+          }
           const explicitTarget = proj.targetRivalId
             ? st.rivals.find((r) => r.id === proj.targetRivalId)
             : undefined;
           const targetRival =
             explicitTarget ||
             st.rivals
-              .filter((r) => px + (r.distanceM - st.distanceM) * 4.5 > proj.x - 20)
+              .filter((r) => Number.isFinite(r.distanceM) && px + (r.distanceM - st.distanceM) * 4.5 > proj.x - 20)
               .sort((a, b) => a.distanceM - b.distanceM)[0];
-          if (targetRival) {
+          if (targetRival && Number.isFinite(targetRival.distanceM) && Number.isFinite(targetRival.y)) {
             const targetScreenX = px + (targetRival.distanceM - st.distanceM) * 4.5;
-            if (explicitTarget) {
+            if (explicitTarget && Number.isFinite(targetScreenX)) {
               proj.vx = targetScreenX < proj.x ? -560 : 560;
             }
-            proj.y += (targetRival.y - proj.y) * Math.min(1, 8 * dt);
+            const nextProjY = proj.y + (targetRival.y - proj.y) * Math.min(1, 8 * dt);
+            if (Number.isFinite(nextProjY)) proj.y = nextProjY;
           }
           proj.x += proj.vx * dt;
 
           for (const rv of st.rivals) {
+            if (!Number.isFinite(rv.distanceM) || !Number.isFinite(rv.y)) continue;
             const rvX = px + (rv.distanceM - st.distanceM) * 4.5;
             if (Math.abs(proj.x - rvX) < 32 && Math.abs(proj.y - rv.y) < 30) {
               proj.active = false;
@@ -1925,8 +1939,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       const px = 115;
       for (let rvIdx = 0; rvIdx < st.rivals.length; rvIdx++) {
         const rv = st.rivals[rvIdx];
+        if (!Number.isFinite(rv.lane)) rv.lane = DEFAULT_CENTER_LANE;
+        rv.lane = Math.max(0, Math.min(TOTAL_LANES - 1, Math.round(rv.lane)));
+        if (!Number.isFinite(rv.y)) rv.y = LANE_Y[rv.lane] ?? LANE_Y[DEFAULT_CENTER_LANE];
+        if (!Number.isFinite(rv.distanceM)) rv.distanceM = st.distanceM;
         const rvScreenX = px + (rv.distanceM - st.distanceM) * 4.5;
-        if (rvScreenX > -70 && rvScreenX < CANVAS_W + 70) {
+        if (Number.isFinite(rvScreenX) && rvScreenX > -70 && rvScreenX < CANVAS_W + 70) {
           const rvDrifting = Math.abs(LANE_Y[rv.lane] - rv.y) > 6;
           const rvDriftDir: -1 | 0 | 1 =
             LANE_Y[rv.lane] > rv.y + 6 ? 1 : LANE_Y[rv.lane] < rv.y - 6 ? -1 : 0;
@@ -2067,6 +2085,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         ctx.fillStyle = isPos ? '#86efac' : '#fda4af';
         ctx.fillText(impactText, boxX + 21, boxY + 16);
         ctx.restore();
+      }
+      } catch {
+        // Recover cleanly on next animation frame
       }
 
       rafId = requestAnimationFrame(loop);

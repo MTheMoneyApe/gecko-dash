@@ -579,10 +579,12 @@ export function App() {
       <>
         <LandingPage
           onStartGame={() => selectTab('play')}
+          onOpenGarage={() => selectTab('garage')}
           onOpenPvp={() => {
             selectTab('pvp');
             setPvpLobbyOpen(true);
           }}
+          onOpenLeaderboard={() => selectTab('leaderboard')}
           onOpenHowToPlay={() => setHowToPlayOpen(true)}
           onSelectTokenAndPlay={handleSelectTokenAndPlay}
           onSelectGeckoAndPlay={handleSelectGeckoFromLanding}
