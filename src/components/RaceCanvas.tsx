@@ -313,8 +313,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const [unlockedBanner, setUnlockedBanner] = useState<string | null>(null);
   const [impactBanner, setImpactBanner] = useState<string | null>(null);
   const impactTimerRef = useRef<number | null>(null);
-  const triggerImpactBanner = useCallback((rivalName: string) => {
-    setImpactBanner(`🎯 ¡IMPACTO A ${rivalName.toUpperCase()}! (-35 km/h)`);
+  const triggerImpactBanner = useCallback((rivalName: string, penaltyKmh = 35) => {
+    const absPenalty = Math.abs(penaltyKmh);
+    setImpactBanner(`🎯 ¡IMPACTO A ${rivalName.toUpperCase()}! (-${absPenalty} km/h)`);
     if (impactTimerRef.current) {
       window.clearTimeout(impactTimerRef.current);
     }
@@ -603,16 +604,18 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       ...st.rivals.map((r) => ({ id: r.id, dist: r.distanceM })),
     ].sort((a, b) => b.dist - a.dist);
 
-    const snaps = st.rivals.map((r) => {
-      const pos = allRacers.findIndex((x) => x.id === r.id) + 1;
-      return {
-        id: r.id,
-        name: r.name,
-        position: pos,
-        relMeters: Math.round(r.distanceM - st.distanceM),
-        lane: r.lane,
-      };
-    });
+    const snaps = st.rivals
+      .map((r) => {
+        const pos = allRacers.findIndex((x) => x.id === r.id) + 1;
+        return {
+          id: r.id,
+          name: r.name,
+          position: pos,
+          relMeters: Math.round(r.distanceM - st.distanceM),
+          lane: r.lane,
+        };
+      })
+      .sort((a, b) => a.position - b.position);
 
     setRivalSnapshots(snaps);
     timeScaleRef.current = 0.25;
@@ -684,7 +687,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         } else {
           setHeldItem(chosen);
           heldItemRef.current = chosen;
-          if (chosen.category === 'THROWABLE' && stateRef.current.rivals.length > 0) {
+          if (
+            chosen.category === 'THROWABLE' &&
+            (chosen.id === 'red_candle_missile' || chosen.id === 'gas_fee_shockwave') &&
+            stateRef.current.rivals.length > 0
+          ) {
             openBulletTimeSelector();
           }
         }
@@ -718,7 +725,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       }
 
       const targetRival = st.rivals.find((r) => r.id === targetRivalId) ?? st.rivals[0];
-      onStreamEvent?.(`🎯 ${item.name} lanzado contra ${targetRival?.name ?? 'rival'}!`);
+      if (item.id === 'rug_pull_banana') {
+        onStreamEvent?.(`🍌 ${item.name} soltada en tu carril!`);
+      } else {
+        onStreamEvent?.(`🎯 ${item.name} lanzado contra ${targetRival?.name ?? 'rival'}!`);
+      }
 
       if (item.id === 'red_candle_missile') {
         const isTargetBehind = targetRival ? targetRival.distanceM < st.distanceM : false;
@@ -734,7 +745,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       } else if (item.id === 'rug_pull_banana') {
         st.obstacles.push({
           x: 70,
-          lane: targetRival ? targetRival.lane : st.lane,
+          lane: st.lane,
           type: 'banana_trap',
         });
       } else if (item.id === 'gas_fee_shockwave') {
@@ -765,7 +776,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           targetRival.slowTimer = 2.2;
           targetRival.spinTimer = 1.1;
           st.bonusScore += 180;
-          triggerImpactBanner(targetRival.name);
+          triggerImpactBanner(targetRival.name, 25);
         }
       }
     },
@@ -778,7 +789,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     if (!item) return;
 
     if (item.category === 'THROWABLE') {
-      if (stateRef.current.rivals.length > 0) {
+      const isHomingThrowable =
+        item.id === 'red_candle_missile' || item.id === 'gas_fee_shockwave';
+      if (isHomingThrowable && stateRef.current.rivals.length > 0) {
         openBulletTimeSelector();
       } else {
         fireThrowableAtTarget();
@@ -1585,18 +1598,40 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
           const isLiveRemote = Boolean(pvpMatch?.peerSession && rv.isPvpRival);
           if (!isLiveRemote) {
+            if (!Number.isFinite(rv.distanceM)) rv.distanceM = st.distanceM;
+            const deltaM = rv.distanceM - st.distanceM;
+
             // Periodic bot Nitro bursts (+25% speed for 2s)
             rv.nitroCooldown = (rv.nitroCooldown ?? 3.0 + Math.random() * 4.5) - dt;
             if (rv.nitroCooldown <= 0) {
               rv.nitroTimer = 2.0;
               rv.nitroCooldown = 5.5 + Math.random() * 4.5;
             }
+            if (deltaM < -60) {
+              rv.nitroTimer = Math.max(rv.nitroTimer ?? 0, 1.8);
+            }
 
-            let rvSpeed = rv.baseSpeedMps + Math.sin(st.elapsedMs * 0.0015 + rv.lane) * 4;
+            const refSpeed =
+              Number.isFinite(baseMps) && baseMps > 0
+                ? baseMps * 0.6 + rv.baseSpeedMps * 0.4
+                : rv.baseSpeedMps;
+            let rvSpeed = refSpeed + Math.sin(st.elapsedMs * 0.0015 + rv.lane) * 4;
             if ((rv.nitroTimer ?? 0) > 0) rvSpeed *= 1.25;
+            if (deltaM < -60) {
+              rvSpeed = Math.max(rvSpeed, baseMps * 1.24);
+            } else if (deltaM > 50) {
+              rvSpeed = Math.min(rvSpeed, baseMps * 0.84);
+            }
             if (rv.slowTimer > 0) rvSpeed *= 0.45;
             if (!Number.isFinite(rvSpeed) || rvSpeed <= 0) rvSpeed = rv.baseSpeedMps;
             rv.distanceM += rvSpeed * dt;
+
+            if (!Number.isFinite(rv.distanceM)) rv.distanceM = st.distanceM;
+            if (rv.distanceM - st.distanceM < -80) {
+              rv.distanceM = Math.max(rv.distanceM, st.distanceM - 80);
+            } else if (deltaM > 50 || rv.distanceM - st.distanceM > 60) {
+              rv.distanceM = Math.min(rv.distanceM, st.distanceM + 60);
+            }
 
             rv.laneDecisionTimer -= dt;
             if (rv.laneDecisionTimer <= 0) {
@@ -1728,12 +1763,18 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             st.rivals
               .filter((r) => Number.isFinite(r.distanceM) && px + (r.distanceM - st.distanceM) * 4.5 > proj.x - 20)
               .sort((a, b) => a.distanceM - b.distanceM)[0];
+          let targetScreenX: number | null = null;
           if (targetRival && Number.isFinite(targetRival.distanceM) && Number.isFinite(targetRival.y)) {
-            const targetScreenX = px + (targetRival.distanceM - st.distanceM) * 4.5;
-            if (explicitTarget && Number.isFinite(targetScreenX)) {
-              proj.vx = targetScreenX < proj.x ? -560 : 560;
+            targetScreenX = px + (targetRival.distanceM - st.distanceM) * 4.5;
+            if (Number.isFinite(targetScreenX)) {
+              const dx = targetScreenX - proj.x;
+              if (Math.abs(dx) < 18) {
+                proj.vx = dx * 18;
+              } else {
+                proj.vx = dx < 0 ? -560 : 560;
+              }
             }
-            const nextProjY = proj.y + (targetRival.y - proj.y) * Math.min(1, 8 * dt);
+            const nextProjY = proj.y + (targetRival.y - proj.y) * Math.min(1, 14 * dt);
             if (Number.isFinite(nextProjY)) proj.y = nextProjY;
           }
           proj.x += proj.vx * dt;
@@ -1741,7 +1782,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           for (const rv of st.rivals) {
             if (!Number.isFinite(rv.distanceM) || !Number.isFinite(rv.y)) continue;
             const rvX = px + (rv.distanceM - st.distanceM) * 4.5;
-            if (Math.abs(proj.x - rvX) < 32 && Math.abs(proj.y - rv.y) < 30) {
+            if (Math.abs(proj.x - rvX) < 34 && Math.abs(proj.y - rv.y) < 32) {
               proj.active = false;
               if (rv.hasShield) {
                 rv.hasShield = false;
@@ -1751,11 +1792,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               }
               st.bonusScore += 220;
               soundEngine.playHit();
-              triggerImpactBanner(rv.name);
+              triggerImpactBanner(rv.name, -35);
               break;
             }
           }
-          if (proj.x < -40 || proj.x > CANVAS_W + 40) proj.active = false;
+          const minBoundX = targetScreenX !== null ? Math.min(-40, targetScreenX - 60) : -40;
+          const maxBoundX = targetScreenX !== null ? Math.max(CANVAS_W + 40, targetScreenX + 60) : CANVAS_W + 40;
+          if (proj.x < minBoundX || proj.x > maxBoundX) proj.active = false;
         }
         st.projectiles = st.projectiles.filter((p) => p.active);
 
