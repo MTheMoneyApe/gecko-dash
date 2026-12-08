@@ -95,6 +95,9 @@ export interface MysteryItem {
   description: string;
   shortLabel: string;
   color: string;
+  icon?: string;
+  isThrowable?: boolean;
+  damageLevel?: string;
 }
 
 export interface GeckoStats {

@@ -269,6 +269,21 @@ export interface TranslationDict {
     fullscreen: string;
     exitFullscreen: string;
   };
+  controlsGuide: {
+    swipeTitle: string;
+    swipeDesc: string;
+    holdTitle: string;
+    holdDesc: string;
+    tapTitle: string;
+    tapDesc: string;
+    desktopLine: string;
+  };
+  itemToast: {
+    obtained: string;
+    damagePrefix: string;
+    throwBtn: string;
+    useBtn: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationDict> = {
@@ -547,6 +562,21 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       fullscreen: 'Fullscreen',
       exitFullscreen: 'Exit Fullscreen',
     },
+    controlsGuide: {
+      swipeTitle: '↕️ SWIPE UP / DOWN',
+      swipeDesc: 'Change lanes',
+      holdTitle: '👆 HOLD TOUCH',
+      holdDesc: 'Nitro Boost',
+      tapTitle: '🎯 TAP THROW',
+      tapDesc: 'Launch item',
+      desktopLine: '↑ / ↓ Lanes · SHIFT Nitro · E Item',
+    },
+    itemToast: {
+      obtained: 'ITEM OBTAINED!',
+      damagePrefix: '⚔️ DMG:',
+      throwBtn: '🎯 THROW',
+      useBtn: '⚡ USE',
+    },
   },
   es: {
     nav: {
@@ -823,6 +853,21 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       fullscreen: 'Pantalla completa',
       exitFullscreen: 'Salir de pantalla completa',
     },
+    controlsGuide: {
+      swipeTitle: '↕️ DESLIZA ARRIBA / ABAJO',
+      swipeDesc: 'Cambia de carril',
+      holdTitle: '👆 MANTÉN PULSADO',
+      holdDesc: 'Activa Nitro',
+      tapTitle: '🎯 TAP EN LANZAR',
+      tapDesc: 'Usa tu ítem',
+      desktopLine: '↑ / ↓ Carriles · SHIFT Nitro · E Ítem',
+    },
+    itemToast: {
+      obtained: '¡ÍTEM OBTENIDO!',
+      damagePrefix: '⚔️ DAÑO:',
+      throwBtn: '🎯 LANZAR',
+      useBtn: '⚡ USAR',
+    },
   },
   zh: {
     nav: {
@@ -1098,6 +1143,21 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       label: '画质',
       fullscreen: '全屏',
       exitFullscreen: '退出全屏',
+    },
+    controlsGuide: {
+      swipeTitle: '↕️ 上下滑动',
+      swipeDesc: '切换赛道',
+      holdTitle: '👆 长按屏幕',
+      holdDesc: '氮气加速',
+      tapTitle: '🎯 点击发射',
+      tapDesc: '使用道具',
+      desktopLine: '↑ / ↓ 变道 · SHIFT 氮气 · E 道具',
+    },
+    itemToast: {
+      obtained: '获得道具！',
+      damagePrefix: '⚔️ 伤害:',
+      throwBtn: '🎯 发射',
+      useBtn: '⚡ 使用',
     },
   },
 };

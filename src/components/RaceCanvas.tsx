@@ -52,9 +52,6 @@ import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import {
   Play,
   RotateCcw,
-  Zap,
-  ChevronUp,
-  ChevronDown,
   Trophy,
   Gauge,
   ShieldCheck,
@@ -381,7 +378,44 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     finishedTriggered: false,
   });
 
-  const [currentLane, setCurrentLane] = useState<number>(DEFAULT_CENTER_LANE);
+  const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia?.('(pointer: coarse)').matches ||
+      'ontouchstart' in window ||
+      navigator.maxTouchPoints > 0
+    );
+  });
+  const [touchHalo, setTouchHalo] = useState<{ x: number; y: number } | null>(null);
+  const [itemToast, setItemToast] = useState<MysteryItem | null>(null);
+  const itemToastTimerRef = useRef<number | null>(null);
+  const showItemToast = useCallback((item: MysteryItem) => {
+    setItemToast(item);
+    if (itemToastTimerRef.current) {
+      window.clearTimeout(itemToastTimerRef.current);
+    }
+    itemToastTimerRef.current = window.setTimeout(() => {
+      setItemToast(null);
+      itemToastTimerRef.current = null;
+    }, 3500);
+  }, []);
+
+  const touchStateRef = useRef<{
+    active: boolean;
+    anchorY: number;
+    swiped: boolean;
+    holdTimer: number | null;
+    clientX: number;
+    clientY: number;
+  }>({
+    active: false,
+    anchorY: 0,
+    swiped: false,
+    holdTimer: null,
+    clientX: 0,
+    clientY: 0,
+  });
+
   const heldItemRef = useRef<MysteryItem | null>(null);
   const timeScaleRef = useRef<number>(1.0);
   const [bulletTimeActive, setBulletTimeActive] = useState(false);
@@ -402,6 +436,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   }, []);
 
   useEffect(() => {
+    return () => {
+      if (itemToastTimerRef.current) window.clearTimeout(itemToastTimerRef.current);
+      if (touchStateRef.current.holdTimer) window.clearTimeout(touchStateRef.current.holdTimer);
+    };
+  }, []);
+
+  useEffect(() => {
     if (raceStatus === 'FINISHED') {
       setRaceStatus('IDLE');
       setLastResult(null);
@@ -412,7 +453,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     setHeldItem(null);
     heldItemRef.current = null;
     setRouletteLabel(null);
-    setCurrentLane(DEFAULT_CENTER_LANE);
+    setItemToast(null);
+    setTouchHalo(null);
     setHud((prev) => ({
       ...prev,
       elapsedMs: 0,
@@ -431,7 +473,6 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     const prev = st.lane;
     st.lane = Math.max(0, Math.min(TOTAL_LANES - 1, st.lane + delta));
     if (st.lane !== prev) {
-      setCurrentLane(st.lane);
       soundEngine.playJump();
     }
   }, []);
@@ -448,6 +489,98 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       stateRef.current.isNitro = active;
     },
     [nitroAllowed]
+  );
+
+  const handleCanvasTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLCanvasElement>) => {
+      setIsTouchDevice(true);
+      if (raceStatus !== 'RACING' || isSpectator) return;
+      e.preventDefault();
+      const touch = e.touches[0];
+      if (!touch) return;
+      const ts = touchStateRef.current;
+      if (ts.holdTimer) {
+        window.clearTimeout(ts.holdTimer);
+        ts.holdTimer = null;
+      }
+      ts.active = true;
+      ts.anchorY = touch.clientY;
+      ts.swiped = false;
+      ts.clientX = touch.clientX;
+      ts.clientY = touch.clientY;
+      ts.holdTimer = window.setTimeout(() => {
+        if (touchStateRef.current.active && !touchStateRef.current.swiped) {
+          activateNitro(true);
+          const rect = canvasRef.current?.getBoundingClientRect();
+          if (rect) {
+            setTouchHalo({
+              x: touchStateRef.current.clientX - rect.left,
+              y: touchStateRef.current.clientY - rect.top,
+            });
+          }
+        }
+      }, 120);
+    },
+    [raceStatus, isSpectator, activateNitro]
+  );
+
+  const handleCanvasTouchMove = useCallback(
+    (e: React.TouchEvent<HTMLCanvasElement>) => {
+      if (raceStatus !== 'RACING' || isSpectator) return;
+      e.preventDefault();
+      const touch = e.touches[0];
+      const ts = touchStateRef.current;
+      if (!touch || !ts.active) return;
+      ts.clientX = touch.clientX;
+      ts.clientY = touch.clientY;
+      const dy = touch.clientY - ts.anchorY;
+      const SWIPE_THRESHOLD = 24;
+      if (Math.abs(dy) >= SWIPE_THRESHOLD) {
+        if (!ts.swiped) {
+          ts.swiped = true;
+          if (ts.holdTimer) {
+            window.clearTimeout(ts.holdTimer);
+            ts.holdTimer = null;
+          }
+          activateNitro(false);
+          setTouchHalo(null);
+        }
+        const steps = Math.trunc(dy / SWIPE_THRESHOLD);
+        if (steps !== 0) {
+          const dir: -1 | 1 = steps > 0 ? 1 : -1;
+          for (let s = 0; s < Math.abs(steps); s++) {
+            moveLane(dir);
+          }
+          ts.anchorY += steps * SWIPE_THRESHOLD;
+        }
+      } else if (ts.swiped === false && stateRef.current.isNitro) {
+        const rect = canvasRef.current?.getBoundingClientRect();
+        if (rect) {
+          setTouchHalo({
+            x: touch.clientX - rect.left,
+            y: touch.clientY - rect.top,
+          });
+        }
+      }
+    },
+    [raceStatus, isSpectator, activateNitro, moveLane]
+  );
+
+  const handleCanvasTouchEnd = useCallback(
+    (e: React.TouchEvent<HTMLCanvasElement>) => {
+      if (raceStatus === 'RACING' && !isSpectator) {
+        e.preventDefault();
+      }
+      const ts = touchStateRef.current;
+      ts.active = false;
+      if (ts.holdTimer) {
+        window.clearTimeout(ts.holdTimer);
+        ts.holdTimer = null;
+      }
+      activateNitro(false);
+      setTouchHalo(null);
+    },
+    [raceStatus, isSpectator, activateNitro]
   );
 
   const openBulletTimeSelector = useCallback(() => {
@@ -527,6 +660,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           rouletteTimerRef.current = null;
         }
         setRouletteLabel(null);
+        showItemToast(chosen);
         if (chosen.category === 'COLLECTIBLE') {
           const newlyUnlocked = onUnlockCollectible(chosen.id as CollectibleId);
           setUnlockedBanner(
@@ -545,7 +679,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         }
       }
     }, 90);
-  }, [rollMysteryItem, onUnlockCollectible, openBulletTimeSelector]);
+  }, [rollMysteryItem, onUnlockCollectible, openBulletTimeSelector, showItemToast]);
 
   const fireThrowableAtTarget = useCallback(
     (targetRivalId?: string) => {
@@ -799,7 +933,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
     timeScaleRef.current = 1.0;
     setBulletTimeActive(false);
-    setCurrentLane(DEFAULT_CENTER_LANE);
+    setItemToast(null);
+    setTouchHalo(null);
 
     stateRef.current = {
       lane: DEFAULT_CENTER_LANE,
@@ -1662,9 +1797,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         ctx.fillRect(0, 70, CANVAS_W, CANVAS_H - 70);
       }
 
-      // Road lane band
-      ctx.fillStyle = 'rgba(9, 13, 22, 0.45)';
-      ctx.fillRect(0, 70, CANVAS_W, CANVAS_H - 70);
+      // Solid opaque dark asphalt base covering all 5 lanes (prevents neon background bleed-through)
+      ctx.fillStyle = '#0B101B';
+      ctx.fillRect(0, ROAD_TOP, CANVAS_W, CANVAS_H - ROAD_TOP);
 
       // Curbs
       ctx.fillStyle = activeTrack.accentColor;
@@ -2253,10 +2388,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
       {/* Canvas Container */}
       <div
+        style={{ touchAction: 'none' }}
         className={
           isMobileFocus
-            ? 'relative w-full flex-1 min-h-0 my-1 overflow-hidden border-2 border-slate-700 bg-[#090d16] flex items-center justify-center'
-            : 'relative w-full flex-1 min-h-[420px] overflow-hidden border-2 border-slate-700 bg-[#090d16] flex items-center justify-center'
+            ? 'relative flex-1 w-full h-full min-h-0 overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center'
+            : 'relative flex-1 w-full h-full min-h-[420px] overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center'
         }
       >
         <canvas
@@ -2265,25 +2401,100 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           width={Math.round(activeViewW * effectiveDpr)}
           height={Math.round(CANVAS_H * effectiveDpr)}
           style={{ touchAction: 'none' }}
-          onTouchStart={(e) => {
-            if (raceStatus !== 'RACING' || isSpectator) return;
-            const touch = e.touches[0];
-            if (touch) {
-              (e.currentTarget as HTMLCanvasElement).dataset.touchY = String(touch.clientY);
-            }
-          }}
-          onTouchEnd={(e) => {
-            if (raceStatus !== 'RACING' || isSpectator) return;
-            const startY = Number((e.currentTarget as HTMLCanvasElement).dataset.touchY ?? 'NaN');
-            const touch = e.changedTouches[0];
-            if (Number.isFinite(startY) && touch) {
-              const dy = touch.clientY - startY;
-              if (dy > 24) moveLane(1);
-              else if (dy < -24) moveLane(-1);
-            }
-          }}
-          className="w-full h-full object-contain block touch-none outline-none"
+          onTouchStart={handleCanvasTouchStart}
+          onTouchMove={handleCanvasTouchMove}
+          onTouchEnd={handleCanvasTouchEnd}
+          onTouchCancel={handleCanvasTouchEnd}
+          className="w-full h-full object-fill md:object-contain block touch-none outline-none"
         />
+
+        {/* Touch-Hold Nitro Halo Indicator */}
+        {raceStatus === 'RACING' && !isSpectator && touchHalo && (
+          <div
+            className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
+            style={{ left: touchHalo.x, top: touchHalo.y }}
+          >
+            <div className="w-16 h-16 rounded-full border-2 border-cyan-300/90 bg-purple-500/25 shadow-[0_0_24px_rgba(34,211,238,0.65)] animate-ping absolute" />
+            <div className="w-12 h-12 rounded-full border-2 border-purple-300 bg-cyan-400/20 flex items-center justify-center">
+              <span className="font-pixel text-[8px] text-cyan-200 drop-shadow">NITRO</span>
+            </div>
+          </div>
+        )}
+
+        {/* Minecraft-style Achievement Item Toast (Top-Right, 3.5s) */}
+        <div
+          className={`pointer-events-none absolute top-3 right-3 z-30 max-w-[290px] sm:max-w-[330px] transition-all duration-300 ease-out ${
+            itemToast
+              ? 'translate-x-0 opacity-100'
+              : 'translate-x-[120%] opacity-0'
+          }`}
+        >
+          {itemToast && (
+            <div className="bg-[#1E1E24] border-2 border-[#555555] ring-2 ring-[#FACC15] px-3 py-2 shadow-[4px_4px_0px_#020617] flex items-start gap-2.5 text-left">
+              <div className="w-10 h-10 shrink-0 bg-[#090d16] border-2 border-[#555555] flex items-center justify-center text-xl">
+                <span>{itemToast.icon ?? '📦'}</span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="font-pixel text-[9px] text-[#FACC15] tracking-wide mb-0.5">
+                  {t.itemToast.obtained}
+                </div>
+                <div className="text-xs font-bold text-white leading-tight truncate">
+                  {itemToast.name}
+                </div>
+                <div className="text-[10px] text-slate-300 leading-snug mt-0.5 line-clamp-2">
+                  {itemToast.description}
+                </div>
+                <div className="mt-1">
+                  {itemToast.isThrowable || itemToast.category === 'THROWABLE' ? (
+                    <span className="inline-block px-1.5 py-0.5 text-[9px] font-bold bg-rose-500/20 border border-rose-400 text-rose-200">
+                      {t.itemToast.damagePrefix} {itemToast.damageLevel ?? 'ALTO'}
+                    </span>
+                  ) : (
+                    <span className="inline-block px-1.5 py-0.5 text-[9px] font-bold bg-emerald-500/20 border border-emerald-400 text-emerald-200">
+                      🛡️ {itemToast.damageLevel ?? 'DEFENSA / UTILIDAD'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* In-Game Quick Instructions Overlay (First 3.5s of racing, smooth fade, non-blocking) */}
+        {raceStatus === 'RACING' && !isSpectator && hud.elapsedMs < 3500 && (
+          <div
+            className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 transition-opacity duration-500 max-w-[92%]"
+            style={{
+              opacity:
+                hud.elapsedMs > 2700
+                  ? Math.max(0, (3500 - hud.elapsedMs) / 800)
+                  : 1,
+            }}
+          >
+            <div className="bg-[#090d16]/90 border-2 border-[#22c55e]/80 px-3 py-2 shadow-[3px_3px_0px_#020617] text-center">
+              {isTouchDevice ? (
+                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] sm:text-[11px]">
+                  <span className="font-bold text-[#22c55e]">
+                    {t.controlsGuide.swipeTitle}{' '}
+                    <span className="text-slate-300 font-normal">({t.controlsGuide.swipeDesc})</span>
+                  </span>
+                  <span className="font-bold text-cyan-300">
+                    {t.controlsGuide.holdTitle}{' '}
+                    <span className="text-slate-300 font-normal">({t.controlsGuide.holdDesc})</span>
+                  </span>
+                  <span className="font-bold text-amber-300">
+                    {t.controlsGuide.tapTitle}{' '}
+                    <span className="text-slate-300 font-normal">({t.controlsGuide.tapDesc})</span>
+                  </span>
+                </div>
+              ) : (
+                <div className="text-[11px] font-mono font-bold text-slate-100">
+                  {t.controlsGuide.desktopLine}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {bulletTimeActive && heldItem && (
           <div className="absolute inset-0 z-20 bg-[#050811]/80 backdrop-blur-[1px] flex flex-col items-center justify-center p-3">
@@ -2380,18 +2591,33 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             </div>
 
             <div className="font-pixel text-sm sm:text-base text-[#22c55e] mb-1.5">
-              {activeTrack.name.toUpperCase()}
+              ¡LISTO! • {activeTrack.name.toUpperCase()}
             </div>
 
-            <p className="text-xs text-slate-300 max-w-lg mb-3">
-              {gameMode === 'RACE' ? (
-                <>
-                  <strong>▲/▼</strong> • <strong className="text-cyan-300">[SHIFT] NITRO</strong> •{' '}
-                  <strong className="text-[#22c55e]">[E] {t.race.alphaPodLabel}</strong> • 🦗{' '}
-                  {t.race.insectsLabel}
-                </>
+            {/* Pre-Race Quick Controls Card */}
+            <div className="mb-3 px-3 py-2 bg-slate-900/90 border border-slate-700 max-w-lg text-[11px]">
+              {isTouchDevice ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-left sm:text-center">
+                  <div>
+                    <div className="font-bold text-[#22c55e]">{t.controlsGuide.swipeTitle}</div>
+                    <div className="text-[10px] text-slate-300">{t.controlsGuide.swipeDesc}</div>
+                  </div>
+                  <div>
+                    <div className="font-bold text-cyan-300">{t.controlsGuide.holdTitle}</div>
+                    <div className="text-[10px] text-slate-300">{t.controlsGuide.holdDesc}</div>
+                  </div>
+                  <div>
+                    <div className="font-bold text-amber-300">{t.controlsGuide.tapTitle}</div>
+                    <div className="text-[10px] text-slate-300">{t.controlsGuide.tapDesc}</div>
+                  </div>
+                </div>
               ) : (
-                <>
+                <div className="font-mono font-bold text-slate-200">
+                  {t.controlsGuide.desktopLine}
+                </div>
+              )}
+              {gameMode === 'TRAINING' && (
+                <div className="mt-1.5 pt-1.5 border-t border-slate-800 text-[10px] text-slate-300">
                   <strong className="text-cyan-300">{STAT_LABELS[activeTrack.primaryStat]}</strong> +{' '}
                   <strong className="text-cyan-300">{STAT_LABELS[activeTrack.secondaryStat]}</strong>
                   {affinityActive && (
@@ -2399,9 +2625,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                       • XP x2 Affinity!
                     </span>
                   )}
-                </>
+                </div>
               )}
-            </p>
+            </div>
 
             <div className="flex items-center gap-1.5 mb-3 bg-slate-900/90 border border-slate-700 px-2 py-1">
               <span className="text-[10px] font-mono text-slate-400 mr-1">
@@ -2706,60 +2932,23 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </div>
       ) : (
         <>
-          {/* Mobile / Touch Big Controls */}
-          <div className="mt-2 grid grid-cols-2 gap-2 md:hidden shrink-0">
-            <button
-              type="button"
-              onClick={() => moveLane(-1)}
-              onContextMenu={(e) => e.preventDefault()}
-              disabled={raceStatus !== 'RACING' || currentLane <= 0}
-              className="pixel-btn no-touch-callout h-14 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
-            >
-              <ChevronUp className="h-5 w-5" /> {t.race.laneUp}
-            </button>
-
-            <button
-              type="button"
-              onMouseDown={() => activateNitro(true)}
-              onMouseUp={() => activateNitro(false)}
-              onMouseLeave={() => activateNitro(false)}
-              onTouchStart={(e) => {
-                e.preventDefault();
-                activateNitro(true);
-              }}
-              onTouchEnd={() => activateNitro(false)}
-              onContextMenu={(e) => e.preventDefault()}
-              disabled={raceStatus !== 'RACING'}
-              className="pixel-btn no-touch-callout h-14 bg-[#9333ea] border-2 border-purple-400 text-white font-pixel text-[10px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
-            >
-              <Zap className="h-4 w-4 fill-current" /> [SHIFT] {t.race.nitroBtn}
-            </button>
-
+          {/* Mobile Ergonomic Floating Item Action Button (only when heldItem is present) */}
+          {raceStatus === 'RACING' && heldItem && (
             <button
               type="button"
               onClick={useHeldItem}
+              onTouchStart={(e) => e.stopPropagation()}
               onContextMenu={(e) => e.preventDefault()}
-              disabled={raceStatus !== 'RACING' || !heldItem}
-              className={`pixel-btn no-touch-callout h-14 border-2 font-pixel text-[10px] flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer ${
-                heldItem
-                  ? 'bg-amber-400 border-amber-200 text-[#090d16] hover:bg-amber-300'
-                  : 'bg-slate-800 border-slate-600 text-slate-300'
-              }`}
+              className="md:hidden fixed bottom-[max(env(safe-area-inset-bottom),64px)] right-3 z-30 pixel-btn no-touch-callout px-4 py-3 border-2 border-[#FACC15] bg-[#1E1E24]/95 text-[#FACC15] font-pixel text-[11px] shadow-[4px_4px_0px_#020617,0_0_20px_rgba(250,204,21,0.35)] flex items-center gap-2 active:scale-95 cursor-pointer"
             >
-              <Box className="h-4 w-4" />
-              <span>{heldItem ? `[E] ${heldItem.shortLabel}` : `[E] ${t.race.useItem}`}</span>
+              <span className="text-base leading-none">{heldItem.icon ?? '📦'}</span>
+              <span>
+                {heldItem.isThrowable || heldItem.category === 'THROWABLE'
+                  ? t.itemToast.throwBtn
+                  : t.itemToast.useBtn}
+              </span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => moveLane(1)}
-              onContextMenu={(e) => e.preventDefault()}
-              disabled={raceStatus !== 'RACING' || currentLane >= TOTAL_LANES - 1}
-              className="pixel-btn no-touch-callout h-14 bg-slate-800 border-2 border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-1.5 active:bg-[#22c55e] active:text-[#090d16] disabled:opacity-40 cursor-pointer"
-            >
-              <ChevronDown className="h-5 w-5" /> {t.race.laneDown}
-            </button>
-          </div>
+          )}
 
           {/* Desktop Compact Keyboard Shortcut Bar */}
           <div className="hidden md:flex items-center justify-between gap-3 mt-1.5 px-3 py-1.5 bg-[#090d16] border border-slate-800 text-[11px] shrink-0">
