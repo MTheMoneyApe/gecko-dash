@@ -133,6 +133,11 @@ interface AiRival {
   laneDecisionTimer: number;
   isPvpRival?: boolean;
   label?: string;
+  nitroTimer?: number;
+  nitroCooldown?: number;
+  hasShield?: boolean;
+  heldBotItem?: 'red_candle_missile' | 'gas_fee_shockwave' | null;
+  attackDelayTimer?: number;
 }
 
 interface Projectile {
@@ -142,7 +147,16 @@ interface Projectile {
   vx: number;
   type: 'red_candle';
   targetRivalId?: string;
+  fromBot?: boolean;
+  sourceName?: string;
   active: boolean;
+}
+
+interface IncomingWarning {
+  lane: number;
+  timer: number;
+  attackerName: string;
+  itemType: 'red_candle_missile' | 'gas_fee_shockwave';
 }
 
 interface Shockwave {
@@ -373,6 +387,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     rivals: [] as AiRival[],
     projectiles: [] as Projectile[],
     shockwaves: [] as Shockwave[],
+    incomingWarnings: [] as IncomingWarning[],
+    cameraShakeTimer: 0,
     spawnTimer: 0,
     boxSpawnTimer: 3.5,
     finishedTriggered: false,
@@ -958,6 +974,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       rivals,
       projectiles: [],
       shockwaves: [],
+      incomingWarnings: [],
+      cameraShakeTimer: 0,
       spawnTimer: 0,
       boxSpawnTimer: 2.2,
       finishedTriggered: false,
@@ -1555,15 +1573,29 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           }
         }
 
+        if (st.cameraShakeTimer > 0) {
+          st.cameraShakeTimer = Math.max(0, st.cameraShakeTimer - dt);
+        }
+
         // Update AI Rivals (skip autonomous distance for live PeerJS rival, keep for SIMULATED or CPU)
         for (const rv of st.rivals) {
           if (rv.spinTimer > 0) rv.spinTimer = Math.max(0, rv.spinTimer - dt);
           if (rv.slowTimer > 0) rv.slowTimer = Math.max(0, rv.slowTimer - dt);
+          if ((rv.nitroTimer ?? 0) > 0) rv.nitroTimer = Math.max(0, (rv.nitroTimer ?? 0) - dt);
 
           const isLiveRemote = Boolean(pvpMatch?.peerSession && rv.isPvpRival);
           if (!isLiveRemote) {
+            // Periodic bot Nitro bursts (+25% speed for 2s)
+            rv.nitroCooldown = (rv.nitroCooldown ?? 3.0 + Math.random() * 4.5) - dt;
+            if (rv.nitroCooldown <= 0) {
+              rv.nitroTimer = 2.0;
+              rv.nitroCooldown = 5.5 + Math.random() * 4.5;
+            }
+
             let rvSpeed = rv.baseSpeedMps + Math.sin(st.elapsedMs * 0.0015 + rv.lane) * 4;
+            if ((rv.nitroTimer ?? 0) > 0) rvSpeed *= 1.25;
             if (rv.slowTimer > 0) rvSpeed *= 0.45;
+            if (!Number.isFinite(rvSpeed) || rvSpeed <= 0) rvSpeed = rv.baseSpeedMps;
             rv.distanceM += rvSpeed * dt;
 
             rv.laneDecisionTimer -= dt;
@@ -1573,33 +1605,121 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 rv.lane = Math.max(0, Math.min(TOTAL_LANES - 1, rv.lane + (Math.random() < 0.5 ? -1 : 1)));
               }
             }
-          }
-          rv.y += (LANE_Y[rv.lane] - rv.y) * Math.min(1, 8 * dt);
 
-          // Check banana trap collisions with rivals
+            // Fire held offensive item after 1.5s–3.0s delay with 0.9s dodge warning
+            if (rv.heldBotItem) {
+              rv.attackDelayTimer = (rv.attackDelayTimer ?? 1.8) - dt;
+              if (rv.attackDelayTimer <= 0) {
+                const targetLane = Math.max(0, Math.min(TOTAL_LANES - 1, st.lane));
+                st.incomingWarnings.push({
+                  lane: targetLane,
+                  timer: 0.9,
+                  attackerName: rv.name,
+                  itemType: rv.heldBotItem,
+                });
+                rv.heldBotItem = null;
+                rv.attackDelayTimer = 0;
+              }
+            }
+          }
+          const rvTargetY = LANE_Y[rv.lane] ?? LANE_Y[DEFAULT_CENTER_LANE];
+          const nextRvY = rv.y + (rvTargetY - rv.y) * Math.min(1, 8 * dt);
+          rv.y = Number.isFinite(nextRvY) ? nextRvY : rvTargetY;
+
+          // Check banana trap & Alpha Pod (?) collisions with rivals
           const rvScreenX = px + (rv.distanceM - st.distanceM) * 4.5;
           for (const obs of st.obstacles) {
-            if (
-              !obs.hit &&
-              obs.type === 'banana_trap' &&
-              Math.abs(obs.x - rvScreenX) < 28 &&
-              obs.lane === rv.lane
-            ) {
+            if (obs.hit || obs.lane !== rv.lane) continue;
+            if (obs.type === 'banana_trap' && Math.abs(obs.x - rvScreenX) < 28) {
               obs.hit = true;
-              rv.slowTimer = 2.2;
-              rv.spinTimer = 1.0;
-              st.bonusScore += 150;
+              if (rv.hasShield) {
+                rv.hasShield = false;
+              } else {
+                rv.slowTimer = 2.2;
+                rv.spinTimer = 1.0;
+                st.bonusScore += 150;
+              }
+            } else if (!isLiveRemote && obs.type === 'alpha_pod' && Math.abs(obs.x - rvScreenX) < 30) {
+              obs.hit = true;
+              const picked = MYSTERY_ITEMS[Math.floor(Math.random() * MYSTERY_ITEMS.length)];
+              if (picked.id === 'coingecko_shield') {
+                rv.hasShield = true;
+              } else if (picked.id === 'solana_warp_turbo' || picked.id === 'liquidity_magnet') {
+                rv.nitroTimer = 2.0;
+              } else if (picked.category === 'THROWABLE' || picked.isThrowable) {
+                rv.heldBotItem =
+                  picked.id === 'gas_fee_shockwave' ? 'gas_fee_shockwave' : 'red_candle_missile';
+                rv.attackDelayTimer = 1.5 + Math.random() * 1.5;
+              } else {
+                rv.nitroTimer = 2.0;
+              }
             }
           }
         }
 
-        // Update Projectiles (Red Candle Missile)
+        // Update Telegraphed Incoming Attack Warnings (0.9s before enemy projectile enters)
+        for (const warn of st.incomingWarnings) {
+          warn.timer -= dt;
+          if (warn.timer <= 0) {
+            const wy = LANE_Y[warn.lane] ?? LANE_Y[DEFAULT_CENTER_LANE];
+            st.projectiles.push({
+              x: CANVAS_W - 10,
+              y: wy,
+              lane: warn.lane,
+              vx: -540,
+              type: 'red_candle',
+              fromBot: true,
+              sourceName: warn.attackerName,
+              active: true,
+            });
+            if (warn.itemType === 'gas_fee_shockwave') {
+              st.shockwaves.push({
+                x: CANVAS_W - 20,
+                y: wy,
+                radius: 14,
+                maxRadius: 160,
+                alpha: 1,
+              });
+            }
+          }
+        }
+        st.incomingWarnings = st.incomingWarnings.filter((w) => w.timer > 0);
+
+        // Update Projectiles (Player & Bot Red Candle Missiles)
         for (const proj of st.projectiles) {
           if (!proj.active) continue;
           if (!Number.isFinite(proj.x) || !Number.isFinite(proj.y) || !Number.isFinite(proj.vx)) {
             proj.active = false;
             continue;
           }
+
+          if (proj.fromBot) {
+            proj.x += proj.vx * dt;
+            if (!isSpectator && Math.abs(proj.x - px) < 30 && Math.abs(proj.y - st.y) < 28) {
+              proj.active = false;
+              if (st.hasShield || st.warpTimer > 0) {
+                if (st.hasShield) st.hasShield = false;
+                st.bonusScore += 120;
+                soundEngine.playPodPickup();
+                setImpactBanner('🛡️ ¡ATAQUE BLOQUEADO!');
+                if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
+                impactTimerRef.current = window.setTimeout(() => setImpactBanner(null), 2400);
+              } else {
+                st.slowTimer = Math.max(st.slowTimer, 1.5);
+                st.spinTimer = Math.max(st.spinTimer, 0.55);
+                st.cameraShakeTimer = 0.45;
+                soundEngine.playHit();
+                setImpactBanner(
+                  `⚠️ ¡IMPACTO DE ${(proj.sourceName ?? 'RIVAL').toUpperCase()}! (-25 km/h)`
+                );
+                if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
+                impactTimerRef.current = window.setTimeout(() => setImpactBanner(null), 2400);
+              }
+            }
+            if (proj.x < -40 || proj.x > CANVAS_W + 40) proj.active = false;
+            continue;
+          }
+
           const explicitTarget = proj.targetRivalId
             ? st.rivals.find((r) => r.id === proj.targetRivalId)
             : undefined;
@@ -1623,8 +1743,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             const rvX = px + (rv.distanceM - st.distanceM) * 4.5;
             if (Math.abs(proj.x - rvX) < 32 && Math.abs(proj.y - rv.y) < 30) {
               proj.active = false;
-              rv.slowTimer = 2.5;
-              rv.spinTimer = 1.2;
+              if (rv.hasShield) {
+                rv.hasShield = false;
+              } else {
+                rv.slowTimer = 2.5;
+                rv.spinTimer = 1.2;
+              }
               st.bonusScore += 220;
               soundEngine.playHit();
               triggerImpactBanner(rv.name);
@@ -1784,7 +1908,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       }
 
       // --- RENDER ---
-      ctx.setTransform(effectiveDpr, 0, 0, effectiveDpr, 0, 0);
+      const shakeAmp = st.cameraShakeTimer > 0 ? Math.min(6, st.cameraShakeTimer * 14) : 0;
+      const shakeX = shakeAmp > 0 ? (Math.random() - 0.5) * shakeAmp * 2 : 0;
+      const shakeY = shakeAmp > 0 ? (Math.random() - 0.5) * shakeAmp * 2 : 0;
+      ctx.setTransform(effectiveDpr, 0, 0, effectiveDpr, shakeX * effectiveDpr, shakeY * effectiveDpr);
       ctx.imageSmoothingEnabled = false;
 
       const bgImg = trackImagesRef.current[activeTrack.id];
@@ -1919,14 +2046,30 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         ctx.restore();
       }
 
-      // Draw Red Candle Missiles
+      // Draw Telegraphed Enemy Attack Warnings on right edge of attacked lane
+      for (const warn of st.incomingWarnings) {
+        const wy = LANE_Y[warn.lane] ?? LANE_Y[DEFAULT_CENTER_LANE];
+        const pulse = Math.floor(now / 110) % 2 === 0;
+        ctx.save();
+        ctx.fillStyle = pulse ? 'rgba(239, 68, 68, 0.35)' : 'rgba(245, 158, 11, 0.25)';
+        ctx.fillRect(CANVAS_W - 188, wy - 15, 182, 30);
+        ctx.strokeStyle = pulse ? '#ef4444' : '#facc15';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(CANVAS_W - 188, wy - 15, 182, 30);
+        ctx.fillStyle = '#fef08a';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillText('⚠️ ATAQUE ENTRANTE', CANVAS_W - 178, wy + 4);
+        ctx.restore();
+      }
+
+      // Draw Red Candle Missiles (Player & Bot)
       for (const proj of st.projectiles) {
-        ctx.fillStyle = '#ef4444';
+        ctx.fillStyle = proj.fromBot ? '#f97316' : '#ef4444';
         ctx.fillRect(proj.x - 12, proj.y - 5, 24, 10);
         ctx.fillStyle = '#facc15';
-        ctx.fillRect(proj.x - 16, proj.y - 2, 6, 4);
+        ctx.fillRect(proj.fromBot ? proj.x + 10 : proj.x - 16, proj.y - 2, 6, 4);
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(proj.x + 4, proj.y - 2, 6, 4);
+        ctx.fillRect(proj.fromBot ? proj.x - 10 : proj.x + 4, proj.y - 2, 6, 4);
       }
 
       // Sugar Rush Candy Particles
@@ -1948,11 +2091,14 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           const rvDrifting = Math.abs(LANE_Y[rv.lane] - rv.y) > 6;
           const rvDriftDir: -1 | 0 | 1 =
             LANE_Y[rv.lane] > rv.y + 6 ? 1 : LANE_Y[rv.lane] < rv.y - 6 ? -1 : 0;
+          const rvIsNitro = (rv.nitroTimer ?? 0) > 0;
           const rvState: GeckoAnimState =
             raceStatus !== 'RACING'
               ? 'IDLE'
               : rv.spinTimer > 0
               ? 'HIT'
+              : rvIsNitro
+              ? 'NITRO'
               : rvDrifting
               ? 'DRIFT'
               : 'RUN';
@@ -1962,11 +2108,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             y: rv.y - 6,
             scale: 0.92,
             timeMs: now,
-            speedRatio: rv.slowTimer > 0 ? 0.5 : 1.0,
-            runPhase: st.runPhase * (rv.slowTimer > 0 ? 0.55 : 0.94),
+            speedRatio: rv.slowTimer > 0 ? 0.5 : rvIsNitro ? 1.25 : 1.0,
+            runPhase: st.runPhase * (rv.slowTimer > 0 ? 0.55 : rvIsNitro ? 1.18 : 0.94),
             phaseOffset: (rvIdx + 1) * 1.37,
             state: rvState,
             driftDir: rvDriftDir,
+            hasShield: Boolean(rv.hasShield),
           });
           const label = rv.label ?? 'CPU';
           const boxW = rv.isPvpRival ? 64 : 36;
