@@ -2291,7 +2291,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         const textW = ctx.measureText(impactText).width;
         const boxW = Math.min(CANVAS_W - 24, textW + 34);
         const boxX = Math.round((CANVAS_W - boxW) / 2);
-        const boxY = 12;
+        const boxY = 56;
         ctx.fillStyle = 'rgba(5, 8, 15, 0.88)';
         ctx.fillRect(boxX, boxY, boxW, 24);
         ctx.strokeStyle = isPos ? '#22c55e' : '#f43f5e';
@@ -2362,7 +2362,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       className={
         isTheaterMode || isMobileFocus || isFullscreen
           ? 'h-dvh w-screen fixed inset-0 z-50 bg-[#090D16] flex flex-col p-2 sm:p-3 overflow-hidden'
-          : 'pixel-box-green bg-[#0f172a] p-2 sm:p-3 h-full flex flex-col'
+          : 'pixel-box-green bg-[#0f172a] p-2 sm:p-3 h-full flex flex-col lg:max-h-[calc(100dvh-110px)]'
       }
     >
       {/* Compact Mobile Racing HUD (< 768px) */}
@@ -2631,7 +2631,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         className={
           isMobileFocus
             ? 'relative flex-1 w-full h-full min-h-0 overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center'
-            : 'relative flex-1 w-full h-full min-h-[420px] overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center'
+            : 'relative flex-1 w-full h-full min-h-[340px] overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center'
         }
       >
         <div className="absolute top-2 right-2 z-20 pointer-events-none flex flex-col items-center">
@@ -2686,7 +2686,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         {/* Minecraft-style Achievement Item Toast (Top-Right, 3.5s) */}
         <div
-          className={`pointer-events-none absolute top-3 right-3 z-30 max-w-[290px] sm:max-w-[330px] transition-all duration-300 ease-out ${
+          className={`pointer-events-none absolute top-[64px] right-2 md:top-2 md:right-[84px] z-30 max-w-[250px] sm:max-w-[330px] transition-all duration-300 ease-out ${
             itemToast
               ? 'translate-x-0 opacity-100'
               : 'translate-x-[120%] opacity-0'
@@ -3085,6 +3085,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             </div>
             <div className="text-xs text-emerald-300 font-bold mt-1">
               🪲 +{stateRef.current.orbsCollected ?? 0} {t.finishBridge.insectsEarned}
+              {(lastResult.tokenChangePct ?? 0) >= 0 && (
+                <span className="ml-3 text-pink-300">🍬 +{(lastResult.tokenChangePct ?? 0) >= 15 ? 10 : 5} Candies</span>
+              )}
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
               {onOpenGarage && (
@@ -3231,7 +3234,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           )}
 
           {/* Desktop Compact Keyboard Shortcut Bar */}
-          <div className="hidden md:flex items-center justify-between gap-3 mt-1.5 px-3 py-1.5 bg-[#090d16] border border-slate-800 text-[11px] shrink-0">
+          <div className="hidden md:flex items-center justify-between gap-3 mt-1 px-3 py-1 bg-[#090d16] border border-slate-800 text-[11px] shrink-0">
             <div className="flex items-center gap-3 text-slate-300">
               <span className="flex items-center gap-1">
                 <kbd className="px-1.5 py-0.5 bg-slate-800 border border-slate-600 text-[10px] font-mono text-white">

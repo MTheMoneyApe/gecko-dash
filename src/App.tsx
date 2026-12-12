@@ -34,7 +34,6 @@ import {
 import {
   computeEffectiveStats,
   createEmptyTrainingRecord,
-  getDailyCandyBonusPct,
   getInventoryStorageKey,
   getTrainingStorageKey,
   loadInventory,
@@ -45,6 +44,7 @@ import {
 } from './utils/physics';
 import { HeaderBar } from './components/HeaderBar';
 import { CandyBoostBar } from './components/CandyBoostBar';
+import { CandyClaimCard, DAILY_CANDY_REWARD, SUGAR_RUSH_COST, FEDORA_COST } from './components/CandyClaimCard';
 import { TrackSelector } from './components/TrackSelector';
 import { TokenFuelPanel } from './components/TokenFuelPanel';
 import { GeckoGarage } from './components/GeckoGarage';
@@ -139,14 +139,51 @@ export function App() {
   const [selectedTokenSymbol, setSelectedTokenSymbol] = useState<string>('SOL');
   const [liveTokenChangePct, setLiveTokenChangePct] = useState<number>(0);
 
-  const [candyState, setCandyState] = useState<CandyState>({
-    streakDay: 3,
-    claimedToday: false,
-    sugarRushActive: false,
-    sugarRushEndsAt: null,
-    redeemedCodes: [],
-    candyBalance: 60,
+  const CANDY_KEY = 'gecko_dash_candy_v1';
+  const [candyState, setCandyState] = useState<CandyState>(() => {
+    const base: CandyState = {
+      streakDay: 1,
+      claimedToday: false,
+      sugarRushActive: false,
+      sugarRushEndsAt: null,
+      redeemedCodes: [],
+      candyBalance: 0,
+    };
+    try {
+      const raw = window.localStorage.getItem(CANDY_KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        const rushOn = p.sugarRushEndsAt && p.sugarRushEndsAt > Date.now();
+        return {
+          ...base,
+          ...p.state,
+          sugarRushActive: Boolean(rushOn),
+          sugarRushEndsAt: rushOn ? p.sugarRushEndsAt : null,
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return { ...base, candyBalance: 10 };
   });
+  const [lastClaimAt, setLastClaimAt] = useState<number | null>(() => {
+    try {
+      const raw = window.localStorage.getItem(CANDY_KEY);
+      return raw ? (JSON.parse(raw).lastClaimAt ?? null) : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        CANDY_KEY,
+        JSON.stringify({ state: candyState, lastClaimAt, sugarRushEndsAt: candyState.sugarRushEndsAt })
+      );
+    } catch {
+      // ignore
+    }
+  }, [candyState, lastClaimAt]);
 
   const [trainingProgressMap, setTrainingProgressMap] = useState<
     Record<GeckoId, GeckoTrainingProgress>
@@ -239,18 +276,39 @@ export function App() {
   );
 
   const handleClaimDaily = () => {
-    if (candyState.claimedToday) return;
-    const nextDay = candyState.streakDay >= 7 ? 7 : candyState.streakDay;
-    const bonusPct = getDailyCandyBonusPct(nextDay);
+    const now = Date.now();
+    if (lastClaimAt && now - lastClaimAt < 24 * 60 * 60 * 1000) return;
+    const keepStreak = lastClaimAt !== null && now - lastClaimAt < 48 * 60 * 60 * 1000;
+    setLastClaimAt(now);
     setCandyState((prev) => ({
       ...prev,
       claimedToday: true,
+      candyBalance: prev.candyBalance + DAILY_CANDY_REWARD,
+      streakDay: keepStreak ? Math.min(7, prev.streakDay + 1) : 1,
+    }));
+  };
+
+  const handleSpendSugarRush = () => {
+    if (candyState.candyBalance < SUGAR_RUSH_COST) return;
+    setCandyState((prev) => ({
+      ...prev,
+      candyBalance: prev.candyBalance - SUGAR_RUSH_COST,
       sugarRushActive: true,
       sugarRushEndsAt: Date.now() + 24 * 60 * 60 * 1000,
-      candyBalance: prev.candyBalance + 25,
-      streakDay: prev.streakDay < 7 ? prev.streakDay + 1 : 7,
     }));
-    void bonusPct;
+  };
+
+  const handleSpendFedora = () => {
+    if (candyState.candyBalance < FEDORA_COST) return;
+    if (!handleUnlockCollectible('la_familia_fedora')) return;
+    setCandyState((prev) => ({ ...prev, candyBalance: prev.candyBalance - FEDORA_COST }));
+  };
+
+  const openCandies = () => {
+    selectTab('garage');
+    window.setTimeout(() => {
+      document.getElementById('candy-claim')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
   };
 
   const handleRedeemCode = (code: string) => {
@@ -635,6 +693,7 @@ export function App() {
         sandboxMode={sandboxMode}
         onToggleSandbox={handleToggleSandbox}
         candyBalance={candyState.candyBalance}
+        onOpenCandies={openCandies}
         sugarRushActive={candyState.sugarRushActive}
         activeTab={activeTab}
         onSelectTab={selectTab}
@@ -687,7 +746,7 @@ export function App() {
               </div>
 
               <CandyBoostBar
-                candyState={candyState}
+                candyState={{ ...candyState, claimedToday: Boolean(lastClaimAt && Date.now() - lastClaimAt < 86400000) }}
                 onClaimDaily={handleClaimDaily}
                 onRedeemCode={handleRedeemCode}
                 t={t}
@@ -722,7 +781,7 @@ export function App() {
               />
             </div>
 
-            <div className="lg:hidden space-y-4">
+            <div className="grid gap-4 lg:grid-cols-2 w-full max-w-6xl mx-auto">
               <StreamChatBox
                 messages={chatMessages}
                 onSendMessage={handleSendChat}
@@ -755,6 +814,15 @@ export function App() {
 
         {activeTab === 'garage' && (
           <div className="space-y-5">
+            <CandyClaimCard
+              candyState={candyState}
+              lastClaimAt={lastClaimAt}
+              locale={locale}
+              fedoraUnlocked={inventory.unlocked.includes('la_familia_fedora')}
+              onClaim={handleClaimDaily}
+              onSpendSugarRush={handleSpendSugarRush}
+              onSpendFedora={handleSpendFedora}
+            />
             <TrainingStatusPanel
               selectedGecko={selectedGecko}
               selectedTrack={selectedTrack}

@@ -93,9 +93,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-100 pb-14">
+    <div className="min-h-screen overflow-x-hidden bg-[#090d16] text-slate-100 pb-10">
       {/* Top Live Token Fuel Ticker Tape */}
-      <div className="border-b-2 border-[#22c55e]/60 bg-[#05080f] px-3 py-2">
+      <div className="border-b-2 border-[#22c55e]/60 bg-[#05080f] px-3 py-1">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 overflow-x-auto text-[11px] font-bold">
             <span className="px-2 py-0.5 bg-[#22c55e] text-[#090d16] font-pixel text-[9px] shrink-0">
@@ -193,18 +193,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </div>
 
       {/* HERO SECTION */}
-      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-6">
+      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-3">
         <div className="pixel-box-green bg-[#0f172a] relative overflow-hidden">
           <div className="crt-scanlines pointer-events-none absolute inset-0 z-10" />
           <div className="grid grid-cols-1 lg:grid-cols-12 lg:items-center">
             {/* Left Copy & Arcade CTAs */}
-            <div className="lg:col-span-5 p-5 sm:p-8 flex flex-col justify-center relative z-20">
+            <div className="lg:col-span-5 p-3 sm:p-5 flex flex-col justify-center relative z-20">
               <div className="inline-flex items-center gap-2 self-start px-2.5 py-1 border border-[#9333ea] bg-[#9333ea]/20 text-purple-200 text-[10px] font-bold mb-4">
                 <Sparkles className="h-3.5 w-3.5 text-[#22c55e]" />
                 <span>{t.landing.badge}</span>
               </div>
 
-              <h1 className="font-pixel text-2xl sm:text-4xl text-[#22c55e] leading-tight drop-shadow-[3px_3px_0px_#020617]">
+              <h1 className="font-pixel text-xl sm:text-3xl text-[#22c55e] leading-tight drop-shadow-[3px_3px_0px_#020617]">
                 GECKO DASH
               </h1>
               <p className="font-pixel text-[10px] sm:text-xs text-cyan-300 mt-2">
@@ -215,7 +215,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 {t.landing.heroDesc}
               </p>
 
-              <div className="mt-6 space-y-2.5">
+              <div className="mt-3 space-y-2.5">
                 <button
                   type="button"
                   onClick={onStartGame}
@@ -300,7 +300,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* HOW IT WORKS IN 3 STEPS */}
-      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-8">
+      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-5">
         <h2 className="font-pixel text-xs sm:text-sm text-white mb-3">
           {t.landing.stepsTitle}
         </h2>
@@ -330,7 +330,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* 4 CORE MECHANICS ARCADE BLOCKS */}
-      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-8">
+      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-5">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-pixel text-xs sm:text-sm text-white">
             {t.landing.mechanicsTitle}
@@ -376,7 +376,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* ROSTER GALLERY (6 GECKOS) */}
-      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-8">
+      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-5">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-pixel text-xs sm:text-sm text-white">
             {t.landing.rosterTitle}
@@ -493,7 +493,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* WEARABLES & COLLAB SHOWCASE */}
-      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-8">
+      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 className="font-pixel text-xs sm:text-sm text-white">
             {t.landing.wearablesTitle}
@@ -579,7 +579,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* 6 UNIFIED LANDS GALLERY */}
-      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-8">
+      <section className="max-w-7xl mx-auto px-3 sm:px-6 mt-5">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-pixel text-xs sm:text-sm text-white">
             {t.landing.landsTitle}

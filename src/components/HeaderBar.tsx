@@ -38,6 +38,7 @@ interface HeaderBarProps {
   sandboxMode: SandboxMode;
   onToggleSandbox: (mode: SandboxMode) => void;
   candyBalance: number;
+  onOpenCandies?: () => void;
   sugarRushActive: boolean;
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
@@ -56,6 +57,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   sandboxMode,
   onToggleSandbox,
   candyBalance,
+  onOpenCandies,
   sugarRushActive,
   activeTab,
   onSelectTab,
@@ -171,7 +173,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   return (
     <header className="relative border-b-2 border-[#22c55e]/50 bg-[#090d16]">
       {/* Live Token Fuel Ribbon */}
-      <div className="border-b border-[#22c55e]/40 bg-[#05080f] px-3 py-1.5">
+      <div className="border-b border-[#22c55e]/40 bg-[#05080f] px-3 py-1">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 overflow-x-auto">
           <div className="flex items-center gap-2 text-[11px] font-bold shrink-0">
             <span className="px-2 py-0.5 bg-[#22c55e] text-[#090d16] font-pixel text-[9px] shrink-0">
@@ -228,7 +230,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       </div>
 
       {/* Banner background with /banner.png + fallback */}
-      <div className="relative min-h-[7.5rem] sm:min-h-[8.5rem] w-full flex flex-col justify-between gap-2 p-2.5 sm:p-3.5">
+      <div className="relative min-h-[4.5rem] sm:min-h-[5rem] w-full flex flex-col justify-between gap-1.5 py-1.5 px-3">
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           {!bannerError ? (
             <img
@@ -568,18 +570,21 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             </div>
           </div>
 
-          <div className="hidden md:flex items-center gap-3 bg-[#090d16]/90 px-3 py-1.5 border border-slate-700">
-            <div className="text-right">
-              <div className="text-[10px] text-slate-400 uppercase">{t.header.candyBalance}</div>
-              <div className="text-sm font-bold text-[#22c55e]">🍬 {candyBalance}</div>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={onOpenCandies}
+            title={t.header.candyBalance}
+            className="flex items-center gap-1.5 bg-[#090d16]/90 px-2.5 py-1 border border-pink-400/70 hover:border-pink-300 cursor-pointer whitespace-nowrap"
+          >
+            <span className="text-sm font-bold text-[#22c55e]">🍬 {candyBalance}</span>
+            <span className="hidden sm:inline text-[9px] text-pink-300 font-bold">+</span>
+          </button>
         </div>
       </div>
 
       {/* 5-View Tab Navigation Bar */}
       <nav className="border-t border-slate-800 bg-[#05080f] px-3 sm:px-6">
-        <div className="max-w-7xl mx-auto flex items-center gap-1.5 overflow-x-auto py-2">
+        <div className="max-w-7xl mx-auto flex items-center gap-1.5 overflow-x-auto py-1.5 whitespace-nowrap">
           {tabs.map((tab) => {
             const active = activeTab === tab.id;
             return (
@@ -587,7 +592,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => onSelectTab(tab.id)}
-                className={`pixel-btn px-3 py-2 text-[10px] sm:text-[11px] font-pixel flex items-center gap-1.5 shrink-0 border-2 cursor-pointer transition ${
+                className={`pixel-btn px-2.5 py-1.5 text-[10px] sm:text-xs font-pixel whitespace-nowrap flex items-center gap-1.5 shrink-0 border-2 cursor-pointer transition ${
                   active
                     ? 'bg-[#22c55e] border-emerald-300 text-[#090d16]'
                     : 'bg-[#0f172a] border-slate-700 text-slate-300 hover:border-[#9333ea] hover:text-white'
