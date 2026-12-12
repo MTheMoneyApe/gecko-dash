@@ -1,3 +1,4 @@
+import { feedLabel } from '../utils/feed';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Sparkles,
@@ -22,7 +23,7 @@ import type { Locale, TranslationDict } from '../i18n/translations';
 import type { MediaEmbed } from './AudioSettingsModal';
 import { useSolanaNetwork } from '../contexts/SolanaNetworkContext';
 import { requestDevnetAirdrop } from '../services/pvpService';
-import { fetchQuickTokens, formatUsdPrice } from '../services/coingeckoService';
+import { formatUsdPrice } from '../services/coingeckoService';
 import {
   GRAPHICS_PRESETS,
   loadGraphicsTier,
@@ -43,7 +44,8 @@ interface HeaderBarProps {
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
   selectedTokenSymbol: string;
-  onSelectTokenAndPlay: (symbol: string) => void;
+  liveTokens: LiveTokenData[];
+  onSelectTokenAndPlay: (token: LiveTokenData) => void;
   locale: Locale;
   onChangeLocale: (loc: Locale) => void;
   onOpenAudio: () => void;
@@ -62,6 +64,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   activeTab,
   onSelectTab,
   selectedTokenSymbol,
+  liveTokens,
   onSelectTokenAndPlay,
   locale,
   onChangeLocale,
@@ -79,8 +82,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [airdropping, setAirdropping] = useState(false);
   const [airdropMsg, setAirdropMsg] = useState<string | null>(null);
   const [airdropFallbackUrl, setAirdropFallbackUrl] = useState<string | null>(null);
-  const [liveTokens, setLiveTokens] = useState<LiveTokenData[]>([]);
-  const [loadingTokens, setLoadingTokens] = useState<boolean>(true);
   const [graphicsTier, setGraphicsTier] = useState<GraphicsTier>(() => loadGraphicsTier());
   const [showFps, setShowFps] = useState<boolean>(() => loadShowFps());
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
@@ -113,30 +114,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [settingsOpen]);
-
-  useEffect(() => {
-    let mounted = true;
-    const load = async (force = false) => {
-      try {
-        const list = await fetchQuickTokens(force);
-        if (mounted && list.length > 0) {
-          setLiveTokens(list);
-        }
-      } catch {
-        // ignore
-      } finally {
-        if (mounted) setLoadingTokens(false);
-      }
-    };
-    void load(false);
-    const interval = setInterval(() => {
-      void load(true);
-    }, 45_000);
-    return () => {
-      mounted = false;
-      clearInterval(interval);
-    };
-  }, []);
 
   const handleFaucet = async () => {
     if (!connected || !publicKey || airdropping) return;
@@ -181,12 +158,12 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             </span>
             <span className="inline-flex items-center gap-1.5 text-[10px] text-[#22c55e] shrink-0">
               <span className="h-2 w-2 rounded-full bg-[#22c55e] animate-pulse" />
-              {t.header.coingeckoLive}
+              CoinGecko {feedLabel(liveTokens)}
             </span>
           </div>
 
           <div className="flex items-center gap-2 overflow-x-auto text-[11px] font-bold">
-            {loadingTokens && liveTokens.length === 0 ? (
+            {liveTokens.length === 0 ? (
               <span className="text-slate-400 text-[10px]">{t.header.loadingPrices}</span>
             ) : (
               liveTokens.map((tItem) => {
@@ -196,7 +173,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                   <button
                     key={tItem.symbol}
                     type="button"
-                    onClick={() => onSelectTokenAndPlay(tItem.symbol)}
+                    onClick={() => onSelectTokenAndPlay(tItem)}
                     title={t.header.selectFuelTitle}
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 border transition cursor-pointer shrink-0 ${
                       isSelected

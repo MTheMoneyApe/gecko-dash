@@ -3,9 +3,8 @@ import type { CandyState } from '../types/game';
 import type { Locale } from '../i18n/translations';
 
 export const DAILY_CANDY_REWARD = 10;
-export const SUGAR_RUSH_COST = 20;
-export const FEDORA_COST = 50;
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { SUGAR_RUSH_COST, FEDORA_COST, DAY_MS } from '../utils/rewards';
+import { formatCountdown } from '../utils/physics';
 
 const COPY: Record<Locale, Record<string, string>> = {
   es: {
@@ -15,7 +14,7 @@ const COPY: Record<Locale, Record<string, string>> = {
     reward: `+${DAILY_CANDY_REWARD} Candies al día`,
     streak: 'Racha',
     use: 'En qué se gastan',
-    rush: `Sugar Rush 24h (bono de velocidad/Nitro)`,
+    rush: `Sugar Rush 24h (velocidad, XP y puntuación)`,
     hat: 'Sombrero La Familia Fedora',
     owned: 'Desbloqueado',
     noFunds: 'Candies insuficientes',
@@ -28,7 +27,7 @@ const COPY: Record<Locale, Record<string, string>> = {
     reward: `+${DAILY_CANDY_REWARD} Candies per day`,
     streak: 'Streak',
     use: 'What to spend them on',
-    rush: 'Sugar Rush 24h (speed/Nitro bonus)',
+    rush: 'Sugar Rush 24h (speed, XP and score)',
     hat: 'La Familia Fedora hat',
     owned: 'Unlocked',
     noFunds: 'Not enough Candies',
@@ -41,7 +40,7 @@ const COPY: Record<Locale, Record<string, string>> = {
     reward: `每日 +${DAILY_CANDY_REWARD} 糖果`,
     streak: '连续',
     use: '用途',
-    rush: 'Sugar Rush 24 小时（速度/氮气加成）',
+    rush: 'Sugar Rush 24 小时（速度、经验和积分加成）',
     hat: 'La Familia Fedora 帽子',
     owned: '已解锁',
     noFunds: '糖果不足',
@@ -110,11 +109,11 @@ export const CandyClaimCard: React.FC<Props> = ({
           <button
             type="button"
             onClick={onSpendSugarRush}
-            disabled={bal < SUGAR_RUSH_COST}
+            disabled={candyState.sugarRushActive || bal < SUGAR_RUSH_COST}
             className="pixel-btn text-left px-3 py-2 border border-amber-400/70 bg-[#090d16] text-[11px] text-amber-200 disabled:opacity-50 cursor-pointer"
           >
-            ⚡ {c.rush} — {SUGAR_RUSH_COST} 🍬
-            {bal < SUGAR_RUSH_COST && <div className="text-[9px] text-slate-500">{c.noFunds}</div>}
+            ⚡ {c.rush} — {candyState.sugarRushActive ? formatCountdown((candyState.sugarRushEndsAt ?? now) - now) : `${SUGAR_RUSH_COST} 🍬`}
+            {!candyState.sugarRushActive && bal < SUGAR_RUSH_COST && <div className="text-[9px] text-slate-500">{c.noFunds}</div>}
           </button>
           <button
             type="button"

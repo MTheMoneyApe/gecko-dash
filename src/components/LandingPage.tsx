@@ -1,3 +1,4 @@
+import { feedLabel } from '../utils/feed';
 import React, { useEffect, useState } from 'react';
 import type { GeckoId, LiveTokenData, TrackId } from '../types/game';
 import type { Locale, TranslationDict } from '../i18n/translations';
@@ -7,7 +8,7 @@ import {
   getLocalizedTrack,
 } from '../i18n/gameDataLocale';
 import { GECKOS, TRACKS, COLLECTIBLES } from '../data/gameData';
-import { fetchQuickTokens, formatUsdPrice } from '../services/coingeckoService';
+import { formatUsdPrice } from '../services/coingeckoService';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import {
   GRAPHICS_PRESETS,
@@ -37,9 +38,11 @@ interface LandingPageProps {
   onOpenPvp: () => void;
   onOpenLeaderboard: () => void;
   onOpenHowToPlay: () => void;
-  onSelectTokenAndPlay: (symbol: string) => void;
+  liveTokens: LiveTokenData[];
+  onSelectTokenAndPlay: (token: LiveTokenData) => void;
   onSelectGeckoAndPlay: (geckoId: GeckoId) => void;
   onSelectTrackAndPlay: (trackId: TrackId) => void;
+  ownsFedora: boolean;
   onEquipLaFamiliaFedora?: () => void;
   locale: Locale;
   onChangeLocale: (loc: Locale) => void;
@@ -52,44 +55,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenPvp,
   onOpenLeaderboard,
   onOpenHowToPlay,
+  liveTokens,
   onSelectTokenAndPlay,
   onSelectGeckoAndPlay,
   onSelectTrackAndPlay,
+  ownsFedora,
   onEquipLaFamiliaFedora,
   locale,
   onChangeLocale,
   t,
 }) => {
-  const [liveTokens, setLiveTokens] = useState<LiveTokenData[]>([]);
-  const [loadingTokens, setLoadingTokens] = useState<boolean>(true);
   const [graphicsTier, setGraphicsTier] = useState<GraphicsTier>(() => loadGraphicsTier());
 
   useEffect(() => {
     return subscribeGraphicsTier(setGraphicsTier);
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-    const load = async (force = false) => {
-      try {
-        const list = await fetchQuickTokens(force);
-        if (mounted && list.length > 0) {
-          setLiveTokens(list);
-        }
-      } catch {
-        // ignore
-      } finally {
-        if (mounted) setLoadingTokens(false);
-      }
-    };
-    void load(false);
-    const interval = setInterval(() => {
-      void load(true);
-    }, 45_000);
-    return () => {
-      mounted = false;
-      clearInterval(interval);
-    };
   }, []);
 
   return (
@@ -103,12 +82,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </span>
             <span className="inline-flex items-center gap-1.5 text-[10px] text-[#22c55e] shrink-0">
               <span className="h-2 w-2 rounded-full bg-[#22c55e] animate-pulse" />
-              {t.header.coingeckoLive}
+              CoinGecko {feedLabel(liveTokens)}
             </span>
             <span className="text-[10px] text-slate-400 font-normal shrink-0 whitespace-nowrap">
               {t.landing.tokenFuelMicro}
             </span>
-            {loadingTokens && liveTokens.length === 0 ? (
+            {liveTokens.length === 0 ? (
               <span className="text-slate-400 text-[10px]">
                 {t.header.loadingPrices}
               </span>
@@ -119,7 +98,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <button
                     key={tItem.symbol}
                     type="button"
-                    onClick={() => onSelectTokenAndPlay(tItem.symbol)}
+                    onClick={() => onSelectTokenAndPlay(tItem)}
                     title={t.header.selectFuelTitle}
                     className="inline-flex items-center gap-1.5 px-2 py-0.5 border border-slate-800 bg-[#090d16] hover:border-[#22c55e] transition cursor-pointer shrink-0"
                   >
@@ -569,7 +548,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     }
                     className="pixel-btn w-full bg-gradient-to-r from-amber-400 to-rose-500 border-2 border-amber-200 text-[#090d16] px-3 py-2 font-pixel text-[10px] font-bold hover:brightness-110 cursor-pointer"
                   >
-                    {t.landing.equipFedoraBtn}
+                    {ownsFedora ? t.landing.equipFedoraBtn : '🎩 La Familia Fedora · 50 🍬'}
                   </button>
                 )}
               </div>

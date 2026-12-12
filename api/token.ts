@@ -137,7 +137,7 @@ export default async function handler(req: any, res: any) {
       idsParam
     )}&vs_currencies=usd&include_24hr_change=true&include_24hr_vol=true`;
 
-    const buildBatch = (json: any, source: 'coingecko-analyst' | 'fallback') =>
+    const buildBatch = (json: any, source: 'coingecko-analyst' | 'coingecko-public') =>
       orderedKeys.map((sym) => {
         const meta = KNOWN_IDS[sym];
         const entry = json?.[meta.id];
@@ -150,7 +150,7 @@ export default async function handler(req: any, res: any) {
           priceUsd: typeof entry?.usd === 'number' ? entry.usd : 0,
           priceChange24h: typeof entry?.usd_24h_change === 'number' ? entry.usd_24h_change : 0,
           volume24h: typeof entry?.usd_24h_vol === 'number' ? entry.usd_24h_vol : 0,
-          source,
+          source: typeof entry?.usd === 'number' ? source : 'fallback',
         };
       });
 
@@ -167,7 +167,7 @@ export default async function handler(req: any, res: any) {
 
     try {
       const pubJson = await fetchJson(`${PUBLIC_CG_BASE}${batchPath}`);
-      return res.status(200).json(buildBatch(pubJson, 'fallback'));
+      return res.status(200).json(buildBatch(pubJson, 'coingecko-public'));
     } catch {
       return res.status(502).json({ error: 'CoinGecko batch unavailable' });
     }
@@ -306,7 +306,7 @@ export default async function handler(req: any, res: any) {
           priceUsd: entry.usd,
           priceChange24h: entry.usd_24h_change ?? 0,
           volume24h: entry.usd_24h_vol ?? 0,
-          source: 'fallback',
+          source: 'coingecko-public',
         });
       }
     }

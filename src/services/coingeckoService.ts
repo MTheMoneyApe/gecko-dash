@@ -108,7 +108,12 @@ async function fetchJsonWithTimeout(url: string, headers: Record<string, string>
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
-    return await res.json();
+    const payload = await res.json();
+    if (url.startsWith('/api/token') && (Number(res.headers.get('age')) > 0 ||
+        ['HIT', 'STALE'].includes(res.headers.get('x-vercel-cache') ?? ''))) {
+      for (const quote of Array.isArray(payload) ? payload : [payload]) quote.cached = true;
+    }
+    return payload;
   } finally {
     clearTimeout(id);
   }
@@ -141,7 +146,7 @@ async function fetchFromCoinGeckoSimple(
     priceUsd: entry.usd,
     priceChange24h: typeof entry.usd_24h_change === 'number' ? entry.usd_24h_change : 0,
     volume24h: typeof entry.usd_24h_vol === 'number' ? entry.usd_24h_vol : 0,
-    source: usePro ? 'coingecko-analyst' : 'fallback',
+    source: usePro ? 'coingecko-analyst' : 'coingecko-public',
   };
 }
 
@@ -297,7 +302,7 @@ export async function fetchLiveSolanaToken(
   if (!options.forceRefresh) {
     const cached = cache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
-      return cached.data;
+      return { ...cached.data, cached: true };
     }
   }
 
@@ -313,7 +318,7 @@ export async function fetchLiveSolanaToken(
       const proxyData = await fetchJsonWithTimeout(
         `/api/token?q=${encodeURIComponent(clean)}`
       );
-      if (proxyData && typeof proxyData.priceUsd === 'number') {
+      if (proxyData && proxyData.source !== 'fallback' && typeof proxyData.priceUsd === 'number') {
         result = proxyData as LiveTokenData;
       }
     } catch {
@@ -343,7 +348,6 @@ export async function fetchLiveSolanaToken(
         result = await fetchOnchainByAddress(clean, false);
       } else if (known) {
         result = await fetchFromCoinGeckoSimple(known.id, known, false);
-        // Mark public CG as coingecko-analyst only when Pro, otherwise keep fallback/onchain
       } else {
         try {
           result = await searchCoinGeckoBySymbol(clean, false);
@@ -375,7 +379,7 @@ export async function fetchQuickTokens(forceRefresh = false): Promise<LiveTokenD
   if (!forceRefresh) {
     const cachedAll = QUICK_TOKEN_SYMBOLS.map((sym) => cache.get(sym));
     if (cachedAll.every((c) => c && c.expiresAt > Date.now())) {
-      return cachedAll.map((c) => c!.data);
+      return cachedAll.map((c) => ({ ...c!.data, cached: true }));
     }
   }
 
@@ -423,7 +427,7 @@ export async function fetchQuickTokens(forceRefresh = false): Promise<LiveTokenD
           typeof entry?.usd_24h_vol === 'number'
             ? entry.usd_24h_vol
             : meta.fallbackVolume24h,
-        source: typeof entry?.usd === 'number' ? 'coingecko-analyst' : 'fallback',
+        source: typeof entry?.usd === 'number' ? 'coingecko-public' : 'fallback',
       };
       cache.set(sym, { data: item, expiresAt: Date.now() + 30_000 });
       return item;

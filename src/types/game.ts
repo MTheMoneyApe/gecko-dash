@@ -183,9 +183,10 @@ export interface TokenFuel {
   marketCap: string;
 }
 
-export type TokenDataSource = 'coingecko-analyst' | 'coingecko-onchain' | 'fallback';
+export type TokenDataSource = 'coingecko-public' | 'coingecko-analyst' | 'coingecko-onchain' | 'fallback';
 
 export interface LiveTokenData {
+  cached?: boolean;
   id: string;
   symbol: string;
   name: string;

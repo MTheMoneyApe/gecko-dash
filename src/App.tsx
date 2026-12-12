@@ -1,3 +1,6 @@
+import { buyRush, expireRush, FEDORA_COST, raceCandies } from './utils/rewards';
+import { feedLabel } from './utils/feed';
+import { useTokenFuel } from './useTokenFuel';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useWallet } from '@solana/wallet-adapter-react';
 import type {
@@ -44,7 +47,7 @@ import {
 } from './utils/physics';
 import { HeaderBar } from './components/HeaderBar';
 import { CandyBoostBar } from './components/CandyBoostBar';
-import { CandyClaimCard, DAILY_CANDY_REWARD, SUGAR_RUSH_COST, FEDORA_COST } from './components/CandyClaimCard';
+import { CandyClaimCard, DAILY_CANDY_REWARD } from './components/CandyClaimCard';
 import { TrackSelector } from './components/TrackSelector';
 import { TokenFuelPanel } from './components/TokenFuelPanel';
 import { GeckoGarage } from './components/GeckoGarage';
@@ -136,8 +139,9 @@ export function App() {
   const [gameMode, setGameMode] = useState<GameMode>('RACE');
   const [selectedTrackId, setSelectedTrackId] = useState<TrackId>('candy_street');
   const [selectedGeckoId, setSelectedGeckoId] = useState<GeckoId>('flow_caribeno');
-  const [selectedTokenSymbol, setSelectedTokenSymbol] = useState<string>('SOL');
-  const [liveTokenChangePct, setLiveTokenChangePct] = useState<number>(0);
+  const fuel = useTokenFuel();
+  const selectedTokenSymbol = fuel.activeToken?.symbol ?? 'SOL';
+  const liveTokenChangePct = fuel.activeToken?.priceChange24h ?? 0;
 
   const CANDY_KEY = 'gecko_dash_candy_v1';
   const [candyState, setCandyState] = useState<CandyState>(() => {
@@ -166,6 +170,21 @@ export function App() {
     }
     return { ...base, candyBalance: 10 };
   });
+  useEffect(() => {
+    const end = candyState.sugarRushEndsAt;
+    if (!end) return;
+    const sync = () => {
+      const now = Date.now();
+      setCandyState(prev => expireRush(prev, now));
+    };
+    const timer = window.setTimeout(sync, Math.max(0, end - Date.now()));
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [candyState.sugarRushEndsAt]);
+
   const [lastClaimAt, setLastClaimAt] = useState<number | null>(() => {
     try {
       const raw = window.localStorage.getItem(CANDY_KEY);
@@ -202,6 +221,7 @@ export function App() {
     try {
       const url = new URL(window.location.href);
       url.searchParams.set('tab', nextTab);
+      url.hash = '';
       if (nextTab !== 'pvp') {
         url.searchParams.delete('pvp');
       }
@@ -289,13 +309,8 @@ export function App() {
   };
 
   const handleSpendSugarRush = () => {
-    if (candyState.candyBalance < SUGAR_RUSH_COST) return;
-    setCandyState((prev) => ({
-      ...prev,
-      candyBalance: prev.candyBalance - SUGAR_RUSH_COST,
-      sugarRushActive: true,
-      sugarRushEndsAt: Date.now() + 24 * 60 * 60 * 1000,
-    }));
+    const now = Date.now();
+    setCandyState(prev => buyRush(prev, now));
   };
 
   const handleSpendFedora = () => {
@@ -306,6 +321,7 @@ export function App() {
 
   const openCandies = () => {
     selectTab('garage');
+    window.history.replaceState({}, '', '#candy-claim');
     window.setTimeout(() => {
       document.getElementById('candy-claim')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 120);
@@ -457,7 +473,7 @@ export function App() {
       [...prev, newEntry].sort((a, b) => b.score - a.score)
     );
     if (result.tokenChangePct >= 0) {
-      const candyGain = result.tokenChangePct >= 15 ? 10 : 5;
+      const candyGain = raceCandies(result.tokenChangePct);
       setCandyState((prev) => ({
         ...prev,
         candyBalance: prev.candyBalance + candyGain,
@@ -604,30 +620,24 @@ export function App() {
     selectTab('play');
   };
 
+  const ownsFedora = inventory.unlocked.includes('la_familia_fedora');
   const handleEquipLaFamiliaFedora = (navigateToPlay = false) => {
-    setInventory((prev) => {
-      const unlocked = prev.unlocked.includes('la_familia_fedora')
-        ? prev.unlocked
-        : [...prev.unlocked, 'la_familia_fedora' as CollectibleId];
-      return {
-        ...prev,
-        unlocked,
-        equippedByGecko: {
-          ...prev.equippedByGecko,
-          [selectedGeckoId]: {
-            collectibleId: 'la_familia_fedora',
-            mode: 'BOOST_AND_LOOK',
-          },
-        },
-      };
-    });
-    if (navigateToPlay) {
-      selectTab('play');
+    if (!ownsFedora) {
+      openCandies();
+      return;
     }
+    setInventory(prev => ({
+      ...prev,
+      equippedByGecko: {
+        ...prev.equippedByGecko,
+        [selectedGeckoId]: { collectibleId: 'la_familia_fedora', mode: 'BOOST_AND_LOOK' },
+      },
+    }));
+    if (navigateToPlay) selectTab('play');
   };
 
-  const handleSelectTokenAndPlay = (symbol: string) => {
-    setSelectedTokenSymbol(symbol.toUpperCase());
+  const handleSelectTokenAndPlay = (token: Parameters<typeof fuel.selectQuick>[0]) => {
+    fuel.selectQuick(token);
     selectTab('play');
   };
 
@@ -636,6 +646,8 @@ export function App() {
     return (
       <>
         <LandingPage
+          liveTokens={fuel.quickTokens}
+          ownsFedora={ownsFedora}
           onStartGame={() => selectTab('play')}
           onOpenGarage={() => selectTab('garage')}
           onOpenPvp={() => {
@@ -690,6 +702,7 @@ export function App() {
       }`}
     >
       <HeaderBar
+        liveTokens={fuel.quickTokens}
         sandboxMode={sandboxMode}
         onToggleSandbox={handleToggleSandbox}
         candyBalance={candyState.candyBalance}
@@ -741,7 +754,7 @@ export function App() {
                       : 'bg-gradient-to-r from-amber-500 to-rose-600 border-amber-300 text-white hover:brightness-110'
                   }`}
                 >
-                  {t.appBar.equipFedora}
+                  {ownsFedora ? t.appBar.equipFedora : '🎩 La Familia Fedora · 50 🍬'}
                 </button>
               </div>
 
@@ -763,6 +776,7 @@ export function App() {
                 trainingProgress={activeTrainingProgress}
                 equippedCollectible={activeEquipped}
                 unlockedCollectibles={inventory.unlocked}
+                feedStatus={feedLabel(fuel.activeToken ? [fuel.activeToken] : [])}
                 tokenSymbol={selectedTokenSymbol}
                 tokenChange1hPct={liveTokenChangePct}
                 sugarRushActive={candyState.sugarRushActive}
@@ -792,9 +806,7 @@ export function App() {
               />
 
               <TokenFuelPanel
-                selectedSymbol={selectedTokenSymbol}
-                onSelectToken={setSelectedTokenSymbol}
-                onTokenChangePct={setLiveTokenChangePct}
+                fuel={fuel}
                 t={t}
               />
 

@@ -430,7 +430,7 @@ export const GeckoGarage: React.FC<GeckoGarageProps> = ({
                   </button>
                 ) : (
                   <div className="mt-2.5 text-center text-[10px] text-slate-500 border border-slate-800 py-1">
-                    {t.garage.unlockInPods}
+                    {isCollab ? '50 🍬' : t.garage.unlockInPods}
                   </div>
                 )}
               </div>

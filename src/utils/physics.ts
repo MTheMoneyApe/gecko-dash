@@ -75,7 +75,7 @@ export function getInventoryStorageKey(walletAddress?: string | null): string {
 }
 
 export function loadInventory(storageKey: string): InventoryState {
-  const empty: InventoryState = { unlocked: ['la_familia_fedora'], equippedByGecko: {} };
+  const empty: InventoryState = { unlocked: [], equippedByGecko: {} };
   try {
     const raw = localStorage.getItem(storageKey);
     if (!raw) return empty;
@@ -83,7 +83,6 @@ export function loadInventory(storageKey: string): InventoryState {
     const unlockedSet = new Set<CollectibleId>(
       Array.isArray(parsed.unlocked) ? (parsed.unlocked as CollectibleId[]) : []
     );
-    unlockedSet.add('la_familia_fedora');
     return {
       unlocked: Array.from(unlockedSet),
       equippedByGecko: parsed.equippedByGecko ?? {},
@@ -301,7 +300,7 @@ export function formatElapsedMmSs(ms: number): string {
 
 export function formatCountdown(msRemaining: number): string {
   if (msRemaining <= 0) return '00:00:00';
-  const totalSec = Math.floor(msRemaining / 1000);
+  const totalSec = Math.ceil(msRemaining / 1000);
   const h = Math.floor(totalSec / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;

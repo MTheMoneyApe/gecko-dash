@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import type { LiveTokenData } from '../types/game';
+import React, { useState } from 'react';
+import { feedLabel } from '../utils/feed';
+import type { useTokenFuel } from '../useTokenFuel';
 import type { TranslationDict } from '../i18n/translations';
 import {
-  fetchLiveSolanaToken,
-  fetchQuickTokens,
   formatUsdPrice,
   QUICK_TOKEN_SYMBOLS,
 } from '../services/coingeckoService';
@@ -15,154 +14,26 @@ import {
   RefreshCw,
   Flame,
   Zap,
-  Clock,
 } from 'lucide-react';
 
 interface TokenFuelPanelProps {
-  selectedSymbol: string;
-  onSelectToken: (symbol: string) => void;
-  onTokenChangePct: (val: number) => void;
+  fuel: ReturnType<typeof useTokenFuel>;
   t: TranslationDict;
 }
 
-const AUTO_REFRESH_MS = 60_000;
-
-export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
-  selectedSymbol,
-  onSelectToken,
-  onTokenChangePct,
-  t,
-}) => {
-  const [quickTokens, setQuickTokens] = useState<LiveTokenData[]>([]);
-  const [activeToken, setActiveToken] = useState<LiveTokenData | null>(null);
+export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({ fuel, t }) => {
+  const { activeToken, quickTokens, loading, failed, selectQuick, load } = fuel;
   const [searchQuery, setSearchQuery] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
-  const [secondsAgo, setSecondsAgo] = useState<number>(0);
-
-  const applyActiveToken = useCallback(
-    (token: LiveTokenData) => {
-      setActiveToken(token);
-      onSelectToken(token.symbol);
-      onTokenChangePct(Number(token.priceChange24h.toFixed(2)));
-    },
-    [onSelectToken, onTokenChangePct]
-  );
-
-  const loadQuickTokens = useCallback(
-    async (forceRefresh = false) => {
-      setLoading(true);
-      setErrorMsg(null);
-      try {
-        const list = await fetchQuickTokens(forceRefresh);
-        setQuickTokens(list);
-        setLastUpdatedAt(Date.now());
-        setSecondsAgo(0);
-
-        const current =
-          list.find((tItem) => tItem.symbol === selectedSymbol) ?? list[0] ?? null;
-        if (current) {
-          setActiveToken((prev) => {
-            if (!prev || forceRefresh || prev.symbol === current.symbol) {
-              onSelectToken(current.symbol);
-              onTokenChangePct(Number(current.priceChange24h.toFixed(2)));
-              return current;
-            }
-            return prev;
-          });
-        }
-      } catch {
-        setErrorMsg(t.tokenFuel.fallbackErr);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [onSelectToken, onTokenChangePct, selectedSymbol, t.tokenFuel.fallbackErr]
-  );
-
-  useEffect(() => {
-    void loadQuickTokens(false);
-    const refreshTimer = window.setInterval(() => {
-      void loadQuickTokens(true);
-    }, AUTO_REFRESH_MS);
-    return () => window.clearInterval(refreshTimer);
-  }, [loadQuickTokens]);
-
-  useEffect(() => {
-    if (!lastUpdatedAt) return;
-    const tick = window.setInterval(() => {
-      setSecondsAgo(Math.max(0, Math.floor((Date.now() - lastUpdatedAt) / 1000)));
-    }, 1000);
-    return () => window.clearInterval(tick);
-  }, [lastUpdatedAt]);
-
-  const handleSelectQuick = async (symbol: string) => {
-    const existing = quickTokens.find((tItem) => tItem.symbol === symbol);
-    if (existing) {
-      applyActiveToken(existing);
-      return;
-    }
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const token = await fetchLiveSolanaToken(symbol);
-      applyActiveToken(token);
-      setLastUpdatedAt(Date.now());
-      setSecondsAgo(0);
-    } catch {
-      setErrorMsg(t.tokenFuel.fallbackErr);
-    } finally {
-      setLoading(false);
-    }
+  const handleSearch = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (searchQuery.trim()) void load(searchQuery.trim());
   };
-
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = searchQuery.trim();
-    if (!q) return;
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const token = await fetchLiveSolanaToken(q, { forceRefresh: true });
-      applyActiveToken(token);
-      setLastUpdatedAt(Date.now());
-      setSecondsAgo(0);
-    } catch {
-      setErrorMsg(t.tokenFuel.notFoundErr.replace('{q}', q));
-    } finally {
-      setLoading(false);
-    }
+  const handleSelectQuick = (symbol: string) => {
+    const item = quickTokens.find(token => token.symbol === symbol);
+    if (item) selectQuick(item);
+    else void load(symbol);
   };
-
-  const handleRefresh = async () => {
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const list = await fetchQuickTokens(true);
-      setQuickTokens(list);
-      const isQuick = list.some((item) => item.symbol === activeToken?.symbol);
-      if (activeToken && !isQuick) {
-        const target = activeToken.address || activeToken.symbol;
-        const updated = await fetchLiveSolanaToken(target, { forceRefresh: true });
-        applyActiveToken(updated);
-      } else {
-        const current =
-          list.find((item) => item.symbol === (activeToken?.symbol ?? selectedSymbol)) ??
-          list[0];
-        if (current) {
-          applyActiveToken(current);
-        }
-      }
-      setLastUpdatedAt(Date.now());
-      setSecondsAgo(0);
-    } catch {
-      setErrorMsg(t.tokenFuel.fallbackErr);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  const errorMsg = failed ? t.tokenFuel.fallbackErr : null;
   const liveChangePct = activeToken?.priceChange24h ?? 0;
   const isPositive = liveChangePct >= 0;
   const degenMultiplier = isPositive
@@ -184,7 +55,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
 
         <button
           type="button"
-          onClick={handleRefresh}
+          onClick={() => void load()}
           disabled={loading}
           className="pixel-btn flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-slate-800 border border-slate-600 text-slate-200 hover:border-[#22c55e] disabled:opacity-50 cursor-pointer"
           title={t.tokenFuel.refreshTitle}
@@ -219,7 +90,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
       <div className="grid grid-cols-5 gap-1.5 mb-3">
         {QUICK_TOKEN_SYMBOLS.map((sym) => {
           const item = quickTokens.find((tItem) => tItem.symbol === sym);
-          const isSelected = selectedSymbol === sym;
+          const isSelected = activeToken?.symbol === sym;
           const pct = item?.priceChange24h;
           const pos = (pct ?? 0) >= 0;
           return (
@@ -293,7 +164,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
                   </span>
                 </div>
                 <div className="text-[10px] text-slate-400">
-                  <span className="text-slate-300">{t.tokenFuel.liveSource}</span>
+                  <span className="text-slate-300">CoinGecko {feedLabel(activeToken ? [activeToken] : [])}</span>
                   {activeToken.address
                     ? ` • ${activeToken.address.slice(0, 4)}...${activeToken.address.slice(-4)}`
                     : ''}
@@ -346,13 +217,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({
 
       {/* Live Attribution & Last Update Timestamp */}
       <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1">
-        <span>{t.tokenFuel.liveSource}</span>
-        {lastUpdatedAt !== null && (
-          <span className="inline-flex items-center gap-1 text-slate-300">
-            <Clock className="h-3 w-3 text-[#22c55e]" />
-            {t.tokenFuel.updatedAgo.replace('{s}', String(secondsAgo))}
-          </span>
-        )}
+        <span>CoinGecko {feedLabel(activeToken ? [activeToken] : [])}</span>
       </div>
 
       {errorMsg && (

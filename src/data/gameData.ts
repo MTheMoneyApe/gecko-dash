@@ -198,17 +198,6 @@ export const MYSTERY_ITEMS: MysteryItem[] = [
     isThrowable: false,
     damageLevel: 'DEFENSA / UTILIDAD',
   },
-  {
-    id: 'la_familia_fedora',
-    name: 'La Familia Fedora',
-    category: 'COLLECTIBLE',
-    description: 'Wearable oficial @LaFamilia_so: +5% Handling & +5% Score.',
-    shortLabel: 'FEDORA',
-    color: '#f8fafc',
-    icon: '🎩',
-    isThrowable: false,
-    damageLevel: 'DEFENSA / UTILIDAD',
-  },
 ];
 
 export const GECKOS: Gecko[] = [

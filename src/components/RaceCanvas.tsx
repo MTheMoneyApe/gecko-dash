@@ -1,3 +1,4 @@
+import { raceCandies } from '../utils/rewards';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   TOTAL_LANES,
@@ -87,6 +88,7 @@ interface RaceCanvasProps {
   trainingProgress: GeckoTrainingProgress;
   equippedCollectible?: EquippedCollectible | null;
   unlockedCollectibles: CollectibleId[];
+  feedStatus: string;
   tokenSymbol: string;
   tokenChange1hPct: number;
   sugarRushActive: boolean;
@@ -207,6 +209,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   equippedCollectible,
   unlockedCollectibles,
   tokenSymbol,
+  feedStatus,
   tokenChange1hPct,
   sugarRushActive,
   streakDay,
@@ -810,7 +813,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     [pvpMatch, onStreamEvent, triggerImpactBanner]
   );
 
-  const useHeldItem = useCallback(() => {
+  const activateHeldItem = useCallback(() => {
     if (raceStatus !== 'RACING') return;
     const item = heldItemRef.current;
     if (!item) return;
@@ -1386,7 +1389,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         activateNitro(true);
       } else if (e.key === 'e' || e.key === 'E' || e.key === 'Enter') {
         e.preventDefault();
-        useHeldItem();
+        activateHeldItem();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -1417,7 +1420,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     fireThrowableAtTarget,
     moveLane,
     activateNitro,
-    useHeldItem,
+    activateHeldItem,
   ]);
 
   const graphicsPreset = GRAPHICS_PRESETS[graphicsTier];
@@ -2282,8 +2285,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         const isPos = tokenChange1hPct >= 0;
         const speedBoostPct = Math.round((modifiers.tokenMultiplier - 1) * 100);
         const impactText = isPos
-          ? `COINGECKO LIVE • ${tokenSymbol.toUpperCase()} (${pctStr}): +${speedBoostPct}% ${curT.race.coinGeckoImpactPos}`
-          : `COINGECKO LIVE • ${tokenSymbol.toUpperCase()} (${pctStr}): ${curT.race.coinGeckoImpactNeg.replace(
+          ? `CG ${feedStatus} • ${tokenSymbol.toUpperCase()} (${pctStr}): +${speedBoostPct}% ${curT.race.coinGeckoImpactPos}`
+          : `CG ${feedStatus} • ${tokenSymbol.toUpperCase()} (${pctStr}): ${curT.race.coinGeckoImpactNeg.replace(
               '{mult}',
               modifiers.degenScoreMultiplier.toFixed(1)
             )}`;
@@ -2330,6 +2333,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     modifiers.collectibleScoreMultiplier,
     sugarRushActive,
     tokenSymbol,
+    feedStatus,
     tokenChange1hPct,
     computeSessionXp,
     triggerMysteryRoulette,
@@ -3084,9 +3088,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               </div>
             </div>
             <div className="text-xs text-emerald-300 font-bold mt-1">
-              🪲 +{stateRef.current.orbsCollected ?? 0} {t.finishBridge.insectsEarned}
+              🪲 {stateRef.current.orbsCollected ?? 0} {t.finishBridge.insectsEarned}
               {(lastResult.tokenChangePct ?? 0) >= 0 && (
-                <span className="ml-3 text-pink-300">🍬 +{(lastResult.tokenChangePct ?? 0) >= 15 ? 10 : 5} Candies</span>
+                <span className="ml-3 text-pink-300">🍬 +{raceCandies(lastResult.tokenChangePct)} Candies</span>
               )}
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
@@ -3217,7 +3221,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           {raceStatus === 'RACING' && heldItem && (
             <button
               type="button"
-              onClick={useHeldItem}
+              onClick={activateHeldItem}
               onTouchStart={(e) => e.stopPropagation()}
               onContextMenu={(e) => e.preventDefault()}
               style={{ borderColor: itemKindStyle(heldItem).color, color: itemKindStyle(heldItem).color }}
@@ -3256,7 +3260,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               </span>
               <button
                 type="button"
-                onClick={useHeldItem}
+                onClick={activateHeldItem}
                 disabled={raceStatus !== 'RACING' || !heldItem}
                 style={heldItem && raceStatus === 'RACING' ? { backgroundColor: itemKindStyle(heldItem).color, borderColor: itemKindStyle(heldItem).color } : undefined}
                 className={`flex items-center gap-1 px-2 py-0.5 border text-[10px] font-mono transition-colors ${
