@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Sparkles,
   Gamepad2,
@@ -13,6 +13,7 @@ import {
   HelpCircle,
   TrendingUp,
   TrendingDown,
+  Settings,
 } from 'lucide-react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
@@ -27,6 +28,9 @@ import {
   loadGraphicsTier,
   saveGraphicsTier,
   subscribeGraphicsTier,
+  loadShowFps,
+  saveShowFps,
+  subscribeShowFps,
   type GraphicsTier,
 } from '../utils/graphicsQuality';
 
@@ -76,10 +80,37 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [liveTokens, setLiveTokens] = useState<LiveTokenData[]>([]);
   const [loadingTokens, setLoadingTokens] = useState<boolean>(true);
   const [graphicsTier, setGraphicsTier] = useState<GraphicsTier>(() => loadGraphicsTier());
+  const [showFps, setShowFps] = useState<boolean>(() => loadShowFps());
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const settingsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return subscribeGraphicsTier(setGraphicsTier);
   }, []);
+
+  useEffect(() => {
+    return subscribeShowFps(setShowFps);
+  }, []);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+        setSettingsOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSettingsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [settingsOpen]);
 
   useEffect(() => {
     let mounted = true;
@@ -138,7 +169,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   ];
 
   return (
-    <header className="relative overflow-x-hidden border-b-2 border-[#22c55e]/50 bg-[#090d16]">
+    <header className="relative border-b-2 border-[#22c55e]/50 bg-[#090d16]">
       {/* Live Token Fuel Ribbon */}
       <div className="border-b border-[#22c55e]/40 bg-[#05080f] px-3 py-1.5">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 overflow-x-auto">
@@ -197,8 +228,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       </div>
 
       {/* Banner background with /banner.png + fallback */}
-      <div className="relative min-h-[7.5rem] sm:min-h-[8.5rem] w-full overflow-hidden flex flex-col justify-between gap-2 p-2.5 sm:p-3.5">
-        <div className="absolute inset-0 pointer-events-none">
+      <div className="relative min-h-[7.5rem] sm:min-h-[8.5rem] w-full flex flex-col justify-between gap-2 p-2.5 sm:p-3.5">
+        <div className="absolute inset-0 pointer-events-none overflow-hidden">
           {!bannerError ? (
             <img
               src="/banner.png"
@@ -304,30 +335,93 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </button>
             )}
 
-            {/* Graphics Quality Selector: 16-BIT | 32-BIT | 64-BIT */}
-            <div
-              className="flex items-center bg-[#090d16]/95 border-2 border-slate-700 p-0.5 text-[10px] font-bold"
-              title={t.graphics.label}
-              role="group"
-              aria-label={t.graphics.label}
-            >
-              {(['16bit', '32bit', '64bit'] as GraphicsTier[]).map((tier) => (
-                <button
-                  key={tier}
-                  type="button"
-                  onClick={() => {
-                    setGraphicsTier(tier);
-                    saveGraphicsTier(tier);
-                  }}
-                  className={`px-1.5 py-1 cursor-pointer transition ${
-                    graphicsTier === tier
-                      ? 'bg-cyan-400 text-[#090d16]'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {GRAPHICS_PRESETS[tier].label}
-                </button>
-              ))}
+            {/* Compact Settings Popover: Graphics Quality + Show FPS */}
+            <div className="relative" ref={settingsRef}>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen((prev) => !prev)}
+                className={`pixel-btn bg-[#090d16]/90 border-2 px-2.5 py-1.5 text-[10px] font-bold flex items-center gap-1 cursor-pointer transition ${
+                  settingsOpen
+                    ? 'border-cyan-400 text-cyan-300 bg-cyan-400/15'
+                    : 'border-slate-600 text-slate-200 hover:border-cyan-400 hover:text-cyan-300'
+                }`}
+                title={t.header.settingsTitle}
+                aria-expanded={settingsOpen}
+                aria-haspopup="true"
+              >
+                <Settings className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{GRAPHICS_PRESETS[graphicsTier].label}</span>
+              </button>
+
+              {settingsOpen && (
+                <div className="absolute right-0 mt-1.5 w-60 bg-[#090d16] border-2 border-cyan-400 shadow-[4px_4px_0px_#020617] p-3 z-50 space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                    <span className="font-pixel text-[9px] text-cyan-300">
+                      ⚙️ {t.header.settingsTitle}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(false)}
+                      className="text-slate-400 hover:text-white cursor-pointer"
+                      aria-label={t.howToPlay.close}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <div>
+                    <div className="text-[10px] font-bold text-slate-300 mb-1.5">
+                      {t.graphics.label}
+                    </div>
+                    <div
+                      className="grid grid-cols-3 gap-1 bg-[#05080f] border border-slate-700 p-0.5 text-[10px] font-bold"
+                      role="group"
+                      aria-label={t.graphics.label}
+                    >
+                      {(['16bit', '32bit', '64bit'] as GraphicsTier[]).map((tier) => (
+                        <button
+                          key={tier}
+                          type="button"
+                          onClick={() => {
+                            setGraphicsTier(tier);
+                            saveGraphicsTier(tier);
+                          }}
+                          className={`py-1 cursor-pointer transition ${
+                            graphicsTier === tier
+                              ? 'bg-cyan-400 text-[#090d16]'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {GRAPHICS_PRESETS[tier].label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800">
+                    <span className="text-[11px] font-bold text-slate-200">
+                      {t.header.showFpsLabel}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={showFps}
+                      onClick={() => {
+                        const next = !showFps;
+                        setShowFps(next);
+                        saveShowFps(next);
+                      }}
+                      className={`px-2.5 py-1 text-[10px] font-bold border transition cursor-pointer ${
+                        showFps
+                          ? 'bg-[#22c55e] border-emerald-300 text-[#090d16]'
+                          : 'bg-slate-800 border-slate-600 text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {showFps ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Language Switcher: EN | ES | 中文 */}

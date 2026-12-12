@@ -105,6 +105,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <span className="h-2 w-2 rounded-full bg-[#22c55e] animate-pulse" />
               {t.header.coingeckoLive}
             </span>
+            <span className="text-[10px] text-slate-400 font-normal shrink-0 whitespace-nowrap">
+              {t.landing.tokenFuelMicro}
+            </span>
             {loadingTokens && liveTokens.length === 0 ? (
               <span className="text-slate-400 text-[10px]">
                 {t.header.loadingPrices}
@@ -212,33 +215,40 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 {t.landing.heroDesc}
               </p>
 
-              <div className="mt-6 flex flex-wrap items-center gap-2.5">
+              <div className="mt-6 space-y-2.5">
                 <button
                   type="button"
                   onClick={onStartGame}
-                  className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-4 sm:px-5 py-3.5 font-pixel text-[11px] flex items-center gap-2 hover:bg-emerald-400 cursor-pointer"
+                  className="pixel-btn w-full sm:w-auto bg-[#22c55e] border-2 border-emerald-200 text-[#090d16] px-6 py-3.5 font-pixel text-xs flex items-center justify-center sm:justify-start gap-3 hover:bg-emerald-400 shadow-[0_0_20px_rgba(34,197,94,0.35)] cursor-pointer"
                 >
-                  <Play className="h-4 w-4 fill-current shrink-0" />
-                  <span>{t.landing.pressStart}</span>
+                  <Play className="h-5 w-5 fill-current shrink-0" />
+                  <div className="text-left">
+                    <div>{t.landing.pressStart}</div>
+                    <div className="font-sans text-[11px] font-bold text-[#052e16] mt-0.5">
+                      {t.landing.playFreeSubtitle}
+                    </div>
+                  </div>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={onOpenPvp}
-                  className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-4 py-3.5 font-pixel text-[11px] flex items-center gap-2 hover:bg-purple-600 cursor-pointer"
-                >
-                  <Swords className="h-4 w-4 shrink-0" />
-                  <span>{t.landing.pvpArena}</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onOpenPvp}
+                    className="pixel-btn bg-[#9333ea]/90 border-2 border-purple-400 text-white px-3.5 py-2.5 font-pixel text-[10px] flex items-center gap-1.5 hover:bg-purple-600 cursor-pointer"
+                  >
+                    <Swords className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t.landing.pvpArena}</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={onOpenHowToPlay}
-                  className="pixel-btn bg-[#090d16] border-2 border-amber-400 text-amber-300 px-4 py-3.5 font-pixel text-[11px] flex items-center gap-1.5 hover:bg-amber-400/15 cursor-pointer"
-                >
-                  <HelpCircle className="h-4 w-4 shrink-0" />
-                  <span>{t.landing.howToPlay}</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={onOpenHowToPlay}
+                    className="pixel-btn bg-[#090d16] border-2 border-amber-400/80 text-amber-300 px-3.5 py-2.5 font-pixel text-[10px] flex items-center gap-1.5 hover:bg-amber-400/15 cursor-pointer"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t.landing.howToPlay}</span>
+                  </button>
+                </div>
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">

@@ -115,3 +115,62 @@ export function subscribeGraphicsTier(cb: (tier: GraphicsTier) => void): () => v
     window.removeEventListener('storage', handleStorage);
   };
 }
+
+const SHOW_FPS_STORAGE_KEY = 'gecko_dash_show_fps';
+const SHOW_FPS_EVENT_NAME = 'gecko-show-fps';
+
+export function loadShowFps(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    const raw = window.localStorage.getItem(SHOW_FPS_STORAGE_KEY);
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+  } catch {
+    // ignore localStorage access errors
+  }
+  return false;
+}
+
+export function saveShowFps(show: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SHOW_FPS_STORAGE_KEY, String(show));
+  } catch {
+    // ignore localStorage access errors
+  }
+  window.dispatchEvent(new CustomEvent<boolean>(SHOW_FPS_EVENT_NAME, { detail: show }));
+}
+
+export function subscribeShowFps(cb: (show: boolean) => void): () => void {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+
+  const handleCustom = (event: Event) => {
+    const customEvent = event as CustomEvent<boolean>;
+    if (typeof customEvent.detail === 'boolean') {
+      cb(customEvent.detail);
+    }
+  };
+
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === SHOW_FPS_STORAGE_KEY) {
+      if (event.newValue === 'true') {
+        cb(true);
+      } else if (event.newValue === 'false' || event.newValue === null) {
+        cb(false);
+      }
+    }
+  };
+
+  window.addEventListener(SHOW_FPS_EVENT_NAME, handleCustom);
+  window.addEventListener('storage', handleStorage);
+
+  return () => {
+    window.removeEventListener(SHOW_FPS_EVENT_NAME, handleCustom);
+    window.removeEventListener('storage', handleStorage);
+  };
+}
+

@@ -1,5 +1,6 @@
 import React from 'react';
 import type { TranslationDict } from '../i18n/translations';
+import { MYSTERY_ITEMS } from '../data/gameData';
 import {
   HelpCircle,
   X,
@@ -14,12 +15,14 @@ import {
 interface HowToPlayModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onStartPlay?: () => void;
   t: TranslationDict;
 }
 
 export const HowToPlayModal: React.FC<HowToPlayModalProps> = ({
   isOpen,
   onClose,
+  onStartPlay,
   t,
 }) => {
   if (!isOpen) return null;
@@ -118,10 +121,64 @@ export const HowToPlayModal: React.FC<HowToPlayModalProps> = ({
           ))}
         </div>
 
+        <div className="mt-4 space-y-3">
+          <section className="bg-[#090d16] border-2 border-slate-700 p-3.5">
+            <h3 className="font-pixel text-[10px] text-white">{t.howToPlay.aboutTitle}</h3>
+            <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">{t.howToPlay.aboutDesc}</p>
+          </section>
+          <section className="bg-[#090d16] border-2 border-cyan-400/60 p-3.5">
+            <h3 className="font-pixel text-[10px] text-cyan-300">{t.howToPlay.controlsTitle}</h3>
+            <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">📱 {t.howToPlay.controlsMobile}</p>
+            <p className="text-xs text-slate-300 mt-1 leading-relaxed">⌨️ {t.howToPlay.controlsPc}</p>
+          </section>
+          <section className="bg-[#090d16] border-2 border-emerald-400/60 p-3.5">
+            <h3 className="font-pixel text-[10px] text-emerald-300">{t.howToPlay.collectiblesTitle}</h3>
+            <ul className="text-xs text-slate-300 mt-1.5 space-y-1.5 leading-relaxed">
+              <li>🪲 <b>{t.howToPlay.insectsName}:</b> {t.howToPlay.insectsDesc}</li>
+              <li>🍬 <b>{t.howToPlay.candiesName}:</b> {t.howToPlay.candiesDesc}</li>
+              <li>❓ <b>{t.howToPlay.podsName}:</b> {t.howToPlay.podsDesc}</li>
+              <li>⏩ <b>{t.howToPlay.turbosName}:</b> {t.howToPlay.turbosDesc}</li>
+            </ul>
+          </section>
+          <section className="bg-[#090d16] border-2 border-amber-400/60 p-3.5">
+            <h3 className="font-pixel text-[10px] text-amber-300">{t.howToPlay.itemsTitle}</h3>
+            <div className="mt-2 space-y-1.5">
+              {MYSTERY_ITEMS.map((it) => {
+                const cat =
+                  it.id === 'rug_pull_banana'
+                    ? t.howToPlay.catTrap
+                    : it.category === 'THROWABLE'
+                      ? t.howToPlay.catAttack
+                      : t.howToPlay.catDefense;
+                return (
+                  <div key={it.id} className="flex items-start gap-2 text-xs border border-slate-800 p-2">
+                    <span className="text-lg leading-none">{it.icon}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <b style={{ color: it.color }}>{it.name}</b>
+                        <span className="text-[9px] px-1.5 py-0.5 bg-slate-900 border border-slate-700">{cat}</span>
+                        {it.damageLevel && <span className="text-[9px] text-slate-400">{it.damageLevel}</span>}
+                      </div>
+                      <p className="text-slate-400 mt-0.5">{it.description}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+          <section className="bg-[#090d16] border-2 border-red-400/60 p-3.5">
+            <h3 className="font-pixel text-[10px] text-red-300">{t.howToPlay.avoidTitle}</h3>
+            <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">{t.howToPlay.avoidDesc}</p>
+          </section>
+        </div>
+
         <div className="mt-5 flex justify-end">
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              onClose();
+              onStartPlay?.();
+            }}
             className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-5 py-2.5 font-pixel text-[11px] flex items-center gap-2 hover:bg-emerald-400 cursor-pointer"
           >
             <Play className="h-3.5 w-3.5 fill-current" />

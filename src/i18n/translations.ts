@@ -25,12 +25,16 @@ export interface TranslationDict {
     coingeckoLive: string;
     loadingPrices: string;
     selectFuelTitle: string;
+    settingsTitle: string;
+    showFpsLabel: string;
   };
   landing: {
     badge: string;
     heroSubtitle: string;
     heroDesc: string;
     pressStart: string;
+    playFreeSubtitle: string;
+    tokenFuelMicro: string;
     pvpArena: string;
     howToPlay: string;
     f2pTag: string;
@@ -86,6 +90,26 @@ export interface TranslationDict {
     b4Desc: string;
     b5Title: string;
     b5Desc: string;
+    aboutTitle: string;
+    aboutDesc: string;
+    controlsTitle: string;
+    controlsMobile: string;
+    controlsPc: string;
+    collectiblesTitle: string;
+    insectsName: string;
+    insectsDesc: string;
+    candiesName: string;
+    candiesDesc: string;
+    podsName: string;
+    podsDesc: string;
+    turbosName: string;
+    turbosDesc: string;
+    itemsTitle: string;
+    catAttack: string;
+    catTrap: string;
+    catDefense: string;
+    avoidTitle: string;
+    avoidDesc: string;
   };
   race: {
     titleRace: string;
@@ -293,6 +317,24 @@ export interface TranslationDict {
     throwBtn: string;
     useBtn: string;
   };
+  roulette: {
+    aimBtn: string;
+    dropBtn: string;
+    activateBtn: string;
+  };
+  finishBridge: {
+    insectsEarned: string;
+    goToGarage: string;
+    garageReadyHint: string;
+    viewRanking: string;
+  };
+  pvpStrip: {
+    step1: string;
+    step2: string;
+    step3: string;
+    devnetBadge: string;
+    mainnetBadge: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationDict> = {
@@ -313,6 +355,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       coingeckoLive: 'CoinGecko Live',
       loadingPrices: 'Loading live CoinGecko prices...',
       selectFuelTitle: 'Click to race with this Token Fuel',
+      settingsTitle: 'SETTINGS',
+      showFpsLabel: 'Show FPS',
     },
     landing: {
       badge: 'SOLANA × COINGECKO LONG TAIL HACKATHON',
@@ -320,6 +364,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       heroDesc:
         'Race across 5 neon lanes, dodge obstacles, catch insects, and challenge other players in fast 1-minute matches.',
       pressStart: '▶ PLAY FREE NOW (NO WALLET)',
+      playFreeSubtitle: 'No wallet · 60 seconds',
+      tokenFuelMicro: 'Green market = faster speed · Red market = more Nitro',
       pvpArena: '⚔️ CHALLENGE FRIENDS (PVP)',
       howToPlay: '? HOW TO PLAY',
       f2pTag: '100% Playable Free without Wallet',
@@ -387,6 +433,27 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       b5Title: '5. Race, Training & PvP (2–5 Players)',
       b5Desc:
         'Race mode lasts 60s for the Global Ranking. Training mode levels up your Gecko (2x XP on matching Land). PvP supports 2–5 players.',
+      aboutTitle: 'WHAT IS GECKO DASH?',
+      aboutDesc:
+        'A fast 60-second 5-lane arcade racer powered by live Solana token prices. Dodge hazards, grab power-ups, and outrun rivals.',
+      controlsTitle: 'CONTROLS',
+      controlsMobile: 'Mobile: Swipe up/down to switch lanes · Hold screen for Nitro · Tap item button to use',
+      controlsPc: 'PC: ↑/↓ or W/S to switch lanes · Shift for Nitro · E or Enter to use item',
+      collectiblesTitle: 'WHAT TO COLLECT ON TRACK',
+      insectsName: 'Insects',
+      insectsDesc: 'Boost score, recharge Nitro energy, and spend in the Garage to upgrade stats.',
+      candiesName: 'Candies',
+      candiesDesc: 'Sweet speed pickups and daily Sugar Rush streaks for extra velocity.',
+      podsName: 'Alpha Pods [?]',
+      podsDesc: 'Spinning emerald boxes that grant attack, trap, or defense items.',
+      turbosName: 'Turbo Pads',
+      turbosDesc: 'Neon floor arrows that trigger an instant burst of speed.',
+      itemsTitle: 'ALPHA POD ITEMS',
+      catAttack: 'Attack: Red Candle Missiles & Green Pumps to slow down rivals ahead.',
+      catTrap: 'Trap: Rug-Pull Bananas dropped behind you to spin out chasers.',
+      catDefense: 'Defense: Diamond Shields, Coin Magnets & Ghost Cloak protection.',
+      avoidTitle: 'WHAT TO AVOID',
+      avoidDesc: 'Dodge red barriers, oil slicks, and rival projectiles — hitting them slows you down and breaks your combo.',
     },
     race: {
       titleRace: '2D RACE (01:00)',
@@ -595,6 +662,24 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       throwBtn: '🎯 THROW',
       useBtn: '⚡ USE',
     },
+    roulette: {
+      aimBtn: '🎯 AIM',
+      dropBtn: '🍌 DROP',
+      activateBtn: '🛡️ ACTIVATE',
+    },
+    finishBridge: {
+      insectsEarned: 'Insects earned',
+      goToGarage: 'GO TO GARAGE →',
+      garageReadyHint: 'Upgrade speed & shield with your insects',
+      viewRanking: 'VIEW RANKING',
+    },
+    pvpStrip: {
+      step1: '1. Escrow deposit',
+      step2: '2. Live 1v1 race',
+      step3: '3. Automatic payout to winner',
+      devnetBadge: 'DEVNET · FREE TESTS',
+      mainnetBadge: 'MAINNET · REAL SOL',
+    },
   },
   es: {
     nav: {
@@ -613,6 +698,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       coingeckoLive: 'CoinGecko Live',
       loadingPrices: 'Cargando precios reales de CoinGecko...',
       selectFuelTitle: 'Haz clic para correr con este Token Fuel',
+      settingsTitle: 'AJUSTES',
+      showFpsLabel: 'Mostrar FPS',
     },
     landing: {
       badge: 'SOLANA × COINGECKO LONG TAIL HACKATHON',
@@ -620,6 +707,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       heroDesc:
         'Corre por 5 carriles neón, esquiva obstáculos, caza insectos y reta a otros jugadores en partidas rápidas de 1 minuto.',
       pressStart: '▶ JUGAR GRATIS AHORA (SIN WALLET)',
+      playFreeSubtitle: 'Sin wallet · 60 segundos',
+      tokenFuelMicro: 'Mercado verde = más velocidad · Mercado rojo = más Nitro',
       pvpArena: '⚔️ RETAR AMIGOS (PVP)',
       howToPlay: '? CÓMO JUGAR',
       f2pTag: '100% Jugable Gratis sin Wallet',
@@ -687,6 +776,27 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       b5Title: '5. Carreras, Entrenamiento y PvP (2–5 jugadores)',
       b5Desc:
         'Modo Carrera dura 60s para el Ranking Global. Entrenamiento sube nivel y stats (x2 XP si coincide el trait). PvP soporta de 2 a 5 jugadores.',
+      aboutTitle: '¿QUÉ ES GECKO DASH?',
+      aboutDesc:
+        'Un arcade de carreras en 5 carriles de 60 segundos impulsado por precios en vivo de tokens de Solana. Esquiva peligros, recoge mejoras y supera a tus rivales.',
+      controlsTitle: 'CONTROLES',
+      controlsMobile: 'Móvil: Desliza arriba/abajo para cambiar de carril · Mantén pulsado para Nitro · Toca el botón de ítem para usarlo',
+      controlsPc: 'PC: ↑/↓ o W/S para cambiar de carril · Shift para Nitro · E o Enter para usar ítem',
+      collectiblesTitle: 'QUÉ RECOGER EN LA PISTA',
+      insectsName: 'Insectos',
+      insectsDesc: 'Suman puntos, recargan energía Nitro y se usan en el Garage para mejorar estadísticas.',
+      candiesName: 'Candies',
+      candiesDesc: 'Potenciadores de velocidad y rachas diarias Sugar Rush para correr aún más rápido.',
+      podsName: 'Alpha Pods [?]',
+      podsDesc: 'Cajas esmeralda giratorias que otorgan ítems de ataque, trampa o defensa.',
+      turbosName: 'Turbos',
+      turbosDesc: 'Flechas de neón en el suelo que activan un impulso instantáneo de velocidad.',
+      itemsTitle: 'ÍTEMS DE ALPHA POD',
+      catAttack: 'Ataque: Misiles Vela Roja y Green Pumps para frenar a los rivales que van delante.',
+      catTrap: 'Trampa: Bananas Rug-Pull que sueltas detrás para hacer patinar a quienes te persiguen.',
+      catDefense: 'Defensa: Escudos Diamante, Imanes de monedas y Capa Fantasma de protección.',
+      avoidTitle: 'QUÉ EVITAR',
+      avoidDesc: 'Esquiva barreras rojas, manchas de aceite y proyectiles rivales — chocar con ellos te frena y rompe tu combo.',
     },
     race: {
       titleRace: 'CARRERA 2D (01:00)',
@@ -895,6 +1005,24 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       throwBtn: '🎯 LANZAR',
       useBtn: '⚡ USAR',
     },
+    roulette: {
+      aimBtn: '🎯 APUNTAR',
+      dropBtn: '🍌 SOLTAR',
+      activateBtn: '🛡️ ACTIVAR',
+    },
+    finishBridge: {
+      insectsEarned: 'Insectos ganados',
+      goToGarage: 'IR AL GARAJE →',
+      garageReadyHint: 'Mejora velocidad y escudo con tus insectos',
+      viewRanking: 'VER RANKING',
+    },
+    pvpStrip: {
+      step1: '1. Depósito en Escrow',
+      step2: '2. Carrera 1v1 en vivo',
+      step3: '3. Pago automático al ganador',
+      devnetBadge: 'DEVNET · PRUEBAS GRATIS',
+      mainnetBadge: 'MAINNET · SOL REAL',
+    },
   },
   zh: {
     nav: {
@@ -912,6 +1040,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       liveTokenFuel: '实时代币燃料',
       coingeckoLive: 'CoinGecko 实时',
       loadingPrices: '正在加载 CoinGecko 实时价格...',
+      settingsTitle: '设置',
+      showFpsLabel: '显示 FPS',
       selectFuelTitle: '点击选择该代币作为燃料出战',
     },
     landing: {
@@ -920,6 +1050,8 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       heroDesc:
         '在5条霓虹赛道上疾驰，躲避障碍、捕捉昆虫，并在1分钟极速对决中挑战其他玩家。',
       pressStart: '▶ 立即免费游玩（无需钱包）',
+      playFreeSubtitle: '无需钱包 · 60 秒',
+      tokenFuelMicro: '绿色市场 = 更快速度 · 红色市场 = 更多氮气',
       pvpArena: '⚔️ 挑战好友 (PVP)',
       howToPlay: '? 玩法指南',
       f2pTag: '无需钱包 100% 免费畅玩',
@@ -972,6 +1104,26 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       subtitle: '1分钟轻松掌握 5 赛道霓虹竞速',
       close: '关闭',
       readyBtn: '明白了 — 立即开跑！',
+      aboutTitle: 'Gecko Dash 是什么？',
+      aboutDesc: '60 秒、5 条霓虹赛道的街机竞速：实时 CoinGecko 行情影响你的速度与氮气，对战智能机器人或在 Solana 托管下进行 1v1 PvP。',
+      controlsTitle: '操作',
+      controlsMobile: '手机：上/下滑动 = 换 1 条赛道 · 长按 = 氮气 · 点按钮 = 使用/投掷道具',
+      controlsPc: '电脑：↑/↓ 或 W/S 换道 · 按住 Shift 氮气 · E/Enter 使用道具',
+      collectiblesTitle: '赛道上的收集物',
+      insectsName: '昆虫',
+      insectsDesc: '货币，用于在车库升级属性并解锁帽子。',
+      candiesName: 'CoinGecko 糖果',
+      candiesDesc: '额外分数、进度和能量/燃料补充。',
+      podsName: 'Alpha 箱 [?]',
+      podsDesc: '触发马里奥赛车式轮盘，随机获得道具。',
+      turbosName: '加速板 (>>)',
+      turbosDesc: '经过时立即加速。',
+      itemsTitle: '道具目录',
+      catAttack: '攻击',
+      catTrap: '陷阱',
+      catDefense: '防御/辅助',
+      avoidTitle: '需要避开',
+      avoidDesc: '赛道障碍、Rug-Pull 香蕉陷阱，以及带有 ⚠️ 来袭警告的敌方攻击：换道躲避或用护盾抵挡。',
       b1Title: '1. 免费游玩或连接钱包',
       b1Desc:
         '无需钱包即可立即畅玩，或连接 Phantom / Backpack / Solflare 保存链上战绩并参与 PvP 对决。',
@@ -1194,6 +1346,24 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       damagePrefix: '⚔️ 伤害:',
       throwBtn: '🎯 发射',
       useBtn: '⚡ 使用',
+    },
+    roulette: {
+      aimBtn: '🎯 瞄准',
+      dropBtn: '🍌 投放',
+      activateBtn: '🛡️ 激活',
+    },
+    finishBridge: {
+      insectsEarned: '获得昆虫',
+      goToGarage: '前往车库 →',
+      garageReadyHint: '用昆虫升级速度与护盾',
+      viewRanking: '查看排行',
+    },
+    pvpStrip: {
+      step1: '1. 托管存款',
+      step2: '2. 实时 1v1 比赛',
+      step3: '3. 自动向赢家支付',
+      devnetBadge: 'DEVNET · 免费测试',
+      mainnetBadge: 'MAINNET · 真实 SOL',
     },
   },
 };

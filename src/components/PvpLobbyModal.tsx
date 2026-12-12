@@ -794,6 +794,17 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     <div className="fixed inset-0 z-50 bg-black/80 overflow-y-auto p-3 sm:p-4 flex items-start sm:items-center justify-center">
       <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto my-auto pixel-box-purple bg-[#0f172a] p-4 sm:p-5 relative space-y-3">
         {/* Header */}
+        <div className="flex flex-wrap items-center gap-1.5 text-[10px] bg-[#090d16] border border-slate-700 px-2 py-1.5">
+          <span className="text-emerald-300 font-bold">{t.pvpStrip.step1}</span>
+          <span className="text-slate-500">→</span>
+          <span className="text-cyan-300 font-bold">{t.pvpStrip.step2}</span>
+          <span className="text-slate-500">→</span>
+          <span className="text-amber-300 font-bold">{t.pvpStrip.step3}</span>
+          <span className={`ml-auto px-1.5 py-0.5 border font-bold ${network === 'devnet' ? 'border-emerald-400 text-emerald-300' : 'border-amber-400 text-amber-300'}`}>
+            {network === 'devnet' ? t.pvpStrip.devnetBadge : t.pvpStrip.mainnetBadge}
+          </span>
+        </div>
+        {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
           <div className="flex items-center gap-2">
             <Swords className="h-5 w-5 text-[#22c55e]" />

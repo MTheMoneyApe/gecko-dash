@@ -612,6 +612,7 @@ export function App() {
         <HowToPlayModal
           isOpen={howToPlayOpen}
           onClose={() => setHowToPlayOpen(false)}
+          onStartPlay={() => selectTab('play')}
           t={t}
         />
         <PersistentMediaPlayer
@@ -626,10 +627,8 @@ export function App() {
 
   return (
     <div
-      className={`min-h-screen bg-[#090d16] text-slate-100 overflow-x-hidden ${
-        activeTab === 'play'
-          ? 'pb-24 lg:pb-0 lg:h-dvh lg:overflow-hidden flex flex-col'
-          : 'pb-24'
+      className={`min-h-screen bg-[#090d16] text-slate-100 overflow-x-hidden flex flex-col ${
+        activeTab === 'play' ? 'pb-24 lg:pb-8' : 'pb-24'
       }`}
     >
       <HeaderBar
@@ -653,7 +652,7 @@ export function App() {
       <main
         className={
           activeTab === 'play'
-            ? 'max-w-7xl w-full mx-auto px-3 sm:px-6 mt-4 lg:mt-1.5 space-y-4 lg:space-y-0 lg:h-[calc(100dvh-56px)] lg:overflow-hidden lg:pb-2 flex flex-col'
+            ? 'max-w-7xl w-full mx-auto px-3 sm:px-6 mt-4 space-y-4 flex flex-col'
             : 'max-w-7xl mx-auto px-3 sm:px-6 mt-5 space-y-5'
         }
       >
@@ -695,7 +694,7 @@ export function App() {
               />
             </div>
 
-            <div className="lg:flex-1 lg:min-h-0 flex flex-col">
+            <div className="w-full max-w-6xl mx-auto flex flex-col">
               <RaceCanvas
                 gecko={selectedGecko}
                 effectiveStats={effectiveStats}
@@ -714,6 +713,8 @@ export function App() {
                 onTrainingComplete={handleTrainingComplete}
                 onUnlockCollectible={handleUnlockCollectible}
                 onVerifyRecord={handleVerifyRecord}
+                onOpenGarage={() => selectTab('garage')}
+                onOpenRanking={() => selectTab('leaderboard')}
                 pvpMatch={pvpMatch}
                 onExitPvp={handleExitPvp}
                 onStreamEvent={handleStreamEvent}
@@ -849,6 +850,7 @@ export function App() {
       <HowToPlayModal
         isOpen={howToPlayOpen}
         onClose={() => setHowToPlayOpen(false)}
+        onStartPlay={() => selectTab('play')}
         t={t}
       />
 

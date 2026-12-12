@@ -33,8 +33,10 @@ import {
 import {
   GRAPHICS_PRESETS,
   loadGraphicsTier,
+  loadShowFps,
   saveGraphicsTier,
   subscribeGraphicsTier,
+  subscribeShowFps,
   type GraphicsTier,
 } from '../utils/graphicsQuality';
 import { sanitizePvpStatePacket } from '../utils/security';
@@ -67,6 +69,15 @@ import {
   Minimize2,
 } from 'lucide-react';
 
+function itemKindStyle(item: { id: string } | null | undefined) {
+  if (!item) return { color: '#475569', glow: 'rgba(71,85,105,0.3)', kind: 'none' as const };
+  if (item.id === 'red_candle_missile' || item.id === 'gas_fee_shockwave')
+    return { color: '#ef4444', glow: 'rgba(239,68,68,0.55)', kind: 'aim' as const };
+  if (item.id === 'rug_pull_banana')
+    return { color: '#facc15', glow: 'rgba(250,204,21,0.55)', kind: 'drop' as const };
+  return { color: '#22d3ee', glow: 'rgba(34,211,238,0.55)', kind: 'activate' as const };
+}
+
 interface RaceCanvasProps {
   gecko: Gecko;
   effectiveStats: GeckoStats;
@@ -93,6 +104,8 @@ interface RaceCanvasProps {
   }) => TrainingSessionResult;
   onUnlockCollectible: (collectibleId: CollectibleId) => boolean;
   onVerifyRecord: (result: RaceResult, walletAddress: string, signature: string) => void;
+  onOpenGarage?: () => void;
+  onOpenRanking?: () => void;
   pvpMatch?: {
     rules: PvpRules;
     role: 'HOST' | 'GUEST' | 'SIMULATED' | 'SPECTATOR';
@@ -202,6 +215,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   onTrainingComplete,
   onUnlockCollectible,
   onVerifyRecord,
+  onOpenGarage,
+  onOpenRanking,
   pvpMatch = null,
   onExitPvp,
   onStreamEvent,
@@ -310,6 +325,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
   const [heldItem, setHeldItem] = useState<MysteryItem | null>(null);
   const [rouletteLabel, setRouletteLabel] = useState<string | null>(null);
+  const [showFps, setShowFps] = useState<boolean>(() => loadShowFps());
+  useEffect(() => subscribeShowFps(setShowFps), []);
+  const [rouletteIcon, setRouletteIcon] = useState<string | null>(null);
+  const [rouletteLanded, setRouletteLanded] = useState(false);
   const [unlockedBanner, setUnlockedBanner] = useState<string | null>(null);
   const [impactBanner, setImpactBanner] = useState<string | null>(null);
   const impactTimerRef = useRef<number | null>(null);
@@ -659,20 +678,27 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const triggerMysteryRoulette = useCallback(() => {
     soundEngine.playPodPickup();
     if (rouletteTimerRef.current) {
-      window.clearInterval(rouletteTimerRef.current);
+      window.clearTimeout(rouletteTimerRef.current);
       rouletteTimerRef.current = null;
     }
     const chosen = rollMysteryItem();
-    let ticks = 0;
-    rouletteTimerRef.current = window.setInterval(() => {
-      ticks += 1;
-      const rand = MYSTERY_ITEMS[Math.floor(Math.random() * MYSTERY_ITEMS.length)];
-      setRouletteLabel(rand.shortLabel);
-      if (ticks >= 8) {
-        if (rouletteTimerRef.current) {
-          window.clearInterval(rouletteTimerRef.current);
-          rouletteTimerRef.current = null;
-        }
+    let elapsed = 0;
+    setRouletteLanded(false);
+    const step = () => {
+      const delay = 50 + (elapsed / 1000) * 170;
+      elapsed += delay;
+      if (elapsed < 1000) {
+        const rand = MYSTERY_ITEMS[Math.floor(Math.random() * MYSTERY_ITEMS.length)];
+        setRouletteLabel(rand.shortLabel);
+        setRouletteIcon(rand.icon ?? '❓');
+        rouletteTimerRef.current = window.setTimeout(step, delay);
+        return;
+      }
+      rouletteTimerRef.current = null;
+      setRouletteIcon(chosen.icon ?? '❓');
+      setRouletteLanded(true);
+      window.setTimeout(() => setRouletteLanded(false), 700);
+      {
         setRouletteLabel(null);
         showItemToast(chosen);
         if (chosen.category === 'COLLECTIBLE') {
@@ -696,7 +722,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           }
         }
       }
-    }, 90);
+    };
+    rouletteTimerRef.current = window.setTimeout(step, 50);
   }, [rollMysteryItem, onUnlockCollectible, openBulletTimeSelector, showItemToast]);
 
   const fireThrowableAtTarget = useCallback(
@@ -1310,6 +1337,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
       if (
         !isTyping &&
+        (raceStatus === 'RACING' || bulletTimeActive) &&
         (e.key === 'ArrowUp' ||
           e.key === 'ArrowDown' ||
           e.key === 'ArrowLeft' ||
@@ -2332,8 +2360,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     <section
       ref={raceContainerRef}
       className={
-        isTheaterMode || isMobileFocus
-          ? 'h-dvh w-screen fixed inset-0 z-50 bg-[#070b14] flex flex-col p-2 sm:p-3 overflow-hidden'
+        isTheaterMode || isMobileFocus || isFullscreen
+          ? 'h-dvh w-screen fixed inset-0 z-50 bg-[#090D16] flex flex-col p-2 sm:p-3 overflow-hidden'
           : 'pixel-box-green bg-[#0f172a] p-2 sm:p-3 h-full flex flex-col'
       }
     >
@@ -2606,6 +2634,30 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             : 'relative flex-1 w-full h-full min-h-[420px] overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center'
         }
       >
+        <div className="absolute top-2 right-2 z-20 pointer-events-none flex flex-col items-center">
+          {(() => {
+            const k = itemKindStyle(rouletteIcon && !heldItem ? null : heldItem);
+            const spinning = rouletteLabel !== null;
+            return (
+              <div
+                className={`w-[52px] h-[52px] md:w-16 md:h-16 bg-[#090d16]/90 flex items-center justify-center text-2xl md:text-3xl ${rouletteLanded ? 'animate-bounce' : ''} ${spinning ? 'animate-pulse' : ''}`}
+                style={{
+                  border: `4px solid ${spinning ? '#fbbf24' : k.color}`,
+                  boxShadow: `3px 3px 0 #020617, 0 0 14px ${spinning ? 'rgba(251,191,36,0.5)' : k.glow}`,
+                  imageRendering: 'pixelated',
+                }}
+              >
+                {spinning ? (
+                  rouletteIcon
+                ) : heldItem ? (
+                  heldItem.icon ?? '📦'
+                ) : (
+                  <span className="font-pixel text-slate-600 opacity-40">?</span>
+                )}
+              </div>
+            );
+          })()}
+        </div>
         <canvas
           ref={canvasRef}
           tabIndex={0}
@@ -3031,6 +3083,21 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 <div className="font-bold text-[#22c55e]">{lastResult.score}</div>
               </div>
             </div>
+            <div className="text-xs text-emerald-300 font-bold mt-1">
+              🪲 +{stateRef.current.orbsCollected ?? 0} {t.finishBridge.insectsEarned}
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
+              {onOpenGarage && (
+                <button type="button" onClick={onOpenGarage} className="pixel-btn bg-slate-900 border border-slate-600 text-slate-200 px-3 py-2 text-[10px] cursor-pointer">
+                  {t.finishBridge.goToGarage}
+                </button>
+              )}
+              {onOpenRanking && (
+                <button type="button" onClick={onOpenRanking} className="pixel-btn bg-slate-900 border border-slate-600 text-slate-200 px-3 py-2 text-[10px] cursor-pointer">
+                  {t.finishBridge.viewRanking}
+                </button>
+              )}
+            </div>
             <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
               {connected && signMessage && (
                 <button
@@ -3150,13 +3217,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               onClick={useHeldItem}
               onTouchStart={(e) => e.stopPropagation()}
               onContextMenu={(e) => e.preventDefault()}
-              className="md:hidden fixed bottom-[max(env(safe-area-inset-bottom),64px)] right-3 z-30 pixel-btn no-touch-callout px-4 py-3 border-2 border-[#FACC15] bg-[#1E1E24]/95 text-[#FACC15] font-pixel text-[11px] shadow-[4px_4px_0px_#020617,0_0_20px_rgba(250,204,21,0.35)] flex items-center gap-2 active:scale-95 cursor-pointer"
+              style={{ borderColor: itemKindStyle(heldItem).color, color: itemKindStyle(heldItem).color }}
+              className="md:hidden fixed bottom-[max(env(safe-area-inset-bottom),64px)] right-3 z-30 pixel-btn no-touch-callout px-4 py-3 border-2 bg-[#1E1E24]/95 font-pixel text-[11px] shadow-[4px_4px_0px_#020617,0_0_20px_rgba(250,204,21,0.35)] flex items-center gap-2 active:scale-95 cursor-pointer"
             >
               <span className="text-base leading-none">{heldItem.icon ?? '📦'}</span>
               <span>
-                {heldItem.isThrowable || heldItem.category === 'THROWABLE'
-                  ? t.itemToast.throwBtn
-                  : t.itemToast.useBtn}
+                {(() => {
+                  const kd = itemKindStyle(heldItem).kind;
+                  return kd === 'aim' ? t.roulette.aimBtn : kd === 'drop' ? t.roulette.dropBtn : t.roulette.activateBtn;
+                })()}
               </span>
             </button>
           )}
@@ -3186,20 +3255,21 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 type="button"
                 onClick={useHeldItem}
                 disabled={raceStatus !== 'RACING' || !heldItem}
+                style={heldItem && raceStatus === 'RACING' ? { backgroundColor: itemKindStyle(heldItem).color, borderColor: itemKindStyle(heldItem).color } : undefined}
                 className={`flex items-center gap-1 px-2 py-0.5 border text-[10px] font-mono transition-colors ${
                   heldItem && raceStatus === 'RACING'
-                    ? 'bg-amber-400 border-amber-200 text-[#090d16] font-bold cursor-pointer'
+                    ? 'text-[#090d16] font-bold cursor-pointer'
                     : 'bg-slate-900 border-slate-700 text-slate-400'
                 }`}
               >
                 <span>[E / ENTER]</span>
-                <span>{heldItem ? heldItem.shortLabel : t.race.useItem}</span>
+                <span>{heldItem ? (() => { const kd = itemKindStyle(heldItem).kind; return kd === 'aim' ? t.roulette.aimBtn : kd === 'drop' ? t.roulette.dropBtn : t.roulette.activateBtn; })() : t.race.useItem}</span>
               </button>
             </div>
             <div className="flex items-center gap-2 text-[10px] font-mono text-slate-400">
               <span>{GRAPHICS_PRESETS[graphicsTier].label}</span>
               <span>•</span>
-              <span>{fps} FPS</span>
+              {showFps && <span>{fps} FPS</span>}
             </div>
           </div>
         </>
