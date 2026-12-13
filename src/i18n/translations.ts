@@ -365,6 +365,13 @@ export interface TranslationDict {
     devnetBadge: string;
     mainnetBadge: string;
   };
+  mobileFlow: {
+    rotateTitle: string;
+    rotateSubtitle: string;
+    playInPortrait: string;
+    countdownGo: string;
+    objectBtn: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationDict> = {
@@ -740,6 +747,13 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       devnetBadge: 'DEVNET · FREE TESTS',
       mainnetBadge: 'MAINNET · REAL SOL',
     },
+    mobileFlow: {
+      rotateTitle: 'Rotate your phone to race 🔄',
+      rotateSubtitle: 'Landscape mode gives you full 5-lane vision.',
+      playInPortrait: 'Play in portrait',
+      countdownGo: 'GO!',
+      objectBtn: 'ITEM',
+    },
   },
   es: {
     nav: {
@@ -1113,6 +1127,13 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       devnetBadge: 'DEVNET · PRUEBAS GRATIS',
       mainnetBadge: 'MAINNET · SOL REAL',
     },
+    mobileFlow: {
+      rotateTitle: 'Gira tu teléfono para correr 🔄',
+      rotateSubtitle: 'El modo horizontal te da visión completa de los 5 carriles.',
+      playInPortrait: 'Jugar en vertical',
+      countdownGo: '¡YA!',
+      objectBtn: 'OBJETO',
+    },
   },
   zh: {
     nav: {
@@ -1484,6 +1505,13 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       step3: '3. 自动向赢家支付',
       devnetBadge: 'DEVNET · 免费测试',
       mainnetBadge: 'MAINNET · 真实 SOL',
+    },
+    mobileFlow: {
+      rotateTitle: '请横屏旋转手机开始比赛 🔄',
+      rotateSubtitle: '横屏模式可获得完整 5 赛道视野。',
+      playInPortrait: '竖屏继续游戏',
+      countdownGo: '出发!',
+      objectBtn: '道具',
     },
   },
 };

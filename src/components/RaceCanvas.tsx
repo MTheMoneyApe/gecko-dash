@@ -283,10 +283,33 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const { network } = useSolanaNetwork();
   const raceContainerRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [raceStatus, setRaceStatus] = useState<'IDLE' | 'RACING' | 'FINISHED'>('IDLE');
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  const [raceStatus, setRaceStatus] = useState<'IDLE' | 'COUNTDOWN' | 'RACING' | 'FINISHED'>('IDLE');
+  const [countdownStep, setCountdownStep] = useState<3 | 2 | 1 | 'GO' | null>(null);
+  const [awaitingRotation, setAwaitingRotation] = useState<boolean>(false);
+  const portraitFallbackRef = useRef<boolean>(false);
+  const countdownTimersRef = useRef<number[]>([]);
+  const [viewportSize, setViewportSize] = useState<{ width: number; height: number }>(() =>
+    typeof window !== 'undefined'
+      ? { width: window.innerWidth, height: window.innerHeight }
+      : { width: 1280, height: 720 }
   );
+  const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.matchMedia?.('(pointer: coarse)').matches ||
+      'ontouchstart' in window ||
+      navigator.maxTouchPoints > 0
+    );
+  });
+  const isMobileViewport = viewportSize.width < 768;
+  const isMobileLandscape =
+    viewportSize.width > viewportSize.height &&
+    ((isTouchDevice && viewportSize.width <= 1024) || viewportSize.height <= 540);
+  const isMobileOrTouch = isTouchDevice || isMobileViewport || isMobileLandscape;
+  const isMobileOrTouchRef = useRef<boolean>(isMobileOrTouch);
+  useLayoutEffect(() => {
+    isMobileOrTouchRef.current = isMobileOrTouch;
+  }, [isMobileOrTouch]);
   const activeViewW = isMobileViewport ? 520 : CANVAS_W;
   const frameRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -295,9 +318,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const [graphicsTier, setGraphicsTier] = useState<GraphicsTier>(() => loadGraphicsTier());
 
   useEffect(() => {
-    const onResize = () => setIsMobileViewport(window.innerWidth < 768);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    const syncViewport = () => {
+      setViewportSize({ width: window.innerWidth, height: window.innerHeight });
+    };
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+    };
   }, []);
 
   useEffect(() => {
@@ -573,14 +602,6 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     []
   );
 
-  const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return (
-      window.matchMedia?.('(pointer: coarse)').matches ||
-      'ontouchstart' in window ||
-      navigator.maxTouchPoints > 0
-    );
-  });
   const [touchHalo, setTouchHalo] = useState<{ x: number; y: number } | null>(null);
   const [itemToast, setItemToast] = useState<MysteryItem | null>(null);
   const itemToastTimerRef = useRef<number | null>(null);
@@ -638,6 +659,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const unlockTimer = useRef<number | null>(null);
   const startedAt = useRef(0);
   const lastHudUpdate = useRef(0);
+  const clearCountdownTimers = useCallback(() => {
+    for (const id of countdownTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    countdownTimersRef.current = [];
+    setCountdownStep(null);
+    soundEngine.stopCountdownAudio();
+  }, []);
+
   const clearRaceTimers = useCallback(() => {
     for (const timer of [rouletteTimerRef, landedTimer, unlockTimer, impactTimerRef, itemToastTimerRef]) {
       if (timer.current !== null) window.clearTimeout(timer.current);
@@ -648,10 +678,17 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     touch.holdTimer = null;
     touch.active = false;
   }, []);
-  useEffect(() => clearRaceTimers, [clearRaceTimers]);
+  useEffect(() => {
+    return () => {
+      clearRaceTimers();
+      clearCountdownTimers();
+    };
+  }, [clearRaceTimers, clearCountdownTimers]);
 
   useEffect(() => {
-    if (raceStatus === 'FINISHED') {
+    clearCountdownTimers();
+    setAwaitingRotation(false);
+    if (raceStatus === 'FINISHED' || raceStatus === 'COUNTDOWN') {
       setRaceStatus('IDLE');
       setLastResult(null);
       setLastTrainingResult(null);
@@ -1035,8 +1072,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     [affinityActive, sugarRushActive]
   );
 
-  const startRace = useCallback(() => {
+  const launchRaceOrCountdown = useCallback(() => {
     clearRaceTimers();
+    clearCountdownTimers();
     setImpactToast(null);
     setUnlockedBanner(null);
     setRouletteLanded(false);
@@ -1216,7 +1254,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     setSignedDone(false);
     setHud({
       elapsedMs: 0,
-      remainingMs: RACE_DURATION_MS,
+      remainingMs: activeDurationMs,
       distanceM: 0,
       speedKmh: 0,
       nitro: 100,
@@ -1232,17 +1270,140 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     setSettleStatus(null);
     setSettleError(null);
     autoSettleTriggeredRef.current = false;
-    setRaceStatus('RACING');
-    canvasRef.current?.focus({ preventScroll: true });
-  }, [gecko, gameMode, pvpMatch, modifiers.speedMultiplier, publicKey, clearRaceTimers]);
 
-  // A new quote changes startRace, but only a new match should reset the track.
+    const shouldUseCountdown = gameMode === 'RACE' || Boolean(pvpMatch);
+    if (!shouldUseCountdown) {
+      startedAt.current = performance.now();
+      lastHudUpdate.current = 0;
+      setCountdownStep(null);
+      setRaceStatus('RACING');
+      canvasRef.current?.focus({ preventScroll: true });
+      return;
+    }
+
+    setRaceStatus('COUNTDOWN');
+    setCountdownStep(3);
+    soundEngine.playCountdownBeep(3);
+
+    const t2 = window.setTimeout(() => {
+      setCountdownStep(2);
+      soundEngine.playCountdownBeep(2);
+    }, 850);
+
+    const t1 = window.setTimeout(() => {
+      setCountdownStep(1);
+      soundEngine.playRacingWhistle();
+    }, 1700);
+
+    const tGo = window.setTimeout(() => {
+      setCountdownStep('GO');
+      soundEngine.playStartingGunshot();
+      startedAt.current = performance.now();
+      lastHudUpdate.current = 0;
+      setRaceStatus('RACING');
+      canvasRef.current?.focus({ preventScroll: true });
+    }, 2550);
+
+    const tClearGo = window.setTimeout(() => {
+      setCountdownStep(null);
+    }, 3100);
+
+    countdownTimersRef.current = [t2, t1, tGo, tClearGo];
+  }, [
+    gecko,
+    gameMode,
+    pvpMatch,
+    activeDurationMs,
+    modifiers.speedMultiplier,
+    publicKey,
+    clearRaceTimers,
+    clearCountdownTimers,
+  ]);
+
+  const startRace = useCallback(() => {
+    soundEngine.unlock();
+    clearCountdownTimers();
+
+    if (isTouchDevice || isMobileViewport) {
+      try {
+        const fsPromise = raceContainerRef.current?.requestFullscreen?.();
+        if (fsPromise && typeof fsPromise.catch === 'function') {
+          void fsPromise.catch(() => {});
+        }
+      } catch {
+        // Ignore fullscreen rejection on restricted WebViews
+      }
+      try {
+        const orientationApi = (
+          screen as Screen & { orientation?: { lock?: (orientation: string) => Promise<void> } }
+        )?.orientation;
+        const lockPromise = orientationApi?.lock?.('landscape');
+        if (lockPromise && typeof lockPromise.catch === 'function') {
+          void lockPromise.catch(() => {});
+        }
+      } catch {
+        // Ignore orientation lock rejection
+      }
+
+      const isCurrentlyPortrait =
+        typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+      if (isCurrentlyPortrait && !portraitFallbackRef.current) {
+        setAwaitingRotation(true);
+        return;
+      }
+    }
+
+    setAwaitingRotation(false);
+    launchRaceOrCountdown();
+  }, [clearCountdownTimers, isTouchDevice, isMobileViewport, launchRaceOrCountdown]);
+
+  useEffect(() => {
+    if (!awaitingRotation) return;
+    const checkLandscape = () => {
+      if (window.innerWidth > window.innerHeight) {
+        setAwaitingRotation(false);
+        launchRaceOrCountdown();
+      }
+    };
+    checkLandscape();
+    window.addEventListener('resize', checkLandscape);
+    window.addEventListener('orientationchange', checkLandscape);
+    return () => {
+      window.removeEventListener('resize', checkLandscape);
+      window.removeEventListener('orientationchange', checkLandscape);
+    };
+  }, [awaitingRotation, launchRaceOrCountdown]);
+
+  const handlePlayInPortrait = useCallback(() => {
+    soundEngine.unlock();
+    portraitFallbackRef.current = true;
+    setAwaitingRotation(false);
+    launchRaceOrCountdown();
+  }, [launchRaceOrCountdown]);
+
+  const handleCancelRotationGate = useCallback(() => {
+    setAwaitingRotation(false);
+    clearCountdownTimers();
+  }, [clearCountdownTimers]);
+
+  // A new quote changes launchRaceOrCountdown, but only a new match should reset the track.
   const startedMatch = useRef<typeof pvpMatch>(null);
   useEffect(() => {
     if (startedMatch.current === pvpMatch) return;
     startedMatch.current = pvpMatch;
-    if (pvpMatch) startRace();
-  }, [pvpMatch, startRace]);
+    if (pvpMatch) {
+      if (
+        isMobileOrTouchRef.current &&
+        typeof window !== 'undefined' &&
+        window.innerHeight > window.innerWidth &&
+        !portraitFallbackRef.current
+      ) {
+        setAwaitingRotation(true);
+      } else {
+        launchRaceOrCountdown();
+      }
+    }
+  }, [pvpMatch, launchRaceOrCountdown]);
 
   useEffect(() => {
     const session = pvpMatch?.peerSession;
@@ -2473,8 +2634,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       const elapsedSec = st.elapsedMs / 1000;
       const curT = tRef.current;
 
-      // 1. 3.5s Pixel-Art In-Canvas Visual Guide next to player
-      if (!isSpectator && elapsedSec < 3.5) {
+      // 1. 3.5s Pixel-Art In-Canvas Visual Guide next to player (desktop only)
+      if (!isSpectator && !isMobileOrTouchRef.current && raceStatus === 'RACING' && elapsedSec < 3.5) {
         const hintAlpha = elapsedSec > 2.8 ? Math.max(0, (3.5 - elapsedSec) / 0.7) : 1;
         ctx.save();
         ctx.globalAlpha = hintAlpha;
@@ -2591,22 +2752,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     raceStatus === 'RACING' &&
     hud.remainingMs <= 10_000;
 
-  const [shortLandscape, setShortLandscape] = useState(false);
-  useEffect(() => {
-    const media = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
-    const sync = () => setShortLandscape(media.matches);
-    sync();
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
-  const isMobileFocus = raceStatus === 'RACING' && (isMobileViewport || (isTouchDevice && shortLandscape));
+  const isActiveRun = raceStatus === 'RACING' || raceStatus === 'COUNTDOWN';
+  const isMobileFocus = isActiveRun && (isMobileViewport || isMobileLandscape);
 
-  const showTouchControls = raceStatus === 'RACING' && (isTouchDevice || isMobileViewport);
+  const showTouchControls = isActiveRun && !isSpectator && isMobileOrTouch;
   const buttonsMode = mobileControls === 'buttons';
   const laneInstruction = buttonsMode
     ? `▲ ${t.race.laneUp} / ▼ ${t.race.laneDown}`
     : t.controlsGuide.swipeTitle;
-  const compactStage = isMobileFocus && !isSpectator && !shortLandscape;
+  const compactStage = isMobileFocus && !isSpectator && !isMobileLandscape;
   const isExpanded = isFullscreen || isTheaterMode;
 
   useLayoutEffect(() => {
@@ -2630,7 +2784,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           const innerW = Math.max(320, frameRect.width - 2 * frame.clientLeft);
           const maxDesktopH = Math.min(window.innerHeight * 0.7, 640);
           const idealH = innerW / ratio;
-          const targetInnerH = Math.max(340, Math.min(idealH, maxDesktopH));
+          const minFrameH = isMobileLandscape
+            ? Math.min(260, Math.max(200, window.innerHeight - 110))
+            : 340;
+          const targetInnerH = Math.max(minFrameH, Math.min(idealH, maxDesktopH));
           const targetOuterH = `${Math.ceil(targetInnerH + 2 * frame.clientTop)}px`;
           if (frame.style.height !== targetOuterH) {
             frame.style.height = targetOuterH;
@@ -2660,7 +2817,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       observer.disconnect();
       window.removeEventListener('resize', resize);
     };
-  }, [activeViewW, isExpanded, isMobileFocus, isMobileViewport]);
+  }, [activeViewW, isExpanded, isMobileFocus, isMobileViewport, isMobileLandscape]);
 
   return (
     <>
@@ -2670,67 +2827,118 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         if (showTouchControls) event.preventDefault();
       }}
       data-compact-stage={compactStage || undefined}
+      data-mobile-landscape={isMobileLandscape || undefined}
       className={
         isTheaterMode || isMobileFocus || isFullscreen
-          ? 'h-dvh w-screen fixed inset-0 z-50 bg-[#090D16] flex flex-col px-2 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] overflow-hidden'
+          ? isMobileLandscape && isMobileFocus
+            ? 'h-dvh w-screen fixed inset-0 z-50 bg-[#090D16] flex flex-col pl-[max(6px,env(safe-area-inset-left))] pr-[max(6px,env(safe-area-inset-right))] pt-[max(4px,env(safe-area-inset-top))] pb-[max(4px,env(safe-area-inset-bottom))] overflow-hidden'
+            : 'h-dvh w-screen fixed inset-0 z-50 bg-[#090D16] flex flex-col pl-[max(8px,env(safe-area-inset-left))] pr-[max(8px,env(safe-area-inset-right))] pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] overflow-hidden'
           : 'pixel-box-green bg-[#0f172a] p-2 sm:p-3 flex flex-col'
       }
     >
-      {/* Compact Mobile Racing HUD (< 768px) */}
-      {raceStatus === 'RACING' && (
-        <div className="md:hidden flex items-center justify-between gap-1 px-2 py-1.5 bg-[#090d16] border border-slate-700 text-[10px] font-bold shrink-0">
-          {(gameMode === 'RACE' || pvpMatch) && !isSpectator && (
-            <span className="px-1.5 py-0.5 bg-amber-400/20 border border-amber-400 text-amber-300 shrink-0">
-              {hud.placement}°/{pvpMatch ? Math.max(2, pvpMatch.rules.participants?.length ?? 2) : 3}
+      {/* Slim Mobile Racing HUD (Portrait & Mobile Landscape during Countdown / Racing) */}
+      {isMobileFocus && (
+        <div
+          data-mobile-hud
+          style={{
+            paddingLeft: 'max(8px, env(safe-area-inset-left))',
+            paddingRight: 'max(8px, env(safe-area-inset-right))',
+          }}
+          className="flex items-center justify-between gap-1.5 py-1 mb-1 bg-[#090d16]/95 border border-slate-700 text-[10px] font-bold shrink-0"
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            {(gameMode === 'RACE' || pvpMatch) && !isSpectator && (
+              <span className="px-1.5 py-0.5 bg-amber-400/20 border border-amber-400 text-amber-300 shrink-0">
+                {hud.placement}°/{pvpMatch ? Math.max(2, pvpMatch.rules.participants?.length ?? 2) : 3}
+              </span>
+            )}
+            <span className="text-amber-300 shrink-0">
+              🦗 {hud.insectsCaught}
             </span>
-          )}
-          <span className="text-amber-300 shrink-0">
-            🦗 {hud.insectsCaught}
-          </span>
-          <span
-            className={`font-pixel text-[10px] px-1.5 py-0.5 border shrink-0 ${
-              lowTimeWarning
-                ? 'border-rose-500 bg-rose-500/20 text-rose-300 animate-pulse'
-                : 'border-[#9333ea] text-[#22c55e]'
-            }`}
-          >
-            ⏱ {gameMode === 'RACE' || pvpMatch ? formatClockMmSs(hud.remainingMs) : formatElapsedMmSs(hud.elapsedMs)}
-          </span>
-          <span className="text-cyan-400 shrink-0">
-            ⚡{nitroAllowed ? `${hud.nitro}%` : 'LOCK'}
-          </span>
-          <span className="truncate text-[#22c55e] max-w-[74px]">
-            📦 {rouletteLabel ? rouletteLabel : heldItem ? heldItem.shortLabel : '—'}
-          </span>
-          {gameMode === 'TRAINING' && !pvpMatch ? (
-            <button
-              type="button"
-              onClick={finishTrainingSession}
-              className="pixel-btn bg-amber-400 border border-amber-200 text-[#090d16] px-1.5 py-0.5 text-[9px] font-pixel flex items-center gap-1 shrink-0 cursor-pointer"
+            <span
+              className={`font-pixel text-[9px] px-1.5 py-0.5 border shrink-0 ${
+                lowTimeWarning
+                  ? 'border-rose-500 bg-rose-500/20 text-rose-300 animate-pulse'
+                  : 'border-[#9333ea] text-[#22c55e]'
+              }`}
             >
-              <Square className="h-2.5 w-2.5 fill-current" />
-              <span>FIN</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                if (pvpMatch && onExitPvp) onExitPvp();
-                else setRaceStatus('IDLE');
-              }}
-              className="px-1.5 py-0.5 border border-slate-600 text-slate-300 hover:text-white text-[10px] shrink-0 cursor-pointer"
-              title="Salir"
-            >
-              ✕
-            </button>
-          )}
+              ⏱ {gameMode === 'RACE' || pvpMatch ? formatClockMmSs(hud.remainingMs) : formatElapsedMmSs(hud.elapsedMs)}
+            </span>
+            {hud.hasShield && (
+              <span className="px-1 py-0.5 bg-[#22c55e]/20 border border-[#22c55e] text-[#22c55e] shrink-0">
+                🛡️
+              </span>
+            )}
+            {hud.magnetSec > 0 && (
+              <span className="px-1 py-0.5 bg-cyan-500/20 border border-cyan-400 text-cyan-300 shrink-0">
+                🧲{hud.magnetSec}s
+              </span>
+            )}
+            {hud.warpSec > 0 && (
+              <span className="px-1 py-0.5 bg-[#9333ea]/30 border border-purple-400 text-purple-200 shrink-0">
+                ⚡{hud.warpSec}s
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-cyan-400 shrink-0">
+              ⚡{nitroAllowed ? `${hud.nitro}%` : 'LOCK'}
+            </span>
+            {/* Integrated [?] active-item badge inside slim mobile HUD */}
+            {(() => {
+              const k = itemKindStyle(rouletteIcon && !heldItem ? null : heldItem);
+              const spinning = rouletteLabel !== null;
+              return (
+                <span
+                  data-mobile-item-badge
+                  style={{
+                    borderColor: spinning ? '#fbbf24' : k.color,
+                  }}
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 border bg-[#0f172a] max-w-[96px] truncate ${
+                    spinning ? 'text-amber-300 animate-pulse' : heldItem ? 'text-[#22c55e]' : 'text-slate-400'
+                  } ${rouletteLanded ? 'animate-bounce' : ''}`}
+                >
+                  <span className="shrink-0">
+                    {spinning ? rouletteIcon ?? '?' : heldItem ? heldItem.icon ?? '📦' : '[?]'}
+                  </span>
+                  <span className="truncate">
+                    {spinning ? rouletteLabel : heldItem ? heldItem.shortLabel : '—'}
+                  </span>
+                </span>
+              );
+            })()}
+            {gameMode === 'TRAINING' && !pvpMatch ? (
+              <button
+                type="button"
+                onClick={finishTrainingSession}
+                className="pixel-btn select-none no-touch-callout bg-amber-400 border border-amber-200 text-[#090d16] px-1.5 py-0.5 text-[9px] font-pixel flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <Square className="h-2.5 w-2.5 fill-current" />
+                <span>FIN</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  clearCountdownTimers();
+                  if (pvpMatch && onExitPvp) onExitPvp();
+                  else setRaceStatus('IDLE');
+                }}
+                className="select-none no-touch-callout px-1.5 py-0.5 border border-slate-600 text-slate-300 hover:text-white text-[10px] shrink-0 cursor-pointer"
+                title="Salir"
+              >
+                ✕
+              </button>
+            )}
+          </div>
         </div>
       )}
 
-      {/* Compact Single-Bar Top Race HUD */}
+      {/* Compact Single-Bar Top Race HUD (Desktop, or Mobile when IDLE/FINISHED) */}
       <div
         className={`${
-          raceStatus === 'RACING' ? 'hidden md:flex' : 'flex flex-wrap md:flex-nowrap'
+          isMobileFocus ? 'hidden' : 'flex flex-wrap md:flex-nowrap'
         } items-center justify-between gap-2 mb-1.5 px-2 py-1 bg-[#090d16]/80 border border-slate-800 shrink-0`}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -2857,7 +3065,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       {/* Progress, Nitro & CoinGecko Alpha Pod Slot */}
       <div
         className={`${
-          raceStatus === 'RACING' ? 'hidden md:grid' : 'grid'
+          isMobileFocus || (isMobileLandscape && !isExpanded) ? 'hidden' : 'grid'
         } grid-cols-1 sm:grid-cols-3 gap-2 mb-1.5 shrink-0`}
       >
         <div>
@@ -2898,7 +3106,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         <div>
           <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
-            <span>{nitroAllowed ? '[SHIFT] NITRO' : t.race.lockedNitro}</span>
+            <span>{nitroAllowed ? (isMobileOrTouch ? t.race.nitroBtn : '[SHIFT] NITRO') : t.race.lockedNitro}</span>
             <span className="text-cyan-400">{nitroAllowed ? `${hud.nitro}%` : 'LOCKED'}</span>
           </div>
           <div className="h-2 bg-[#090d16] border border-slate-700">
@@ -2925,7 +3133,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               )}
             </div>
           </div>
-          <span className="text-[9px] text-slate-400 shrink-0">[E]</span>
+          {!isMobileOrTouch && <span className="text-[9px] text-slate-400 shrink-0">[E]</span>}
         </div>
       </div>
 
@@ -2946,7 +3154,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           isExpanded || isMobileFocus || isMobileViewport ? 'flex-1 min-h-0' : 'flex-none'
         } w-full overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center`}
       >
-        <div className={raceStatus === 'RACING' ? 'absolute top-2 right-2 z-20 pointer-events-none flex flex-col items-center' : 'hidden'}>
+        {/* Desktop Floating [?] Roulette Box (hidden on mobile/touch where it is integrated into HUD & OBJETO button) */}
+        <div
+          data-desktop-roulette-box
+          className={
+            raceStatus === 'RACING' && !isMobileOrTouch
+              ? 'absolute top-2 right-2 z-20 pointer-events-none flex flex-col items-center'
+              : 'hidden'
+          }
+        >
           {(() => {
             const k = itemKindStyle(rouletteIcon && !heldItem ? null : heldItem);
             const spinning = rouletteLabel !== null;
@@ -2979,8 +3195,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           className="absolute max-w-full max-h-full object-contain block touch-none outline-none"
         />
 
-        {/* Touch-Hold Nitro Halo Indicator */}
-        {raceStatus === 'RACING' && !isSpectator && touchHalo && (
+        {/* Touch-Hold Nitro Halo Indicator (suppressed whenever touch controls are active so no duplicate circular NITRO blocks the road) */}
+        {raceStatus === 'RACING' && !isSpectator && !showTouchControls && touchHalo && (
           <div
             className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center"
             style={{ left: touchHalo.x, top: touchHalo.y }}
@@ -2994,22 +3210,34 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         {/* Minecraft-style Achievement Item Toast (Top-Right, First-Run / Settings Toggle, 3.5s) */}
         <div
-          className={`pointer-events-none absolute top-2 right-[68px] md:right-[84px] z-30 max-w-[250px] sm:max-w-[330px] transition-all duration-300 ease-out ${
+          className={`pointer-events-none absolute top-2 z-30 transition-all duration-300 ease-out ${
+            isMobileOrTouch
+              ? 'right-2 max-w-[205px]'
+              : 'right-[68px] md:right-[84px] max-w-[250px] sm:max-w-[330px]'
+          } ${
             showItemToasts && itemToast && !bulletTimeActive && raceStatus === 'RACING'
               ? 'translate-x-0 opacity-100'
               : 'translate-x-[120%] opacity-0'
           }`}
         >
           {showItemToasts && itemToast && (
-            <div className="bg-[#1E1E24] border-2 border-[#555555] ring-2 ring-[#FACC15] px-3 py-2 shadow-[4px_4px_0px_#020617] flex items-start gap-2.5 text-left">
-              <div className="w-10 h-10 shrink-0 bg-[#090d16] border-2 border-[#555555] flex items-center justify-center text-xl">
+            <div
+              className={`bg-[#1E1E24] border-2 border-[#555555] ring-2 ring-[#FACC15] shadow-[4px_4px_0px_#020617] flex items-start text-left ${
+                isMobileOrTouch ? 'px-2 py-1.5 gap-2' : 'px-3 py-2 gap-2.5'
+              }`}
+            >
+              <div
+                className={`shrink-0 bg-[#090d16] border-2 border-[#555555] flex items-center justify-center ${
+                  isMobileOrTouch ? 'w-7 h-7 text-base' : 'w-10 h-10 text-xl'
+                }`}
+              >
                 <span>{itemToast.icon ?? '📦'}</span>
               </div>
               <div className="min-w-0 flex-1">
-                <div className="font-pixel text-[9px] text-[#FACC15] tracking-wide mb-0.5">
+                <div className="font-pixel text-[8px] sm:text-[9px] text-[#FACC15] tracking-wide mb-0.5">
                   {t.itemToast.obtained}
                 </div>
-                <div className="text-xs font-bold text-white leading-tight truncate">
+                <div className="text-[11px] sm:text-xs font-bold text-white leading-tight truncate">
                   {itemToast.name}
                 </div>
                 <div className="text-[10px] text-slate-300 leading-snug mt-0.5 line-clamp-2">
@@ -3031,10 +3259,19 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           )}
         </div>
 
-        {/* Minecraft-style Damage / Impact Toast Overlay (Top-Right below roulette/item toast, zero layout shift) */}
+        {/* Minecraft-style Damage / Impact Toast Overlay (Top-Right, compact on mobile, zero layout shift) */}
         <div
-          className={`pointer-events-none absolute right-2 z-30 max-w-[235px] sm:max-w-[280px] transition-all duration-300 ease-out ${
-            showItemToasts && itemToast && !bulletTimeActive
+          data-impact-toast
+          className={`pointer-events-none absolute right-2 z-30 transition-all duration-300 ease-out ${
+            isMobileOrTouch
+              ? 'max-w-[190px] text-[10px]'
+              : 'max-w-[235px] sm:max-w-[280px]'
+          } ${
+            isMobileOrTouch
+              ? showItemToasts && itemToast && !bulletTimeActive
+                ? 'top-[86px]'
+                : 'top-2'
+              : showItemToasts && itemToast && !bulletTimeActive
               ? 'top-[108px] md:top-[116px]'
               : 'top-[68px] md:top-[80px]'
           } ${
@@ -3047,14 +3284,22 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             <div
               className={`bg-[#1E1E24] border-2 border-[#555555] ring-2 ${
                 impactToast.tone === 'hit' ? 'ring-rose-500' : 'ring-emerald-400'
-              } px-2.5 py-1.5 shadow-[4px_4px_0px_#020617] flex items-center gap-2 text-left`}
+              } ${
+                isMobileOrTouch ? 'px-2 py-1 gap-1.5' : 'px-2.5 py-1.5 gap-2'
+              } shadow-[4px_4px_0px_#020617] flex items-center text-left`}
             >
-              <div className="w-8 h-8 shrink-0 bg-[#090d16] border-2 border-[#555555] flex items-center justify-center text-base">
+              <div
+                className={`shrink-0 bg-[#090d16] border-2 border-[#555555] flex items-center justify-center ${
+                  isMobileOrTouch ? 'w-6 h-6 text-sm' : 'w-8 h-8 text-base'
+                }`}
+              >
                 <span>{impactToast.icon}</span>
               </div>
               <div className="min-w-0 flex-1">
                 <div
-                  className={`font-pixel text-[9px] tracking-wide leading-tight truncate ${
+                  className={`font-pixel ${
+                    isMobileOrTouch ? 'text-[8px]' : 'text-[9px]'
+                  } tracking-wide leading-tight truncate ${
                     impactToast.tone === 'hit' ? 'text-rose-400' : 'text-emerald-300'
                   }`}
                 >
@@ -3071,7 +3316,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         {/* In-Game Quick Instructions Overlay (First 3.5s of racing, smooth fade, non-blocking) */}
         {raceStatus === 'RACING' && !isSpectator && !bulletTimeActive && !itemToast && hud.elapsedMs < 3500 && (
           <div
-            className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-20 transition-opacity duration-500 w-[94%] md:w-max max-w-full"
+            className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 transition-opacity duration-500 w-[94%] md:w-max max-w-full ${
+              isMobileLandscape ? 'bottom-14' : 'bottom-2'
+            }`}
             style={{
               opacity:
                 hud.elapsedMs > 2700
@@ -3079,8 +3326,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                   : 1,
             }}
           >
-            <div className="bg-[#090d16]/90 border-2 border-[#22c55e]/80 px-3 py-2 shadow-[3px_3px_0px_#020617] text-center">
-              {isTouchDevice || isMobileViewport ? (
+            <div className="bg-[#090d16]/90 border-2 border-[#22c55e]/80 px-3 py-1.5 sm:py-2 shadow-[3px_3px_0px_#020617] text-center">
+              {isMobileOrTouch ? (
                 <div className="grid grid-cols-3 items-center gap-2 text-[10px] sm:text-[11px]">
                   <span className="font-bold text-[#22c55e]">
                     {laneInstruction}{' '}
@@ -3104,9 +3351,195 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           </div>
         )}
 
+        {/* Arcade 3, 2, 1, GO! Countdown Overlay (2D Race & PvP only) */}
+        {countdownStep !== null && (
+          <div
+            data-testid="race-countdown-overlay"
+            className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-[#090d16]/25"
+          >
+            <div
+              key={String(countdownStep)}
+              className={`animate-countdown-pop font-pixel text-center select-none px-6 py-4 border-4 bg-[#090d16]/85 shadow-[6px_6px_0px_#020617] ${
+                countdownStep === 'GO'
+                  ? 'text-4xl sm:text-6xl text-[#22c55e] border-[#22c55e]'
+                  : countdownStep === 1
+                  ? 'text-5xl sm:text-7xl text-rose-400 border-rose-400'
+                  : countdownStep === 2
+                  ? 'text-5xl sm:text-7xl text-orange-400 border-orange-400'
+                  : 'text-5xl sm:text-7xl text-amber-300 border-amber-300'
+              }`}
+              style={{
+                textShadow: '3px 3px 0px #020617',
+              }}
+            >
+              {countdownStep === 'GO' ? t.mobileFlow.countdownGo : String(countdownStep)}
+            </div>
+          </div>
+        )}
+
+        {/* Mobile Landscape Corner Thumb Controls (Ergonomic, low-profile, safe-area inset aware) */}
+        {isMobileLandscape && showTouchControls && (
+          <div
+            data-race-controls="landscape"
+            onContextMenu={event => event.preventDefault()}
+            style={{
+              paddingLeft: 'max(8px, env(safe-area-inset-left))',
+              paddingRight: 'max(8px, env(safe-area-inset-right))',
+              paddingBottom: 'max(6px, env(safe-area-inset-bottom))',
+            }}
+            className="race-touch pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-end justify-between gap-2"
+          >
+            {/* Bottom-Left Corner */}
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              {buttonsMode ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={raceStatus !== 'RACING'}
+                    onContextMenu={event => event.preventDefault()}
+                    onClick={() => moveLane(-1)}
+                    className="select-none no-touch-callout px-3.5 py-2 border-2 border-slate-400 bg-[#090d16]/85 text-slate-100 active:bg-slate-700 font-pixel text-[10px] shadow-[2px_2px_0px_#020617] disabled:opacity-50"
+                  >
+                    ▲ {t.race.laneUp}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={raceStatus !== 'RACING'}
+                    onContextMenu={event => event.preventDefault()}
+                    onClick={() => moveLane(1)}
+                    className="select-none no-touch-callout px-3.5 py-2 border-2 border-slate-400 bg-[#090d16]/85 text-slate-100 active:bg-slate-700 font-pixel text-[10px] shadow-[2px_2px_0px_#020617] disabled:opacity-50"
+                  >
+                    ▼ {t.race.laneDown}
+                  </button>
+                </>
+              ) : (
+                (() => {
+                  const k = itemKindStyle(rouletteIcon && !heldItem ? null : heldItem);
+                  const spinning = rouletteLabel !== null;
+                  return (
+                    <button
+                      type="button"
+                      disabled={raceStatus !== 'RACING' || !heldItem}
+                      onContextMenu={event => event.preventDefault()}
+                      onClick={activateHeldItem}
+                      style={{
+                        borderColor: spinning ? '#fbbf24' : heldItem ? k.color : '#64748b',
+                      }}
+                      className={`select-none no-touch-callout px-3.5 py-2 border-2 bg-[#090d16]/85 text-amber-200 active:bg-amber-900/80 font-pixel text-[10px] shadow-[2px_2px_0px_#020617] flex items-center gap-1.5 disabled:opacity-65 ${
+                        spinning ? 'animate-pulse' : ''
+                      } ${rouletteLanded ? 'animate-bounce' : ''}`}
+                    >
+                      <span className="text-sm leading-none">
+                        {spinning ? rouletteIcon ?? '?' : heldItem ? heldItem.icon ?? '📦' : '[?]'}
+                      </span>
+                      <span>{t.mobileFlow.objectBtn}</span>
+                    </button>
+                  );
+                })()
+              )}
+            </div>
+
+            {/* Bottom-Right Corner */}
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              {buttonsMode && (() => {
+                const k = itemKindStyle(rouletteIcon && !heldItem ? null : heldItem);
+                const spinning = rouletteLabel !== null;
+                return (
+                  <button
+                    type="button"
+                    disabled={raceStatus !== 'RACING' || !heldItem}
+                    onContextMenu={event => event.preventDefault()}
+                    onClick={activateHeldItem}
+                    style={{
+                      borderColor: spinning ? '#fbbf24' : heldItem ? k.color : '#64748b',
+                    }}
+                    className={`select-none no-touch-callout px-3 py-2 border-2 bg-[#090d16]/85 text-amber-200 active:bg-amber-900/80 font-pixel text-[10px] shadow-[2px_2px_0px_#020617] flex items-center gap-1.5 disabled:opacity-65 ${
+                      spinning ? 'animate-pulse' : ''
+                    } ${rouletteLanded ? 'animate-bounce' : ''}`}
+                  >
+                    <span className="text-sm leading-none">
+                      {spinning ? rouletteIcon ?? '?' : heldItem ? heldItem.icon ?? '📦' : '[?]'}
+                    </span>
+                    <span>{t.mobileFlow.objectBtn}</span>
+                  </button>
+                );
+              })()}
+              <button
+                type="button"
+                disabled={!nitroAllowed || raceStatus !== 'RACING'}
+                onContextMenu={event => event.preventDefault()}
+                onPointerDown={event => {
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  activateNitro(true);
+                }}
+                onPointerUp={() => activateNitro(false)}
+                onLostPointerCapture={() => activateNitro(false)}
+                onPointerCancel={() => activateNitro(false)}
+                className="select-none no-touch-callout px-4 py-2 border-2 border-cyan-400 bg-cyan-950/90 text-cyan-200 active:bg-cyan-800 font-pixel text-[10px] shadow-[2px_2px_0px_#020617] disabled:opacity-50"
+              >
+                ⚡ {t.race.nitroBtn} {hud.nitro}%
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Mobile Landscape Rotation Gate Overlay (Portrait touch/mobile before race/countdown starts) */}
+        {awaitingRotation && (
+          <div
+            data-testid="mobile-rotation-gate"
+            className="absolute inset-0 z-50 max-h-full bg-[#090d16]/95 flex flex-col overflow-y-auto p-3 text-center"
+          >
+            <div className="my-auto mx-auto flex flex-col items-center w-full max-w-sm py-2 relative">
+              <button
+                type="button"
+                onClick={handleCancelRotationGate}
+                aria-label="Close"
+                className="self-end mb-1 px-2 py-0.5 border border-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer"
+              >
+                ✕
+              </button>
+              <div className="mb-3 flex items-center justify-center w-16 h-16 border-2 border-[#22c55e]/60 bg-slate-900/90 shadow-[3px_3px_0px_#020617]">
+                <svg
+                  viewBox="0 0 36 36"
+                  fill="none"
+                  className="w-10 h-10 text-[#22c55e] animate-phone-rotate"
+                  aria-hidden="true"
+                >
+                  <rect
+                    x="10"
+                    y="4"
+                    width="16"
+                    height="28"
+                    rx="2"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    fill="#0f172a"
+                  />
+                  <line x1="15" y1="28" x2="21" y2="28" stroke="#facc15" strokeWidth="2" />
+                  <rect x="13" y="8" width="10" height="16" fill="#22c55e" fillOpacity="0.22" />
+                </svg>
+              </div>
+              <div className="font-pixel text-xs sm:text-sm text-[#22c55e] mb-2 leading-relaxed">
+                {t.mobileFlow.rotateTitle}
+              </div>
+              <p className="text-[11px] text-slate-300 mb-4 leading-relaxed">
+                {t.mobileFlow.rotateSubtitle}
+              </p>
+              <button
+                type="button"
+                data-testid="play-in-portrait-btn"
+                onClick={handlePlayInPortrait}
+                className="px-3 py-1.5 border border-slate-600 hover:border-slate-400 bg-slate-900/90 text-slate-300 hover:text-white text-[11px] font-mono underline cursor-pointer"
+              >
+                {t.mobileFlow.playInPortrait}
+              </button>
+            </div>
+          </div>
+        )}
+
         {bulletTimeActive && heldItem && (
-          <div className="absolute inset-0 z-40 overflow-y-auto bg-[#050811]/80 backdrop-blur-[1px] flex flex-col items-center justify-center p-3">
-            <div className="w-full max-w-lg border-2 border-[#06b6d4] bg-[#090d16]/95 p-3 shadow-[0_0_24px_rgba(6,182,212,0.35)]">
+          <div className="absolute inset-0 z-40 max-h-full overflow-y-auto bg-[#050811]/80 backdrop-blur-[1px] flex flex-col p-2 sm:p-3">
+            <div className="my-auto mx-auto w-full max-w-lg border-2 border-[#06b6d4] bg-[#090d16]/95 p-2.5 sm:p-3 shadow-[0_0_24px_rgba(6,182,212,0.35)]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-2 mb-2.5">
                 <div className="flex items-center gap-2">
                   <span className="text-base">🎯</span>
@@ -3133,9 +3566,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                     className="flex items-center justify-between gap-2 p-2 border-2 border-slate-700 hover:border-[#22c55e] bg-slate-900/90 hover:bg-emerald-950/40 text-left transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="px-1.5 py-0.5 text-[10px] font-black bg-[#06b6d4] text-[#090d16] shrink-0">
-                        [{idx + 1}]
-                      </span>
+                      {!isMobileOrTouch && (
+                        <span className="px-1.5 py-0.5 text-[10px] font-black bg-[#06b6d4] text-[#090d16] shrink-0">
+                          [{idx + 1}]
+                        </span>
+                      )}
                       <div className="min-w-0">
                         <p className="text-[11px] font-bold text-white truncate group-hover:text-[#22c55e]">
                           {rv.position}° • {rv.name}
@@ -3171,366 +3606,374 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           </div>
         )}
 
-        {raceStatus === 'IDLE' && !pvpMatch && (
-          <div className="absolute inset-0 bg-[#090d16]/85 flex flex-col items-center justify-center overflow-y-auto p-3 text-center">
-            <div className="flex items-center gap-1 bg-slate-900 p-1 border border-slate-700 mb-3">
-              <button
-                type="button"
-                onClick={() => onChangeGameMode('RACE')}
-                className={`px-3 py-1 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
-                  gameMode === 'RACE'
-                    ? 'bg-[#22c55e] text-[#090d16]'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Timer className="h-3.5 w-3.5" /> {t.race.titleRace}
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeGameMode('TRAINING')}
-                className={`px-3 py-1 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
-                  gameMode === 'TRAINING'
-                    ? 'bg-[#9333ea] text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <Dumbbell className="h-3.5 w-3.5" /> {t.race.titleTraining}
-              </button>
-            </div>
-
-            <div className="font-pixel text-sm sm:text-base text-[#22c55e] mb-1.5">
-              {t.race.ready} • {activeTrack.name.toUpperCase()}
-            </div>
-
-            {/* Pre-Race Quick Controls Card */}
-            <div className="mb-3 px-3 py-2 bg-slate-900/90 border border-slate-700 max-w-lg text-[11px]">
-              {isTouchDevice || isMobileViewport ? (
-                <div className="grid grid-cols-3 gap-1.5 text-center">
-                  <div>
-                    <div className="font-bold text-[#22c55e]">{laneInstruction}</div>
-                    <div className="text-[10px] text-slate-300">{t.controlsGuide.swipeDesc}</div>
-                  </div>
-                  <div>
-                    <div className="font-bold text-cyan-300">{t.controlsGuide.holdTitle}</div>
-                    <div className="text-[10px] text-slate-300">{t.controlsGuide.holdDesc}</div>
-                  </div>
-                  <div>
-                    <div className="font-bold text-amber-300">{t.controlsGuide.tapTitle}</div>
-                    <div className="text-[10px] text-slate-300">{t.controlsGuide.tapDesc}</div>
-                  </div>
-                </div>
-              ) : (
-                <div className="font-mono font-bold text-slate-200">
-                  {t.controlsGuide.desktopLine}
-                </div>
-              )}
-              {gameMode === 'TRAINING' && (
-                <div className="mt-1.5 pt-1.5 border-t border-slate-800 text-[10px] text-slate-300">
-                  <strong className="text-cyan-300">{STAT_LABELS[activeTrack.primaryStat]}</strong> +{' '}
-                  <strong className="text-cyan-300">{STAT_LABELS[activeTrack.secondaryStat]}</strong>
-                  {affinityActive && (
-                    <span className="text-[#22c55e] font-bold ml-1.5">
-                      • XP x2 Affinity!
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 mb-3 bg-slate-900/90 border border-slate-700 px-2 py-1">
-              <span className="text-[10px] font-mono text-slate-400 mr-1">
-                {t.graphics.label}:
-              </span>
-              {(['16bit', '32bit', '64bit'] as GraphicsTier[]).map((tier) => (
+        {raceStatus === 'IDLE' && !pvpMatch && !awaitingRotation && (
+          <div className="absolute inset-0 max-h-full bg-[#090d16]/85 flex flex-col overflow-y-auto p-2 sm:p-3 text-center">
+            <div className="my-auto mx-auto flex flex-col items-center w-full max-w-lg py-1">
+              <div className="flex items-center gap-1 bg-slate-900 p-1 border border-slate-700 mb-2 sm:mb-3">
                 <button
-                  key={tier}
                   type="button"
-                  onClick={() => handleSelectGraphicsTier(tier)}
-                  className={`px-2 py-0.5 font-pixel text-[9px] border cursor-pointer transition-colors ${
-                    graphicsTier === tier
-                      ? 'bg-[#22c55e] border-emerald-300 text-[#090d16]'
-                      : 'bg-[#090d16] border-slate-700 text-slate-300 hover:border-slate-500 hover:text-white'
+                  onClick={() => onChangeGameMode('RACE')}
+                  className={`px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
+                    gameMode === 'RACE'
+                      ? 'bg-[#22c55e] text-[#090d16]'
+                      : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  {GRAPHICS_PRESETS[tier].label}
+                  <Timer className="h-3.5 w-3.5" /> {t.race.titleRace}
                 </button>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  onClick={() => onChangeGameMode('TRAINING')}
+                  className={`px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
+                    gameMode === 'TRAINING'
+                      ? 'bg-[#9333ea] text-white'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Dumbbell className="h-3.5 w-3.5" /> {t.race.titleTraining}
+                </button>
+              </div>
 
-            <button
-              type="button"
-              onClick={startRace}
-              className={`pixel-btn border-2 px-6 py-3 font-pixel text-xs flex items-center gap-2 cursor-pointer ${
-                gameMode === 'RACE'
-                  ? 'bg-[#22c55e] border-emerald-300 text-[#090d16] hover:bg-emerald-400'
-                  : 'bg-[#9333ea] border-purple-300 text-white hover:bg-purple-600'
-              }`}
-            >
-              <Play className="h-4 w-4 fill-current" />
-              <span>
-                {gameMode === 'RACE' ? t.race.startRace : t.race.startTraining}
-              </span>
-            </button>
+              <div className="font-pixel text-xs sm:text-base text-[#22c55e] mb-1.5">
+                {t.race.ready} • {activeTrack.name.toUpperCase()}
+              </div>
+
+              {/* Pre-Race Quick Controls Card */}
+              <div className="mb-2 sm:mb-3 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-900/90 border border-slate-700 w-full max-w-lg text-[10px] sm:text-[11px]">
+                {isMobileOrTouch ? (
+                  <div className="grid grid-cols-3 gap-1.5 text-center">
+                    <div>
+                      <div className="font-bold text-[#22c55e]">{laneInstruction}</div>
+                      <div className="text-[10px] text-slate-300">{t.controlsGuide.swipeDesc}</div>
+                    </div>
+                    <div>
+                      <div className="font-bold text-cyan-300">{t.controlsGuide.holdTitle}</div>
+                      <div className="text-[10px] text-slate-300">{t.controlsGuide.holdDesc}</div>
+                    </div>
+                    <div>
+                      <div className="font-bold text-amber-300">{t.controlsGuide.tapTitle}</div>
+                      <div className="text-[10px] text-slate-300">{t.controlsGuide.tapDesc}</div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="font-mono font-bold text-slate-200">
+                    {t.controlsGuide.desktopLine}
+                  </div>
+                )}
+                {gameMode === 'TRAINING' && (
+                  <div className="mt-1 pt-1 border-t border-slate-800 text-[10px] text-slate-300">
+                    <strong className="text-cyan-300">{STAT_LABELS[activeTrack.primaryStat]}</strong> +{' '}
+                    <strong className="text-cyan-300">{STAT_LABELS[activeTrack.secondaryStat]}</strong>
+                    {affinityActive && (
+                      <span className="text-[#22c55e] font-bold ml-1.5">
+                        • XP x2 Affinity!
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 mb-2 sm:mb-3 bg-slate-900/90 border border-slate-700 px-2 py-1">
+                <span className="text-[10px] font-mono text-slate-400 mr-1">
+                  {t.graphics.label}:
+                </span>
+                {(['16bit', '32bit', '64bit'] as GraphicsTier[]).map((tier) => (
+                  <button
+                    key={tier}
+                    type="button"
+                    onClick={() => handleSelectGraphicsTier(tier)}
+                    className={`px-2 py-0.5 font-pixel text-[9px] border cursor-pointer transition-colors ${
+                      graphicsTier === tier
+                        ? 'bg-[#22c55e] border-emerald-300 text-[#090d16]'
+                        : 'bg-[#090d16] border-slate-700 text-slate-300 hover:border-slate-500 hover:text-white'
+                    }`}
+                  >
+                    {GRAPHICS_PRESETS[tier].label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={startRace}
+                className={`pixel-btn border-2 px-5 sm:px-6 py-2 sm:py-3 font-pixel text-[11px] sm:text-xs flex items-center gap-2 cursor-pointer ${
+                  gameMode === 'RACE'
+                    ? 'bg-[#22c55e] border-emerald-300 text-[#090d16] hover:bg-emerald-400'
+                    : 'bg-[#9333ea] border-purple-300 text-white hover:bg-purple-600'
+                }`}
+              >
+                <Play className="h-4 w-4 fill-current" />
+                <span>
+                  {gameMode === 'RACE' ? t.race.startRace : t.race.startTraining}
+                </span>
+              </button>
+            </div>
           </div>
         )}
 
         {/* PvP 1v1 Result Overlay */}
-        {raceStatus === 'FINISHED' && pvpMatch && lastResult && (
-          <div className="absolute inset-0 bg-[#090d16]/95 flex flex-col items-center justify-center overflow-y-auto p-3 text-center overflow-y-auto">
-            <div className="flex items-center gap-2 font-pixel text-sm sm:text-base text-[#22c55e] mb-2">
-              <Swords className="h-5 w-5 text-amber-400" />
-              <span>
-                {lastResult.score >= pvpRivalScore.score
-                  ? t.race.pvpWon
-                  : t.race.pvpLost}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 my-2 text-xs bg-slate-900/90 border border-slate-700 px-4 py-2.5">
-              <div>
-                <div className="text-slate-400 text-[10px]">{t.race.you} ({lastResult.distanceM}m)</div>
-                <div className="font-bold text-[#22c55e]">{lastResult.score} PTS</div>
+        {raceStatus === 'FINISHED' && pvpMatch && lastResult && !awaitingRotation && (
+          <div className="absolute inset-0 max-h-full bg-[#090d16]/95 flex flex-col overflow-y-auto p-2 sm:p-3 text-center">
+            <div className="my-auto mx-auto flex flex-col items-center w-full max-w-lg py-1">
+              <div className="flex items-center gap-2 font-pixel text-xs sm:text-base text-[#22c55e] mb-1.5 sm:mb-2">
+                <Swords className="h-4 w-4 sm:h-5 sm:w-5 text-amber-400" />
+                <span>
+                  {lastResult.score >= pvpRivalScore.score
+                    ? t.race.pvpWon
+                    : t.race.pvpLost}
+                </span>
               </div>
-              <div>
-                <div className="text-slate-400 text-[10px]">{t.race.rival} ({pvpRivalScore.distanceM}m)</div>
-                <div className="font-bold text-purple-300">{pvpRivalScore.score} PTS</div>
-              </div>
-            </div>
 
-            <div className="text-[10px] text-slate-400 mb-2">
-              {t.race.signatures} · Host {pvpMatch.rules.hostSignature ? '✅' : '—'} • {t.race.rival}{' '}
-              {pvpMatch.rules.guestSignature ? '✅' : '—'}
-            </div>
-
-            {isPracticePvp ? (
-              <div className="mb-2 px-3 py-2 border border-slate-600 bg-slate-900/90 text-[11px] text-slate-300">
-                🤖 <strong>{t.race.practiceModeTitle}</strong> — {t.race.practiceModeDesc}
-              </div>
-            ) : (
-              pvpMatch.rules.wagerMode === 'wager' &&
-              (pvpMatch.rules.wagerToken || pvpMatch.rules.wagerTokenMint) && (
-                <div className="mb-2 px-3 py-2 border border-amber-400/50 bg-amber-400/10 text-[11px] text-amber-200 space-y-1">
-                  <div>
-                    {t.race.wager}{' '}
-                    <strong>
-                      {pvpMatch.rules.wagerAmount}{' '}
-                      {pvpMatch.rules.wagerTokenSymbol ||
-                        pvpMatch.rules.wagerToken?.symbol ||
-                        'SOL'}
-                    </strong>{' '}
-                    <span className="text-[10px] text-slate-300">
-                      (95% {t.race.winner} / 5% Treasury)
-                    </span>
-                  </div>
-                  {settleStatus && (
-                    <div className="text-cyan-300 font-bold text-[10px] animate-pulse">
-                      ⏳ {settleStatus}
-                    </div>
-                  )}
-                  {settledTxSig && (
-                    <div className="text-[#22c55e] space-y-0.5 text-[10px]">
-                      <div>
-                        ✅ {t.race.paid} 95% / 5%{' '}
-                        {settledAmounts
-                          ? `${settledAmounts.winnerAmount.toFixed(4)} ${t.race.winner} + ${settledAmounts.feeAmount.toFixed(4)} fee`
-                          : `${settledTxSig.slice(0, 10)}...`}
-                      </div>
-                      <div className="flex flex-wrap items-center justify-center gap-3">
-                        <a
-                          href={`https://solscan.io/tx/${settledTxSig}${
-                            network === 'devnet' ? '?cluster=devnet' : ''
-                          }`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="underline text-cyan-300 hover:text-cyan-200"
-                        >
-                          TX 95% (Solscan) ↗
-                        </a>
-                        <a
-                          href={`https://solscan.io/account/${TREASURY_WALLET}${
-                            network === 'devnet' ? '?cluster=devnet' : ''
-                          }`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="underline text-amber-300 hover:text-amber-200"
-                        >
-                          Treasury 5% (Solscan) ↗
-                        </a>
-                      </div>
-                    </div>
-                  )}
-                  {settleError && (
-                    <div className="text-rose-400 font-bold mt-0.5">{settleError}</div>
-                  )}
+              <div className="grid grid-cols-2 gap-3 my-1.5 sm:my-2 text-xs bg-slate-900/90 border border-slate-700 px-4 py-2">
+                <div>
+                  <div className="text-slate-400 text-[10px]">{t.race.you} ({lastResult.distanceM}m)</div>
+                  <div className="font-bold text-[#22c55e]">{lastResult.score} PTS</div>
                 </div>
-              )
-            )}
+                <div>
+                  <div className="text-slate-400 text-[10px]">{t.race.rival} ({pvpRivalScore.distanceM}m)</div>
+                  <div className="font-bold text-purple-300">{pvpRivalScore.score} PTS</div>
+                </div>
+              </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
-              {!isPracticePvp &&
+              <div className="text-[10px] text-slate-400 mb-1.5 sm:mb-2">
+                {t.race.signatures} · Host {pvpMatch.rules.hostSignature ? '✅' : '—'} • {t.race.rival}{' '}
+                {pvpMatch.rules.guestSignature ? '✅' : '—'}
+              </div>
+
+              {isPracticePvp ? (
+                <div className="mb-1.5 sm:mb-2 px-3 py-1.5 border border-slate-600 bg-slate-900/90 text-[11px] text-slate-300">
+                  🤖 <strong>{t.race.practiceModeTitle}</strong> — {t.race.practiceModeDesc}
+                </div>
+              ) : (
                 pvpMatch.rules.wagerMode === 'wager' &&
-                (pvpMatch.rules.wagerToken || pvpMatch.rules.wagerTokenMint) &&
-                lastResult.score < pvpRivalScore.score &&
-                !settledTxSig && (
-                  <button
-                    type="button"
-                    disabled={settlingTx}
-                    onClick={() => void handleSettleWager()}
-                    className={`pixel-btn border-2 px-4 py-2 font-pixel text-[10px] flex items-center gap-1.5 cursor-pointer ${
-                      settleError
-                        ? 'bg-rose-500 border-rose-300 text-white'
-                        : 'bg-amber-400 border-amber-200 text-[#090d16]'
-                    }`}
-                  >
-                    <Coins className="h-3.5 w-3.5" />
-                    <span>
-                      {settlingTx
-                        ? settleStatus || t.race.signing
-                        : settleError
-                        ? t.race.retryPayment
-                        : `${t.race.payWager} (${pvpMatch.rules.wagerAmount} ${
-                            pvpMatch.rules.wagerTokenSymbol ||
-                            pvpMatch.rules.wagerToken?.symbol ||
-                            'SOL'
-                          })`}
-                    </span>
-                  </button>
-                )}
-
-              <button
-                type="button"
-                onClick={onExitPvp}
-                className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-5 py-2 font-pixel text-[11px] cursor-pointer"
-              >
-                {t.race.exitPvp}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {raceStatus === 'FINISHED' && !pvpMatch && gameMode === 'RACE' && lastResult && (
-          <div className="absolute inset-0 bg-[#090d16]/90 flex flex-col items-center justify-center overflow-y-auto p-3 text-center">
-            <div className="flex items-center gap-2 font-pixel text-sm sm:text-base text-[#22c55e] mb-2">
-              <Trophy className="h-5 w-5 text-amber-400" />
-              <span>{t.race.finishTitle} · {t.race.place} {lastResult.placement ?? 1}/3</span>
-            </div>
-            <div className="grid grid-cols-3 gap-4 my-2 text-xs bg-slate-900/90 border border-slate-700 px-5 py-3">
-              <div>
-                <div className="text-slate-400 text-[10px]">{t.leaderboard.distance}</div>
-                <div className="font-bold text-white">{lastResult.distanceM} m</div>
-              </div>
-              <div>
-                <div className="text-slate-400 text-[10px]">{t.race.maxSpeed}</div>
-                <div className="font-bold text-cyan-400">{lastResult.maxSpeedKmh} km/h</div>
-              </div>
-              <div>
-                <div className="text-slate-400 text-[10px]">{t.leaderboard.score}</div>
-                <div className="font-bold text-[#22c55e]">{lastResult.score}</div>
-              </div>
-            </div>
-            <div className="text-xs text-emerald-300 font-bold mt-1">
-              🪲 {hud.insectsCaught} {t.finishBridge.insectsEarned}
-              {(lastResult.tokenChangePct ?? 0) >= 0 && (
-                <span className="ml-3 text-pink-300">🍬 +{raceCandies(lastResult.tokenChangePct)} {t.howToPlay.candiesName}</span>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
-              {onOpenGarage && (
-                <button type="button" onClick={onOpenGarage} className="pixel-btn bg-slate-900 border border-slate-600 text-slate-200 px-3 py-2 text-[10px] cursor-pointer">
-                  {t.finishBridge.goToGarage}
-                </button>
-              )}
-              {onOpenRanking && (
-                <button type="button" onClick={onOpenRanking} className="pixel-btn bg-slate-900 border border-slate-600 text-slate-200 px-3 py-2 text-[10px] cursor-pointer">
-                  {t.finishBridge.viewRanking}
-                </button>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
-              {connected && signMessage && (
-                <button
-                  type="button"
-                  onClick={() => void handleSignRecord()}
-                  disabled={signing || signedDone}
-                  className={`pixel-btn px-4 py-2.5 font-pixel text-[11px] border-2 flex items-center gap-2 cursor-pointer ${
-                    signedDone
-                      ? 'bg-[#22c55e]/20 border-[#22c55e] text-[#22c55e] cursor-default'
-                      : 'bg-[#22c55e] border-emerald-300 text-[#090d16] hover:bg-emerald-400'
-                  }`}
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  <span>
-                    {signedDone
-                      ? t.race.recordVerified
-                      : signing
-                      ? t.race.signing
-                      : t.race.signRecord}
-                  </span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={startRace}
-                className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-5 py-2.5 font-pixel text-xs flex items-center gap-2 hover:bg-purple-600 cursor-pointer"
-              >
-                <RotateCcw className="h-4 w-4" /> {t.race.runAgain}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {raceStatus === 'FINISHED' && !pvpMatch && gameMode === 'TRAINING' && lastTrainingResult && (
-          <div className="absolute inset-0 bg-[#090d16]/90 flex flex-col items-center justify-center overflow-y-auto p-3 text-center">
-            <div className="flex items-center gap-2 font-pixel text-sm sm:text-base text-[#22c55e] mb-2">
-              <Sparkles className="h-5 w-5 text-amber-400" />
-              <span>{t.race.trainingDone}</span>
-            </div>
-            <div className="text-xs text-slate-300 mb-2">
-              {gecko.name} · <strong className="text-[#22c55e]">LV.{lastTrainingResult.newLevel}</strong> •{' '}
-              +{lastTrainingResult.xpGained} XP{' '}
-              {lastTrainingResult.hasAffinityBonus && (
-                <span className="text-amber-300 font-bold">(XP x2 Affinity!)</span>
-              )}
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 my-2 text-xs bg-slate-900/90 border border-slate-700 px-4 py-2.5">
-              {(['topSpeed', 'nitroRegen', 'handling', 'itemLuck'] as TrainableStatKey[]).map(
-                (key) => (
-                  <div key={key}>
-                    <div className="text-slate-400 text-[10px]">{STAT_LABELS[key]}</div>
-                    <div
-                      className={`font-bold ${
-                        lastTrainingResult.statGains[key] > 0
-                          ? 'text-[#22c55e]'
-                          : 'text-slate-500'
-                      }`}
-                    >
-                      +{lastTrainingResult.statGains[key]}
+                (pvpMatch.rules.wagerToken || pvpMatch.rules.wagerTokenMint) && (
+                  <div className="mb-1.5 sm:mb-2 px-3 py-1.5 border border-amber-400/50 bg-amber-400/10 text-[11px] text-amber-200 space-y-1">
+                    <div>
+                      {t.race.wager}{' '}
+                      <strong>
+                        {pvpMatch.rules.wagerAmount}{' '}
+                        {pvpMatch.rules.wagerTokenSymbol ||
+                          pvpMatch.rules.wagerToken?.symbol ||
+                          'SOL'}
+                      </strong>{' '}
+                      <span className="text-[10px] text-slate-300">
+                        (95% {t.race.winner} / 5% Treasury)
+                      </span>
                     </div>
+                    {settleStatus && (
+                      <div className="text-cyan-300 font-bold text-[10px] animate-pulse">
+                        ⏳ {settleStatus}
+                      </div>
+                    )}
+                    {settledTxSig && (
+                      <div className="text-[#22c55e] space-y-0.5 text-[10px]">
+                        <div>
+                          ✅ {t.race.paid} 95% / 5%{' '}
+                          {settledAmounts
+                            ? `${settledAmounts.winnerAmount.toFixed(4)} ${t.race.winner} + ${settledAmounts.feeAmount.toFixed(4)} fee`
+                            : `${settledTxSig.slice(0, 10)}...`}
+                        </div>
+                        <div className="flex flex-wrap items-center justify-center gap-3">
+                          <a
+                            href={`https://solscan.io/tx/${settledTxSig}${
+                              network === 'devnet' ? '?cluster=devnet' : ''
+                            }`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="underline text-cyan-300 hover:text-cyan-200"
+                          >
+                            TX 95% (Solscan) ↗
+                          </a>
+                          <a
+                            href={`https://solscan.io/account/${TREASURY_WALLET}${
+                              network === 'devnet' ? '?cluster=devnet' : ''
+                            }`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="underline text-amber-300 hover:text-amber-200"
+                          >
+                            Treasury 5% (Solscan) ↗
+                          </a>
+                        </div>
+                      </div>
+                    )}
+                    {settleError && (
+                      <div className="text-rose-400 font-bold mt-0.5">{settleError}</div>
+                    )}
                   </div>
                 )
               )}
+
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
+                {!isPracticePvp &&
+                  pvpMatch.rules.wagerMode === 'wager' &&
+                  (pvpMatch.rules.wagerToken || pvpMatch.rules.wagerTokenMint) &&
+                  lastResult.score < pvpRivalScore.score &&
+                  !settledTxSig && (
+                    <button
+                      type="button"
+                      disabled={settlingTx}
+                      onClick={() => void handleSettleWager()}
+                      className={`pixel-btn border-2 px-4 py-2 font-pixel text-[10px] flex items-center gap-1.5 cursor-pointer ${
+                        settleError
+                          ? 'bg-rose-500 border-rose-300 text-white'
+                          : 'bg-amber-400 border-amber-200 text-[#090d16]'
+                      }`}
+                    >
+                      <Coins className="h-3.5 w-3.5" />
+                      <span>
+                        {settlingTx
+                          ? settleStatus || t.race.signing
+                          : settleError
+                          ? t.race.retryPayment
+                          : `${t.race.payWager} (${pvpMatch.rules.wagerAmount} ${
+                              pvpMatch.rules.wagerTokenSymbol ||
+                              pvpMatch.rules.wagerToken?.symbol ||
+                              'SOL'
+                            })`}
+                      </span>
+                    </button>
+                  )}
+
+                <button
+                  type="button"
+                  onClick={onExitPvp}
+                  className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-5 py-2 font-pixel text-[11px] cursor-pointer"
+                >
+                  {t.race.exitPvp}
+                </button>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
-              <button
-                type="button"
-                onClick={startRace}
-                className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-4 py-2 font-pixel text-[11px] flex items-center gap-2 hover:bg-purple-600 cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" /> {t.race.trainAgain}
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeGameMode('RACE')}
-                className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-4 py-2 font-pixel text-[11px] flex items-center gap-2 hover:bg-emerald-400 cursor-pointer"
-              >
-                <Timer className="h-3.5 w-3.5" /> {t.race.raceNow} (1:00)
-              </button>
+          </div>
+        )}
+
+        {raceStatus === 'FINISHED' && !pvpMatch && gameMode === 'RACE' && lastResult && !awaitingRotation && (
+          <div className="absolute inset-0 max-h-full bg-[#090d16]/90 flex flex-col overflow-y-auto p-2 sm:p-3 text-center">
+            <div className="my-auto mx-auto flex flex-col items-center w-full max-w-lg py-1">
+              <div className="flex items-center gap-2 font-pixel text-xs sm:text-base text-[#22c55e] mb-1.5 sm:mb-2">
+                <Trophy className="h-4 w-4 sm:h-5 sm:w-5 text-amber-400" />
+                <span>{t.race.finishTitle} · {t.race.place} {lastResult.placement ?? 1}/3</span>
+              </div>
+              <div className="grid grid-cols-3 gap-3 sm:gap-4 my-1.5 sm:my-2 text-xs bg-slate-900/90 border border-slate-700 px-4 sm:px-5 py-2 sm:py-3">
+                <div>
+                  <div className="text-slate-400 text-[10px]">{t.leaderboard.distance}</div>
+                  <div className="font-bold text-white">{lastResult.distanceM} m</div>
+                </div>
+                <div>
+                  <div className="text-slate-400 text-[10px]">{t.race.maxSpeed}</div>
+                  <div className="font-bold text-cyan-400">{lastResult.maxSpeedKmh} km/h</div>
+                </div>
+                <div>
+                  <div className="text-slate-400 text-[10px]">{t.leaderboard.score}</div>
+                  <div className="font-bold text-[#22c55e]">{lastResult.score}</div>
+                </div>
+              </div>
+              <div className="text-xs text-emerald-300 font-bold mt-1">
+                🪲 {hud.insectsCaught} {t.finishBridge.insectsEarned}
+                {(lastResult.tokenChangePct ?? 0) >= 0 && (
+                  <span className="ml-3 text-pink-300">🍬 +{raceCandies(lastResult.tokenChangePct)} {t.howToPlay.candiesName}</span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-1.5 sm:mt-2">
+                {onOpenGarage && (
+                  <button type="button" onClick={onOpenGarage} className="pixel-btn bg-slate-900 border border-slate-600 text-slate-200 px-3 py-1.5 sm:py-2 text-[10px] cursor-pointer">
+                    {t.finishBridge.goToGarage}
+                  </button>
+                )}
+                {onOpenRanking && (
+                  <button type="button" onClick={onOpenRanking} className="pixel-btn bg-slate-900 border border-slate-600 text-slate-200 px-3 py-1.5 sm:py-2 text-[10px] cursor-pointer">
+                    {t.finishBridge.viewRanking}
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-1.5 sm:mt-2">
+                {connected && signMessage && (
+                  <button
+                    type="button"
+                    onClick={() => void handleSignRecord()}
+                    disabled={signing || signedDone}
+                    className={`pixel-btn px-3.5 sm:px-4 py-2 sm:py-2.5 font-pixel text-[10px] sm:text-[11px] border-2 flex items-center gap-2 cursor-pointer ${
+                      signedDone
+                        ? 'bg-[#22c55e]/20 border-[#22c55e] text-[#22c55e] cursor-default'
+                        : 'bg-[#22c55e] border-emerald-300 text-[#090d16] hover:bg-emerald-400'
+                    }`}
+                  >
+                    <ShieldCheck className="h-4 w-4" />
+                    <span>
+                      {signedDone
+                        ? t.race.recordVerified
+                        : signing
+                        ? t.race.signing
+                        : t.race.signRecord}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={startRace}
+                  className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-4 sm:px-5 py-2 sm:py-2.5 font-pixel text-[11px] sm:text-xs flex items-center gap-2 hover:bg-purple-600 cursor-pointer"
+                >
+                  <RotateCcw className="h-4 w-4" /> {t.race.runAgain}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {raceStatus === 'FINISHED' && !pvpMatch && gameMode === 'TRAINING' && lastTrainingResult && !awaitingRotation && (
+          <div className="absolute inset-0 max-h-full bg-[#090d16]/90 flex flex-col overflow-y-auto p-2 sm:p-3 text-center">
+            <div className="my-auto mx-auto flex flex-col items-center w-full max-w-lg py-1">
+              <div className="flex items-center gap-2 font-pixel text-xs sm:text-base text-[#22c55e] mb-1.5 sm:mb-2">
+                <Sparkles className="h-4 w-4 sm:h-5 sm:w-5 text-amber-400" />
+                <span>{t.race.trainingDone}</span>
+              </div>
+              <div className="text-xs text-slate-300 mb-1.5 sm:mb-2">
+                {gecko.name} · <strong className="text-[#22c55e]">LV.{lastTrainingResult.newLevel}</strong> •{' '}
+                +{lastTrainingResult.xpGained} XP{' '}
+                {lastTrainingResult.hasAffinityBonus && (
+                  <span className="text-amber-300 font-bold">(XP x2 Affinity!)</span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 my-1.5 sm:my-2 text-xs bg-slate-900/90 border border-slate-700 px-4 py-2">
+                {(['topSpeed', 'nitroRegen', 'handling', 'itemLuck'] as TrainableStatKey[]).map(
+                  (key) => (
+                    <div key={key}>
+                      <div className="text-slate-400 text-[10px]">{STAT_LABELS[key]}</div>
+                      <div
+                        className={`font-bold ${
+                          lastTrainingResult.statGains[key] > 0
+                            ? 'text-[#22c55e]'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        +{lastTrainingResult.statGains[key]}
+                      </div>
+                    </div>
+                  )
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-1.5 sm:mt-2">
+                <button
+                  type="button"
+                  onClick={startRace}
+                  className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-4 py-2 font-pixel text-[10px] sm:text-[11px] flex items-center gap-2 hover:bg-purple-600 cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> {t.race.trainAgain}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeGameMode('RACE')}
+                  className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-4 py-2 font-pixel text-[10px] sm:text-[11px] flex items-center gap-2 hover:bg-emerald-400 cursor-pointer"
+                >
+                  <Timer className="h-3.5 w-3.5" /> {t.race.raceNow} (1:00)
+                </button>
+              </div>
             </div>
           </div>
         )}
       </div>
 
-      {/* Spectator Mode Live Standings OR Touch Controls */}
+      {/* Spectator Mode Live Standings OR Portrait Touch Controls / Desktop Shortcut Bar */}
       {isSpectator ? (
         <div className="mt-3 p-3 border-2 border-cyan-400 bg-[#090d16] space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3558,37 +4001,72 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </div>
       ) : (
         <>
-          {showTouchControls && (
+          {showTouchControls && !isMobileLandscape && (
             <div
-              data-race-controls
+              data-race-controls="portrait"
               onContextMenu={event => event.preventDefault()}
-              className={`race-touch grid grid-cols-2 gap-2 mt-2 shrink-0 text-sm font-bold ${buttonsMode ? 'landscape:grid-cols-4' : ''}`}
+              style={{
+                paddingLeft: 'env(safe-area-inset-left)',
+                paddingRight: 'env(safe-area-inset-right)',
+                paddingBottom: 'env(safe-area-inset-bottom)',
+              }}
+              className="race-touch grid grid-cols-2 gap-2 mt-2 shrink-0 text-sm font-bold"
             >
               {buttonsMode && ([-1, 1] as const).map(direction => (
-                <button key={direction} type="button" className="border-2 border-slate-500 bg-slate-900 active:bg-slate-700"
-                  onClick={() => moveLane(direction)}>
+                <button
+                  key={direction}
+                  type="button"
+                  disabled={raceStatus !== 'RACING'}
+                  onContextMenu={event => event.preventDefault()}
+                  className="select-none no-touch-callout border-2 border-slate-500 bg-slate-900 active:bg-slate-700 disabled:opacity-50"
+                  onClick={() => moveLane(direction)}
+                >
                   {direction === -1 ? '▲ ' + t.race.laneUp : '▼ ' + t.race.laneDown}
                 </button>
               ))}
-              <button type="button" disabled={!nitroAllowed} className="border-2 border-cyan-400 bg-cyan-950 text-cyan-200 active:bg-cyan-800"
+              {(() => {
+                const k = itemKindStyle(rouletteIcon && !heldItem ? null : heldItem);
+                const spinning = rouletteLabel !== null;
+                return (
+                  <button
+                    type="button"
+                    disabled={raceStatus !== 'RACING' || !heldItem}
+                    onContextMenu={event => event.preventDefault()}
+                    onClick={activateHeldItem}
+                    style={{
+                      borderColor: spinning ? '#fbbf24' : heldItem ? k.color : '#f59e0b',
+                    }}
+                    className={`select-none no-touch-callout border-2 bg-amber-950 text-amber-200 active:bg-amber-800 disabled:opacity-60 flex items-center justify-center gap-1.5 ${
+                      spinning ? 'animate-pulse' : ''
+                    } ${rouletteLanded ? 'animate-bounce' : ''}`}
+                  >
+                    <span>
+                      {spinning ? rouletteIcon ?? '?' : heldItem ? heldItem.icon ?? '📦' : '[?]'}
+                    </span>
+                    <span>{t.mobileFlow.objectBtn}</span>
+                  </button>
+                );
+              })()}
+              <button
+                type="button"
+                disabled={!nitroAllowed || raceStatus !== 'RACING'}
+                onContextMenu={event => event.preventDefault()}
+                className="select-none no-touch-callout border-2 border-cyan-400 bg-cyan-950 text-cyan-200 active:bg-cyan-800 disabled:opacity-50"
                 onPointerDown={event => {
                   event.currentTarget.setPointerCapture(event.pointerId);
                   activateNitro(true);
                 }}
                 onPointerUp={() => activateNitro(false)}
                 onLostPointerCapture={() => activateNitro(false)}
-                onPointerCancel={() => activateNitro(false)}>
+                onPointerCancel={() => activateNitro(false)}
+              >
                 {t.race.nitroBtn} · {hud.nitro}%
-              </button>
-              <button type="button" disabled={!heldItem} onClick={activateHeldItem}
-                className="border-2 border-amber-400 bg-amber-950 text-amber-200 active:bg-amber-800 disabled:opacity-50">
-                {heldItem?.icon} {t.race.useItem}
               </button>
             </div>
           )}
 
-          {/* Desktop Compact Keyboard Shortcut Bar */}
-          <div data-race-controls className={`${showTouchControls ? 'hidden' : 'hidden md:flex'} items-center justify-between gap-3 mt-1 px-3 py-1 bg-[#090d16] border border-slate-800 text-[11px] shrink-0`}>
+          {/* Desktop Compact Keyboard Shortcut Bar (always hidden on touch/mobile viewports) */}
+          <div data-race-controls className={`${isMobileOrTouch ? 'hidden' : 'hidden md:flex'} items-center justify-between gap-3 mt-1 px-3 py-1 bg-[#090d16] border border-slate-800 text-[11px] shrink-0`}>
             <div className="flex items-center gap-3 text-slate-300">
               <span className="flex items-center gap-1">
                 <kbd className="px-1.5 py-0.5 bg-slate-800 border border-slate-600 text-[10px] font-mono text-white">

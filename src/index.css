@@ -127,7 +127,47 @@
   min-height: 3.75rem;
 }
 
+[data-race-controls="landscape"].race-touch button {
+  min-height: 2.75rem;
+}
+
 [data-compact-stage] {
   justify-content: center;
   background: radial-gradient(ellipse at center, #15233a, #090d16 78%);
 }
+
+@keyframes phoneRotateHint {
+  0%, 15% {
+    transform: rotate(0deg);
+  }
+  45%, 70% {
+    transform: rotate(-90deg);
+  }
+  90%, 100% {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-phone-rotate {
+  animation: phoneRotateHint 2.2s ease-in-out infinite;
+}
+
+@keyframes countdownPop {
+  0% {
+    transform: scale(0.55);
+    opacity: 0;
+  }
+  35% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-countdown-pop {
+  animation: countdownPop 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
