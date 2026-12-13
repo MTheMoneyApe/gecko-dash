@@ -1,5 +1,6 @@
 import { raceCandies } from '../utils/rewards';
-import { fitTrack, raceElapsed, resolveAttack } from '../utils/race';
+import { createTrackTile } from '../utils/trackTile';
+import { fitTrack, podItems, raceElapsed, resolveAttack } from '../utils/race';
 import React, { useLayoutEffect, useEffect, useRef, useState, useCallback } from 'react';
 import {
   TOTAL_LANES,
@@ -503,17 +504,19 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     { id: string; name: string; position: number; relMeters: number; lane: number }[]
   >([]);
   const rouletteTimerRef = useRef<number | null>(null);
-  const trackImagesRef = useRef<Record<string, HTMLImageElement>>({});
+  const trackTiles = useRef(new Map<string, NonNullable<ReturnType<typeof createTrackTile>>>());
 
   useEffect(() => {
-    TRACKS.forEach((tr) => {
-      if (!trackImagesRef.current[tr.id]) {
-        const img = new Image();
-        img.src = tr.bgImage;
-        trackImagesRef.current[tr.id] = img;
-      }
-    });
-  }, []);
+    const { id, bgImage } = activeTrack;
+    if (trackTiles.current.has(id)) return;
+    const image = new Image();
+    image.onload = () => {
+      const tile = createTrackTile(image, CANVAS_W);
+      if (tile) trackTiles.current.set(id, tile);
+    };
+    image.src = bgImage;
+    return () => { image.onload = null; };
+  }, [activeTrack]);
 
   const landedTimer = useRef<number | null>(null);
   const unlockTimer = useRef<number | null>(null);
@@ -701,14 +704,14 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     setBulletTimeActive(false);
   }, []);
 
-  const rollMysteryItem = useCallback((): MysteryItem => {
+  const rollMysteryItem = useCallback((items: readonly MysteryItem[]): MysteryItem => {
     const luckBoost = Math.max(0, (activeStats.itemLuck - 50) * 0.35);
-    const lockedCollectibles = MYSTERY_ITEMS.filter(
+    const lockedCollectibles = items.filter(
       (i) => i.category === 'COLLECTIBLE' && !unlockedCollectibles.includes(i.id as CollectibleId)
     );
 
     const pool: { item: MysteryItem; weight: number }[] = [];
-    for (const item of MYSTERY_ITEMS) {
+    for (const item of items) {
       if (item.category === 'THROWABLE') {
         pool.push({ item, weight: 22 });
       } else if (item.category === 'BOOST') {
@@ -725,7 +728,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       r -= entry.weight;
       if (r <= 0) return entry.item;
     }
-    return MYSTERY_ITEMS[0];
+    return items[0];
   }, [activeStats.itemLuck, unlockedCollectibles]);
 
   const triggerMysteryRoulette = useCallback(() => {
@@ -734,7 +737,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       window.clearTimeout(rouletteTimerRef.current);
       rouletteTimerRef.current = null;
     }
-    const rolled = rollMysteryItem();
+    const items = podItems(MYSTERY_ITEMS, gameMode, stateRef.current.rivals.length);
+    const rolled = rollMysteryItem(items);
     const chosen = { ...rolled, ...getLocalizedMysteryItem(rolled, localeRef.current) };
     let elapsed = 0;
     setRouletteLanded(false);
@@ -742,7 +746,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       const delay = 50 + (elapsed / 1000) * 170;
       elapsed += delay;
       if (elapsed < 1000) {
-        const rand = MYSTERY_ITEMS[Math.floor(Math.random() * MYSTERY_ITEMS.length)];
+        const rand = items[Math.floor(Math.random() * items.length)];
         setRouletteLabel(rand.shortLabel);
         setRouletteIcon(rand.icon ?? '❓');
         rouletteTimerRef.current = window.setTimeout(step, delay);
@@ -780,7 +784,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       }
     };
     rouletteTimerRef.current = window.setTimeout(step, 50);
-  }, [rollMysteryItem, onUnlockCollectible, openBulletTimeSelector, showItemToast]);
+  }, [gameMode, rollMysteryItem, onUnlockCollectible, openBulletTimeSelector, showItemToast]);
 
   const fireThrowableAtTarget = useCallback(
     (targetRivalId?: string) => {
@@ -1488,7 +1492,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
   const graphicsPreset = GRAPHICS_PRESETS[graphicsTier];
   const deviceDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-  const effectiveDpr = Math.min(deviceDpr, graphicsPreset.maxDpr);
+  // Both logical widths and the height are multiples of ten. A shared
+  // tenth-step DPR keeps both backing dimensions integral on fractional-DPR WebViews.
+  const effectiveDpr = Math.max(0.1, Math.floor(Math.min(deviceDpr, graphicsPreset.maxDpr) * 10) / 10);
 
   // Main 60 FPS Canvas Loop
   useEffect(() => {
@@ -1567,7 +1573,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         st.distanceM += baseMps * dt;
         st.roadOffset = (st.roadOffset + baseMps * 7 * dt) % 64;
-        st.bgOffset = (st.bgOffset + baseMps * 2.5 * dt) % CANVAS_W;
+        st.bgOffset += baseMps * 2.5 * dt;
 
         // Smooth lane interpolation
         const targetY = LANE_Y[st.lane] ?? LANE_Y[DEFAULT_CENTER_LANE];
@@ -2055,18 +2061,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       ctx.setTransform(effectiveDpr, 0, 0, effectiveDpr, shakeX * effectiveDpr, shakeY * effectiveDpr);
       ctx.imageSmoothingEnabled = false;
 
-      const bgImg = trackImagesRef.current[activeTrack.id];
-      if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
-        // Aspect-safe cover framing: fill width, crop top, bottom-anchored (baked lanes live low in the art).
-        const iw = bgImg.naturalWidth;
-        const ih = bgImg.naturalHeight;
-        const scale = Math.max(CANVAS_W / iw, CANVAS_H / ih);
-        const dw = Math.ceil(iw * scale);
-        const dh = Math.ceil(ih * scale);
-        const dy = CANVAS_H - dh;
-        const bgX = Math.floor(st.bgOffset) % dw;
-        for (let x = -bgX; x < CANVAS_W; x += dw) {
-          ctx.drawImage(bgImg, x, dy, dw, dh);
+      const background = trackTiles.current.get(activeTrack.id);
+      if (background) {
+        const { tile, period, height } = background;
+        const bgX = Math.floor(st.bgOffset) % period;
+        for (let x = -bgX; x < activeViewW; x += period) {
+          ctx.drawImage(tile, x, CANVAS_H - height, period, height);
         }
       } else {
         const grad = ctx.createLinearGradient(0, 0, 0, 70);
@@ -2421,7 +2421,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     raceStatus === 'RACING' &&
     hud.remainingMs <= 10_000;
 
-  const isMobileFocus = isMobileViewport && raceStatus === 'RACING';
+  const [shortLandscape, setShortLandscape] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
+    const sync = () => setShortLandscape(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+  const isMobileFocus = raceStatus === 'RACING' && (isMobileViewport || (isTouchDevice && shortLandscape));
 
   const isExpanded = isFullscreen || isTheaterMode;
 
@@ -2438,7 +2446,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       } else {
         section.style.removeProperty('height');
       }
-      const size = fitTrack(frame.clientWidth, frame.clientHeight, activeViewW / CANVAS_H);
+      // clientWidth/Height round fractional WebView pixels independently.
+      const bounds = frame.getBoundingClientRect();
+      const size = fitTrack(
+        bounds.width - 2 * frame.clientLeft,
+        bounds.height - 2 * frame.clientTop,
+        activeViewW / CANVAS_H
+      );
       canvas.style.width = `${size.width}px`;
       canvas.style.height = `${size.height}px`;
     };
@@ -2518,7 +2532,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       {/* Compact Single-Bar Top Race HUD */}
       <div
         className={`${
-          raceStatus === 'RACING' ? 'hidden md:flex' : 'flex'
+          raceStatus === 'RACING' ? 'hidden md:flex' : 'flex flex-wrap md:flex-nowrap'
         } items-center justify-between gap-2 mb-1.5 px-2 py-1 bg-[#090d16]/80 border border-slate-800 shrink-0`}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -2530,7 +2544,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               className="w-7 h-7 object-cover border border-[#22c55e] bg-[#090d16] shrink-0"
             />
           )}
-          <h2 className="font-pixel text-[11px] sm:text-xs text-[#22c55e] truncate">
+          <h2 className="font-pixel text-[10px] sm:text-xs text-[#22c55e] leading-snug md:truncate">
             {pvpMatch
               ? isSpectator
                 ? `👁️ ${t.spectator.liveBanner} (${pvpMatch.rules.durationSeconds}s)`
@@ -2764,7 +2778,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           width={Math.round(activeViewW * effectiveDpr)}
           height={Math.round(CANVAS_H * effectiveDpr)}
           style={{ touchAction: 'none' }}
-          className="absolute object-contain block touch-none outline-none"
+          className="absolute max-w-full max-h-full object-contain block touch-none outline-none"
         />
 
         {/* Touch-Hold Nitro Halo Indicator */}
@@ -2822,7 +2836,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         {/* In-Game Quick Instructions Overlay (First 3.5s of racing, smooth fade, non-blocking) */}
         {raceStatus === 'RACING' && !isSpectator && !bulletTimeActive && !itemToast && hud.elapsedMs < 3500 && (
           <div
-            className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-20 transition-opacity duration-500 w-[92%] md:w-max"
+            className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-20 transition-opacity duration-500 w-[94%] md:w-max max-w-full"
             style={{
               opacity:
                 hud.elapsedMs > 2700

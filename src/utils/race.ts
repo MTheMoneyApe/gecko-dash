@@ -1,3 +1,11 @@
+import type { GameMode, MysteryItem } from '../types/game';
+
+export function podItems(items: readonly MysteryItem[], mode: GameMode, rivals: number) {
+  return mode === 'TRAINING' && rivals === 0
+    ? items.filter(item => item.category !== 'THROWABLE')
+    : items;
+}
+
 // The match deadline follows real time even when physics slows for Bullet Time.
 export function raceElapsed(start: number, now: number, previous: number) {
   const elapsed = now - start;

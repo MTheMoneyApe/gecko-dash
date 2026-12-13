@@ -309,7 +309,11 @@ export function App() {
     }));
   };
 
+  const lastRushTap = useRef(-Infinity);
   const handleSpendSugarRush = () => {
+    const tap = performance.now();
+    if (tap - lastRushTap.current < 400) return;
+    lastRushTap.current = tap;
     const now = Date.now();
     setCandyState(prev => buyRush(prev, now));
   };
