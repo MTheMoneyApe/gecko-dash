@@ -204,6 +204,28 @@ const ROAD_TOP = 70;
 const LANE_Y = Array.from({ length: TOTAL_LANES }, (_, i) =>
   getLaneY(i, ROAD_TOP, CANVAS_H - ROAD_TOP)
 );
+// Track art is 16:9; cover-framed into the canvas, bottom-anchored so baked lanes stay visible.
+const SRC_ASPECT_W = 16;
+const SRC_ASPECT_H = 9;
+/** Map a ratio of source image height to canvas Y under bottom-anchored cover framing. */
+function srcRatioToCanvasY(ratio: number): number {
+  const drawnH = CANVAS_W * (SRC_ASPECT_H / SRC_ASPECT_W); // image height when width fills canvas
+  const offsetY = CANVAS_H - drawnH; // negative: top is cropped
+  return offsetY + ratio * drawnH;
+}
+/** Re-derive the 5 lane-center Ys in place from the track's baked lane bounds. */
+function applyTrackLanes(track: { laneTopRatio?: number; laneBottomRatio?: number }): void {
+  const tr = Number.isFinite(track.laneTopRatio) ? (track.laneTopRatio as number) : NaN;
+  const br = Number.isFinite(track.laneBottomRatio) ? (track.laneBottomRatio as number) : NaN;
+  let top = ROAD_TOP;
+  let bottom = CANVAS_H;
+  if (Number.isFinite(tr) && Number.isFinite(br) && br > tr) {
+    top = Math.max(0, srcRatioToCanvasY(tr));
+    bottom = Math.min(CANVAS_H, srcRatioToCanvasY(br));
+  }
+  const h = (bottom - top) / TOTAL_LANES;
+  for (let i = 0; i < TOTAL_LANES; i++) LANE_Y[i] = top + (i + 0.5) * h;
+}
 
 export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   gecko,
@@ -313,6 +335,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const activeTrack = pvpMatch
     ? TRACKS.find((tItem) => tItem.id === pvpMatch.rules.landId) ?? track
     : track;
+  // Lane centers follow the active track's baked-in lanes (synchronous so initial state uses them)
+  applyTrackLanes(activeTrack);
   const nitroAllowed = pvpMatch ? pvpMatch.rules.allowNitro : true;
   const activeStats: GeckoStats =
     pvpMatch && !pvpMatch.rules.allowNftTraits
@@ -1617,7 +1641,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             !obs.hit &&
             obs.type !== 'banana_trap' &&
             Math.abs(obs.x - px) < 30 &&
-            Math.abs(LANE_Y[obs.lane] - st.y) < 26
+            Math.abs(LANE_Y[obs.lane] - st.y) < Math.min(26, Math.abs(LANE_Y[1] - LANE_Y[0]) * 0.6)
           ) {
             obs.hit = true;
             if (obs.type === 'turbo') {
@@ -2033,11 +2057,17 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
       const bgImg = trackImagesRef.current[activeTrack.id];
       if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
-        const bgX = Math.floor(st.bgOffset);
-        ctx.drawImage(bgImg, -bgX, 0, CANVAS_W, CANVAS_H);
-        ctx.drawImage(bgImg, CANVAS_W - bgX, 0, CANVAS_W, CANVAS_H);
-        ctx.fillStyle = 'rgba(9, 13, 22, 0.35)';
-        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        // Aspect-safe cover framing: fill width, crop top, bottom-anchored (baked lanes live low in the art).
+        const iw = bgImg.naturalWidth;
+        const ih = bgImg.naturalHeight;
+        const scale = Math.max(CANVAS_W / iw, CANVAS_H / ih);
+        const dw = Math.ceil(iw * scale);
+        const dh = Math.ceil(ih * scale);
+        const dy = CANVAS_H - dh;
+        const bgX = Math.floor(st.bgOffset) % dw;
+        for (let x = -bgX; x < CANVAS_W; x += dw) {
+          ctx.drawImage(bgImg, x, dy, dw, dh);
+        }
       } else {
         const grad = ctx.createLinearGradient(0, 0, 0, 70);
         grad.addColorStop(0, activeTrack.bgTop);
@@ -2045,32 +2075,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, CANVAS_W, 70);
 
-        ctx.fillStyle = 'rgba(9, 13, 22, 0.55)';
-        for (let bx = 0; bx < CANVAS_W; bx += 44) {
-          const bh = 18 + ((bx * 17) % 34);
-          ctx.fillRect(bx, 70 - bh, 34, bh);
-        }
-
         ctx.fillStyle = activeTrack.roadColor;
         ctx.fillRect(0, 70, CANVAS_W, CANVAS_H - 70);
-      }
-
-      // Solid opaque dark asphalt base covering all 5 lanes (prevents neon background bleed-through)
-      ctx.fillStyle = '#0B101B';
-      ctx.fillRect(0, ROAD_TOP, CANVAS_W, CANVAS_H - ROAD_TOP);
-
-      // Curbs
-      ctx.fillStyle = activeTrack.accentColor;
-      ctx.fillRect(0, 68, CANVAS_W, 4);
-      ctx.fillRect(0, CANVAS_H - 4, CANVAS_W, 4);
-
-      // Lane lines (5 lanes => 4 dividers)
-      ctx.fillStyle = activeTrack.laneLineColor;
-      const laneH = (CANVAS_H - ROAD_TOP) / TOTAL_LANES;
-      for (let k = 1; k < TOTAL_LANES; k++) {
-        const ly = Math.round(ROAD_TOP + k * laneH);
-        for (let lx = -st.roadOffset; lx < CANVAS_W; lx += 64) {
-          ctx.fillRect(lx, ly, 34, 3);
+        // Fallback lane dividers only when the baked-lane art isn't loaded
+        ctx.fillStyle = activeTrack.laneLineColor;
+        for (let k = 0; k < TOTAL_LANES - 1; k++) {
+          const ly = Math.round((LANE_Y[k] + LANE_Y[k + 1]) / 2);
+          for (let lx = -st.roadOffset; lx < CANVAS_W; lx += 64) {
+            ctx.fillRect(lx, ly, 34, 3);
+          }
         }
       }
 

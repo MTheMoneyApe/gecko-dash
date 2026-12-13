@@ -165,6 +165,9 @@ export interface Track {
   bgTop: string;
   bgBottom: string;
   bgImage: string;
+  /** Top/bottom of the 5 baked-in lanes as ratio of the source image height (0..1). */
+  laneTopRatio: number;
+  laneBottomRatio: number;
   roadColor: string;
   laneLineColor: string;
   accentColor: string;
