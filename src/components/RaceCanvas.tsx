@@ -39,9 +39,12 @@ import {
   GRAPHICS_PRESETS,
   loadGraphicsTier,
   loadShowFps,
+  loadShowItemToasts,
+  markItemToastsFirstRunDone,
   saveGraphicsTier,
   subscribeGraphicsTier,
   subscribeShowFps,
+  subscribeShowItemToasts,
   type GraphicsTier,
 } from '../utils/graphicsQuality';
 import { sanitizePvpStatePacket } from '../utils/security';
@@ -195,6 +198,23 @@ interface CandyParticle {
   vy: number;
   color: string;
   life: number;
+}
+
+interface HitEffect {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+  sparks: { vx: number; vy: number; color: string }[];
+}
+
+interface ImpactToastData {
+  icon: string;
+  title: string;
+  subtitle: string;
+  tone: 'hit' | 'blocked';
 }
 
 const RACE_DURATION_MS = 60_000;
@@ -367,24 +387,84 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const [rouletteLabel, setRouletteLabel] = useState<string | null>(null);
   const [showFps, setShowFps] = useState<boolean>(() => loadShowFps());
   useEffect(() => subscribeShowFps(setShowFps), []);
+  const [showItemToasts, setShowItemToasts] = useState<boolean>(() => loadShowItemToasts());
+  const showItemToastsRef = useRef<boolean>(showItemToasts);
+  useEffect(() => {
+    showItemToastsRef.current = showItemToasts;
+    if (!showItemToasts) {
+      setItemToast(null);
+    }
+  }, [showItemToasts]);
+  useEffect(() => subscribeShowItemToasts(setShowItemToasts), []);
   const [rouletteIcon, setRouletteIcon] = useState<string | null>(null);
   const [rouletteLanded, setRouletteLanded] = useState(false);
   const [unlockedBanner, setUnlockedBanner] = useState<string | null>(null);
-  const [impactBanner, setImpactBanner] = useState<string | null>(null);
+  const [impactToast, setImpactToast] = useState<ImpactToastData | null>(null);
   const impactTimerRef = useRef<number | null>(null);
-  const showImpact = useCallback((message: string) => {
+  const showImpactToast = useCallback((toast: ImpactToastData) => {
     if (impactTimerRef.current !== null) window.clearTimeout(impactTimerRef.current);
-    setImpactBanner(message);
+    setImpactToast(toast);
     impactTimerRef.current = window.setTimeout(() => {
       impactTimerRef.current = null;
-      setImpactBanner(null);
+      setImpactToast(null);
     }, 2400);
   }, []);
-  const triggerImpactBanner = useCallback((rivalName: string, penaltyKmh: number) => {
-    const messages = tRef.current.race;
-    showImpact((penaltyKmh ? messages.hit : messages.blockedBy)
-      .replace('{name}', rivalName.toUpperCase()).replace('{speed}', String(penaltyKmh)));
-  }, [showImpact]);
+  const showImpact = useCallback(
+    (message: string, options?: { penaltyKmh?: number; tone?: 'hit' | 'blocked'; subtitle?: string }) => {
+      const tone = options?.tone ?? (options?.penaltyKmh ? 'hit' : 'blocked');
+      const penaltyKmh = options?.penaltyKmh;
+      const prefix =
+        localeRef.current === 'es'
+          ? 'IMPACTO'
+          : localeRef.current === 'zh'
+          ? '命中'
+          : 'IMPACT';
+      const title =
+        tone === 'hit' && penaltyKmh
+          ? `${prefix}: -${penaltyKmh} km/h`
+          : message;
+      const subtitle =
+        options?.subtitle ??
+        (tone === 'hit' && penaltyKmh ? message : tRef.current.race.you);
+      showImpactToast({
+        icon: tone === 'hit' ? '💥' : '🛡️',
+        title,
+        subtitle,
+        tone,
+      });
+    },
+    [showImpactToast]
+  );
+  const triggerImpactBanner = useCallback(
+    (rivalName: string, penaltyKmh: number) => {
+      const messages = tRef.current.race;
+      const upperName = rivalName.toUpperCase();
+      if (penaltyKmh > 0) {
+        const prefix =
+          localeRef.current === 'es'
+            ? 'IMPACTO'
+            : localeRef.current === 'zh'
+            ? '命中'
+            : 'IMPACT';
+        showImpactToast({
+          icon: '💥',
+          title: `${prefix}: -${penaltyKmh} km/h`,
+          subtitle: messages.hit
+            .replace('{name}', upperName)
+            .replace('{speed}', String(penaltyKmh)),
+          tone: 'hit',
+        });
+      } else {
+        showImpactToast({
+          icon: '🛡️',
+          title: upperName,
+          subtitle: messages.blockedBy.replace('{name}', upperName),
+          tone: 'blocked',
+        });
+      }
+    },
+    [showImpactToast]
+  );
   const [pvpRivalScore, setPvpRivalScore] = useState<{
     distanceM: number;
     score: number;
@@ -455,11 +535,43 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     projectiles: [] as Projectile[],
     shockwaves: [] as Shockwave[],
     incomingWarnings: [] as IncomingWarning[],
+    hitEffects: [] as HitEffect[],
     cameraShakeTimer: 0,
     spawnTimer: 0,
     boxSpawnTimer: 3.5,
     finishedTriggered: false,
   });
+
+  const spawnHitEffect = useCallback(
+    (x: number, y: number, text: string, isBlocked = false) => {
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+      const palette = isBlocked
+        ? ['#34d399', '#22d3ee', '#a7f3d0']
+        : ['#fb7185', '#facc15', '#f97316', '#ffffff'];
+      const sparks = Array.from({ length: 8 }, (_, idx) => {
+        const angle = (Math.PI * 2 * idx) / 8 + (idx % 2) * 0.2;
+        const speed = 0.75 + (idx % 3) * 0.25;
+        return {
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          color: palette[idx % palette.length],
+        };
+      });
+      stateRef.current.hitEffects.push({
+        x: Math.max(36, Math.min(CANVAS_W - 36, x)),
+        y: Math.max(46, Math.min(CANVAS_H - 20, y)),
+        text,
+        color: isBlocked ? '#6ee7b7' : '#fda4af',
+        life: 0.9,
+        maxLife: 0.9,
+        sparks,
+      });
+      if (stateRef.current.hitEffects.length > 8) {
+        stateRef.current.hitEffects = stateRef.current.hitEffects.slice(-8);
+      }
+    },
+    []
+  );
 
   const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -473,6 +585,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const [itemToast, setItemToast] = useState<MysteryItem | null>(null);
   const itemToastTimerRef = useRef<number | null>(null);
   const showItemToast = useCallback((item: MysteryItem) => {
+    if (!showItemToastsRef.current) return;
     setItemToast(item);
     if (itemToastTimerRef.current) {
       window.clearTimeout(itemToastTimerRef.current);
@@ -864,15 +977,17 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             alpha: 1,
           });
           if (resolveAttack(targetRival, 2.2, 1.1) === 'blocked') {
+            spawnHitEffect(rvScreenX, targetRival.y, '🛡️ BLOCKED', true);
             triggerImpactBanner(targetRival.name, 0);
             return;
           }
           st.bonusScore += 180;
+          spawnHitEffect(rvScreenX, targetRival.y, '-25 km/h', false);
           triggerImpactBanner(targetRival.name, 25);
         }
       }
     },
-    [pvpMatch, onStreamEvent, triggerImpactBanner]
+    [pvpMatch, onStreamEvent, triggerImpactBanner, spawnHitEffect]
   );
 
   const activateHeldItem = useCallback(() => {
@@ -922,7 +1037,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
   const startRace = useCallback(() => {
     clearRaceTimers();
-    setImpactBanner(null);
+    setImpactToast(null);
     setUnlockedBanner(null);
     setRouletteLanded(false);
     setRouletteIcon(null);
@@ -1087,6 +1202,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       projectiles: [],
       shockwaves: [],
       incomingWarnings: [],
+      hitEffects: [],
       cameraShakeTimer: 0,
       spawnTimer: 0,
       boxSpawnTimer: 2.2,
@@ -1158,7 +1274,14 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         if (!isSpectator && st.warpTimer <= 0) {
           if (resolveAttack(st, 1.4, 0.8) === 'blocked') {
             st.bonusScore += 150;
-            showImpact(tRef.current.race.blocked);
+            spawnHitEffect(115, st.y, '🛡️ BLOCKED', true);
+            showImpact(tRef.current.race.blocked, { tone: 'blocked' });
+          } else {
+            spawnHitEffect(115, st.y, '-25 km/h', false);
+            showImpact(
+              tRef.current.race.hitBy.replace('{name}', tRef.current.race.rival),
+              { penaltyKmh: 25, tone: 'hit' }
+            );
           }
         }
       } else if (packet.type === 'FINISH') {
@@ -1173,7 +1296,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     return () => {
       unsubscribe();
     };
-  }, [pvpMatch, isSpectator, showImpact]);
+  }, [pvpMatch, isSpectator, showImpact, spawnHitEffect]);
 
   const resolvedWinnerWallet = (() => {
     if (!pvpMatch) return '';
@@ -1333,10 +1456,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     clearRaceTimers();
     setBulletTimeActive(false);
     setItemToast(null);
-    setImpactBanner(null);
+    setImpactToast(null);
     setUnlockedBanner(null);
     st.finishedTriggered = true;
     st.isNitro = false;
+    markItemToastsFirstRunDone();
 
     const xpGained = computeSessionXp(
       st.distanceM,
@@ -1401,21 +1525,22 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   // Keyboard controls: Arrows/WS for lanes, Shift for Nitro, E/Enter for Alpha Pod, 1-4/Esc for Bullet Time, plus global scroll lock
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const activeTag = document.activeElement?.tagName;
+      const activeEl = document.activeElement;
+      const activeTag = activeEl?.tagName?.toUpperCase();
       const isTyping =
         activeTag === 'INPUT' ||
         activeTag === 'TEXTAREA' ||
-        (document.activeElement instanceof HTMLElement &&
-          document.activeElement.isContentEditable);
+        activeTag === 'SELECT' ||
+        (activeEl instanceof HTMLElement && activeEl.isContentEditable);
 
       if (
         !isTyping &&
-        (raceStatus === 'RACING' || bulletTimeActive) &&
         (e.key === 'ArrowUp' ||
           e.key === 'ArrowDown' ||
           e.key === 'ArrowLeft' ||
           e.key === 'ArrowRight' ||
-          e.key === ' ')
+          e.key === ' ' ||
+          e.code === 'Space')
       ) {
         e.preventDefault();
       }
@@ -1773,9 +1898,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             if (obs.type === 'banana_trap' && Math.abs(obs.x - rvScreenX) < 28) {
               obs.hit = true;
               if (resolveAttack(rv, 2.2, 1) === 'blocked') {
+                spawnHitEffect(rvScreenX, rv.y, '🛡️ BLOCKED', true);
                 triggerImpactBanner(rv.name, 0);
               } else {
                 st.bonusScore += 150;
+                spawnHitEffect(rvScreenX, rv.y, '-25 km/h', false);
+                triggerImpactBanner(rv.name, 25);
               }
             } else if (!isLiveRemote && obs.type === 'alpha_pod' && Math.abs(obs.x - rvScreenX) < 30) {
               obs.hit = true;
@@ -1839,14 +1967,17 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 if (st.hasShield) st.hasShield = false;
                 st.bonusScore += 120;
                 soundEngine.playPodPickup();
-                showImpact(tRef.current.race.blocked);
+                spawnHitEffect(px, st.y, '🛡️ BLOCKED', true);
+                showImpact(tRef.current.race.blocked, { tone: 'blocked' });
               } else {
                 st.slowTimer = Math.max(st.slowTimer, 1.5);
                 st.spinTimer = Math.max(st.spinTimer, 0.55);
                 st.cameraShakeTimer = 0.45;
                 soundEngine.playHit();
+                spawnHitEffect(px, st.y, '-25 km/h', false);
                 showImpact(
-                  tRef.current.race.hitBy.replace('{name}', proj.sourceName ?? tRef.current.race.rival)
+                  tRef.current.race.hitBy.replace('{name}', proj.sourceName ?? tRef.current.race.rival),
+                  { penaltyKmh: 25, tone: 'hit' }
                 );
               }
             }
@@ -1884,10 +2015,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             if (Math.abs(proj.x - rvX) < 34 && Math.abs(proj.y - rv.y) < 32) {
               proj.active = false;
               if (resolveAttack(rv, 2.5, 1.2) === 'blocked') {
+                spawnHitEffect(rvX, rv.y, '🛡️ BLOCKED', true);
                 triggerImpactBanner(rv.name, 0);
               } else {
                 st.bonusScore += 220;
                 soundEngine.playHit();
+                spawnHitEffect(rvX, rv.y, '-35 km/h', false);
                 triggerImpactBanner(rv.name, 35);
               }
               break;
@@ -1905,6 +2038,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           sw.alpha = Math.max(0, 1 - sw.radius / sw.maxRadius);
         }
         st.shockwaves = st.shockwaves.filter((sw) => sw.alpha > 0);
+
+        // Update floating hit sparks & penalty text
+        for (const fx of st.hitEffects) {
+          fx.life -= dt;
+          fx.y -= 34 * dt;
+        }
+        st.hitEffects = st.hitEffects.filter((fx) => fx.life > 0);
 
         st.obstacles = st.obstacles.filter((o) => o.x > -60 && !o.hit);
 
@@ -2002,9 +2142,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           setRouletteLabel(null);
           setItemToast(null);
           setUnlockedBanner(null);
-          setImpactBanner(null);
+          setImpactToast(null);
           st.finishedTriggered = true;
           st.isNitro = false;
+          markItemToastsFirstRunDone();
           soundEngine.playVictory();
           const placementBonus = placement === 1 ? 500 : placement === 2 ? 250 : 0;
           const rawScore = Math.max(
@@ -2294,6 +2435,31 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         });
       }
 
+      // Draw lightweight hit sparks & floating penalty text above impacted geckos
+      for (const fx of st.hitEffects) {
+        const progress = 1 - fx.life / fx.maxLife;
+        const alpha = Math.max(0, Math.min(1, fx.life / (fx.maxLife * 0.45)));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const sparkDist = progress * 30;
+        for (const sp of fx.sparks) {
+          const sx = fx.x + sp.vx * sparkDist;
+          const sy = fx.y + 12 + sp.vy * sparkDist;
+          ctx.fillStyle = sp.color;
+          ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 2, 4, 4);
+        }
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'center';
+        const tx = Math.round(fx.x);
+        const ty = Math.round(fx.y - 18);
+        ctx.fillStyle = '#020617';
+        ctx.fillText(fx.text, tx + 1, ty + 1);
+        ctx.fillText(fx.text, tx - 1, ty - 1);
+        ctx.fillStyle = fx.color;
+        ctx.fillText(fx.text, tx, ty);
+        ctx.restore();
+      }
+
       // Bangkok Rain Effect
       if (activeTrack.hasRain) {
         ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
@@ -2402,6 +2568,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     track.laneDriftMultiplier,
     triggerImpactBanner,
     showImpact,
+    spawnHitEffect,
     effectiveStats.handling,
     isSpectator,
     clearRaceTimers,
@@ -2448,19 +2615,37 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     const canvas = canvasRef.current;
     if (!section || !frame || !canvas) return;
     const resize = () => {
+      const ratio = activeViewW / CANVAS_H;
       if (!isExpanded && !isMobileFocus) {
-        const top = section.getBoundingClientRect().top + window.scrollY;
-        const available = window.innerHeight - top - 12;
-        section.style.height = `${Math.max(isMobileViewport ? 420 : 390, available)}px`;
+        if (isMobileViewport) {
+          const top = section.getBoundingClientRect().top + window.scrollY;
+          const available = window.innerHeight - top - 12;
+          section.style.height = `${Math.max(420, available)}px`;
+          frame.style.removeProperty('height');
+        } else {
+          // Desktop / landscape: let the race canvas fill the full available width of the game frame
+          // up to a generous max height of min(70vh, 640px), eliminating side pillarboxing.
+          section.style.removeProperty('height');
+          const frameRect = frame.getBoundingClientRect();
+          const innerW = Math.max(320, frameRect.width - 2 * frame.clientLeft);
+          const maxDesktopH = Math.min(window.innerHeight * 0.7, 640);
+          const idealH = innerW / ratio;
+          const targetInnerH = Math.max(340, Math.min(idealH, maxDesktopH));
+          const targetOuterH = `${Math.ceil(targetInnerH + 2 * frame.clientTop)}px`;
+          if (frame.style.height !== targetOuterH) {
+            frame.style.height = targetOuterH;
+          }
+        }
       } else {
         section.style.removeProperty('height');
+        frame.style.removeProperty('height');
       }
       // clientWidth/Height round fractional WebView pixels independently.
       const bounds = frame.getBoundingClientRect();
       const size = fitTrack(
         bounds.width - 2 * frame.clientLeft,
         bounds.height - 2 * frame.clientTop,
-        activeViewW / CANVAS_H
+        ratio
       );
       canvas.style.width = `${size.width}px`;
       canvas.style.height = `${size.height}px`;
@@ -2661,13 +2846,6 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </div>
       </div>
 
-      {/* Top HUD Impact Notification */}
-      {impactBanner && (
-        <div className="mb-1.5 px-3 py-1 border-2 border-rose-500 bg-rose-500/20 text-rose-200 font-pixel text-[10px] flex items-center gap-2 animate-pulse shrink-0">
-          <span>{impactBanner}</span>
-        </div>
-      )}
-
       {/* Unlocked Collectible Arcade Notification */}
       {unlockedBanner && (
         <div className="mb-1.5 px-3 py-1 border-2 border-amber-400 bg-amber-400/15 text-amber-300 font-pixel text-[10px] flex items-center gap-2 animate-pulse shrink-0">
@@ -2764,7 +2942,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             ? `calc((100vw - 20px) * ${CANVAS_H} / ${activeViewW} + 132px)`
             : undefined,
         }}
-        className="race-touch relative flex-1 w-full min-h-0 overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center"
+        className={`race-touch relative ${
+          isExpanded || isMobileFocus || isMobileViewport ? 'flex-1 min-h-0' : 'flex-none'
+        } w-full overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center`}
       >
         <div className={raceStatus === 'RACING' ? 'absolute top-2 right-2 z-20 pointer-events-none flex flex-col items-center' : 'hidden'}>
           {(() => {
@@ -2795,7 +2975,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           tabIndex={0}
           width={Math.round(activeViewW * effectiveDpr)}
           height={Math.round(CANVAS_H * effectiveDpr)}
-          style={{ touchAction: 'none' }}
+          style={{ touchAction: 'none', imageRendering: 'pixelated' }}
           className="absolute max-w-full max-h-full object-contain block touch-none outline-none"
         />
 
@@ -2812,15 +2992,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           </div>
         )}
 
-        {/* Minecraft-style Achievement Item Toast (Top-Right, 3.5s) */}
+        {/* Minecraft-style Achievement Item Toast (Top-Right, First-Run / Settings Toggle, 3.5s) */}
         <div
           className={`pointer-events-none absolute top-2 right-[68px] md:right-[84px] z-30 max-w-[250px] sm:max-w-[330px] transition-all duration-300 ease-out ${
-            itemToast && !bulletTimeActive && raceStatus === 'RACING'
+            showItemToasts && itemToast && !bulletTimeActive && raceStatus === 'RACING'
               ? 'translate-x-0 opacity-100'
               : 'translate-x-[120%] opacity-0'
           }`}
         >
-          {itemToast && (
+          {showItemToasts && itemToast && (
             <div className="bg-[#1E1E24] border-2 border-[#555555] ring-2 ring-[#FACC15] px-3 py-2 shadow-[4px_4px_0px_#020617] flex items-start gap-2.5 text-left">
               <div className="w-10 h-10 shrink-0 bg-[#090d16] border-2 border-[#555555] flex items-center justify-center text-xl">
                 <span>{itemToast.icon ?? '📦'}</span>
@@ -2845,6 +3025,43 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                       🛡️ {t.race.utility}
                     </span>
                   )}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Minecraft-style Damage / Impact Toast Overlay (Top-Right below roulette/item toast, zero layout shift) */}
+        <div
+          className={`pointer-events-none absolute right-2 z-30 max-w-[235px] sm:max-w-[280px] transition-all duration-300 ease-out ${
+            showItemToasts && itemToast && !bulletTimeActive
+              ? 'top-[108px] md:top-[116px]'
+              : 'top-[68px] md:top-[80px]'
+          } ${
+            impactToast && !bulletTimeActive && raceStatus === 'RACING'
+              ? 'translate-x-0 opacity-100'
+              : 'translate-x-[120%] opacity-0'
+          }`}
+        >
+          {impactToast && (
+            <div
+              className={`bg-[#1E1E24] border-2 border-[#555555] ring-2 ${
+                impactToast.tone === 'hit' ? 'ring-rose-500' : 'ring-emerald-400'
+              } px-2.5 py-1.5 shadow-[4px_4px_0px_#020617] flex items-center gap-2 text-left`}
+            >
+              <div className="w-8 h-8 shrink-0 bg-[#090d16] border-2 border-[#555555] flex items-center justify-center text-base">
+                <span>{impactToast.icon}</span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <div
+                  className={`font-pixel text-[9px] tracking-wide leading-tight truncate ${
+                    impactToast.tone === 'hit' ? 'text-rose-400' : 'text-emerald-300'
+                  }`}
+                >
+                  {impactToast.title}
+                </div>
+                <div className="text-[10px] text-slate-200 leading-snug truncate mt-0.5">
+                  {impactToast.subtitle}
                 </div>
               </div>
             </div>

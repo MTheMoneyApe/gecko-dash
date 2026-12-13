@@ -174,3 +174,78 @@ export function subscribeShowFps(cb: (show: boolean) => void): () => void {
   };
 }
 
+const SHOW_ITEM_TOASTS_STORAGE_KEY = 'gecko_show_item_toasts';
+const ITEM_TOASTS_SEEN_STORAGE_KEY = 'gecko_item_toasts_seen';
+const SHOW_ITEM_TOASTS_EVENT_NAME = 'gecko-show-item-toasts';
+
+export function loadShowItemToasts(): boolean {
+  if (typeof window === 'undefined') {
+    return true;
+  }
+  try {
+    const raw = window.localStorage.getItem(SHOW_ITEM_TOASTS_STORAGE_KEY);
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    return window.localStorage.getItem(ITEM_TOASTS_SEEN_STORAGE_KEY) !== 'true';
+  } catch {
+    // ignore localStorage access errors
+  }
+  return true;
+}
+
+export function saveShowItemToasts(show: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SHOW_ITEM_TOASTS_STORAGE_KEY, String(show));
+  } catch {
+    // ignore localStorage access errors
+  }
+  window.dispatchEvent(new CustomEvent<boolean>(SHOW_ITEM_TOASTS_EVENT_NAME, { detail: show }));
+}
+
+export function markItemToastsFirstRunDone(): void {
+  if (typeof window === 'undefined') return;
+  let hasExplicitPref = false;
+  try {
+    window.localStorage.setItem(ITEM_TOASTS_SEEN_STORAGE_KEY, 'true');
+    hasExplicitPref = window.localStorage.getItem(SHOW_ITEM_TOASTS_STORAGE_KEY) !== null;
+  } catch {
+    // ignore localStorage access errors
+  }
+  if (!hasExplicitPref) {
+    window.dispatchEvent(new CustomEvent<boolean>(SHOW_ITEM_TOASTS_EVENT_NAME, { detail: false }));
+  }
+}
+
+export function subscribeShowItemToasts(cb: (show: boolean) => void): () => void {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+
+  const handleCustom = (event: Event) => {
+    const customEvent = event as CustomEvent<boolean>;
+    if (typeof customEvent.detail === 'boolean') {
+      cb(customEvent.detail);
+    }
+  };
+
+  const handleStorage = (event: StorageEvent) => {
+    if (
+      event.key === SHOW_ITEM_TOASTS_STORAGE_KEY ||
+      event.key === ITEM_TOASTS_SEEN_STORAGE_KEY ||
+      event.key === null
+    ) {
+      cb(loadShowItemToasts());
+    }
+  };
+
+  window.addEventListener(SHOW_ITEM_TOASTS_EVENT_NAME, handleCustom);
+  window.addEventListener('storage', handleStorage);
+
+  return () => {
+    window.removeEventListener(SHOW_ITEM_TOASTS_EVENT_NAME, handleCustom);
+    window.removeEventListener('storage', handleStorage);
+  };
+}
+
+

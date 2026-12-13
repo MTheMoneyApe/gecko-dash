@@ -32,6 +32,9 @@ import {
   loadShowFps,
   saveShowFps,
   subscribeShowFps,
+  loadShowItemToasts,
+  saveShowItemToasts,
+  subscribeShowItemToasts,
   type GraphicsTier,
 } from '../utils/graphicsQuality';
 
@@ -88,6 +91,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [airdropFallbackUrl, setAirdropFallbackUrl] = useState<string | null>(null);
   const [graphicsTier, setGraphicsTier] = useState<GraphicsTier>(() => loadGraphicsTier());
   const [showFps, setShowFps] = useState<boolean>(() => loadShowFps());
+  const [showItemToasts, setShowItemToasts] = useState<boolean>(() => loadShowItemToasts());
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const settingsRef = useRef<HTMLDivElement | null>(null);
 
@@ -97,6 +101,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
   useEffect(() => {
     return subscribeShowFps(setShowFps);
+  }, []);
+
+  useEffect(() => {
+    return subscribeShowItemToasts(setShowItemToasts);
   }, []);
 
   useEffect(() => {
@@ -413,13 +421,36 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                         setShowFps(next);
                         saveShowFps(next);
                       }}
-                      className={`px-2.5 py-1 text-[10px] font-bold border transition cursor-pointer ${
+                      className={`px-2.5 py-1 text-[10px] font-bold border transition cursor-pointer shrink-0 ${
                         showFps
                           ? 'bg-[#22c55e] border-emerald-300 text-[#090d16]'
                           : 'bg-slate-800 border-slate-600 text-slate-300 hover:text-white'
                       }`}
                     >
                       {showFps ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800">
+                    <span className="text-[11px] font-bold text-slate-200">
+                      {t.header.showItemToastsLabel}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={showItemToasts}
+                      onClick={() => {
+                        const next = !showItemToasts;
+                        setShowItemToasts(next);
+                        saveShowItemToasts(next);
+                      }}
+                      className={`px-2.5 py-1 text-[10px] font-bold border transition cursor-pointer shrink-0 ${
+                        showItemToasts
+                          ? 'bg-[#22c55e] border-emerald-300 text-[#090d16]'
+                          : 'bg-slate-800 border-slate-600 text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {showItemToasts ? 'ON' : 'OFF'}
                     </button>
                   </div>
                 </div>

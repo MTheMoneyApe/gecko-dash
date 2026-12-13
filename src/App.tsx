@@ -748,13 +748,13 @@ export function App() {
       <main
         className={
           activeTab === 'play'
-            ? 'max-w-7xl w-full mx-auto px-3 sm:px-6 mt-4 space-y-4 flex flex-col'
+            ? 'max-w-[1440px] w-full mx-auto px-3 sm:px-4 lg:px-6 mt-3 space-y-4 flex flex-col'
             : 'max-w-7xl mx-auto px-3 sm:px-6 mt-5 space-y-5'
         }
       >
         {activeTab === 'play' && (
           <>
-            <div className="w-full max-w-6xl mx-auto flex flex-col">
+            <div className="w-full flex flex-col">
               <RaceCanvas
                 mobileControls={mobileControls}
                 locale={locale}
@@ -821,7 +821,7 @@ export function App() {
               />
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-2 w-full max-w-6xl mx-auto">
+            <div className="grid gap-4 lg:grid-cols-2 w-full">
               <StreamChatBox
                 messages={chatMessages}
                 onSendMessage={handleSendChat}
@@ -836,16 +836,18 @@ export function App() {
                 t={t}
               />
 
-              <TrackSelector
-                tracks={TRACKS}
-                selectedTrackId={selectedTrackId}
-                onSelectTrack={setSelectedTrackId}
-                selectedGecko={selectedGecko}
-                gameMode={gameMode}
-                onChangeGameMode={setGameMode}
-                locale={locale}
-                t={t}
-              />
+              <div className="col-span-full lg:col-span-2 w-full">
+                <TrackSelector
+                  tracks={TRACKS}
+                  selectedTrackId={selectedTrackId}
+                  onSelectTrack={setSelectedTrackId}
+                  selectedGecko={selectedGecko}
+                  gameMode={gameMode}
+                  onChangeGameMode={setGameMode}
+                  locale={locale}
+                  t={t}
+                />
+              </div>
             </div>
           </>
         )}

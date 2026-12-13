@@ -71,7 +71,7 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {tracks.map((track) => {
           const isSelected = track.id === selectedTrackId;
           const affinityMatch = hasLandAffinity(selectedGecko, track);
@@ -82,30 +82,34 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
               key={track.id}
               type="button"
               onClick={() => onSelectTrack(track.id)}
-              className={`text-left p-3 border-2 transition cursor-pointer relative overflow-hidden flex flex-col justify-between ${
+              className={`text-left p-3.5 border-2 transition cursor-pointer relative overflow-hidden flex flex-col justify-between ${
                 isSelected
                   ? 'border-[#22c55e] bg-[#090d16] shadow-[3px_3px_0px_#14532d]'
                   : 'border-slate-700 bg-[#090d16]/75 hover:border-slate-500'
               }`}
             >
               <div>
-                {/* Track thumbnail preview + Land NFT Badge */}
-                <div className="relative h-20 w-full mb-2.5 border border-slate-800 overflow-hidden bg-slate-950">
+                {/* Track thumbnail preview */}
+                <div className="relative h-24 sm:h-28 w-full mb-2.5 border border-slate-800 overflow-hidden bg-slate-950">
                   <img
                     src={track.bgImage}
                     alt={locTrack.name}
                     style={{ imageRendering: 'pixelated' }}
-                    className="h-full w-full object-cover opacity-85"
+                    className="h-full w-full object-cover opacity-90"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#090d16] via-transparent to-transparent" />
-                  <div className="absolute top-1.5 left-1.5 flex items-center gap-1 flex-wrap">
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 bg-[#090d16]/90 border border-[#9333ea] text-purple-200">
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#090d16]/70 via-transparent to-transparent" />
+                </div>
+
+                {/* Non-overlapping Land NFT, Access & Difficulty Badges */}
+                <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 bg-[#090d16] border border-[#9333ea] text-purple-200 leading-tight">
                       {t.tracks.landNftTag}
                     </span>
                     <span
-                      className={`text-[9px] font-bold px-1.5 py-0.5 ${
+                      className={`text-[9px] font-bold px-1.5 py-0.5 leading-tight ${
                         track.isNftLand
-                          ? 'bg-[#9333ea]/90 text-white'
+                          ? 'bg-[#9333ea] text-white'
                           : 'bg-[#22c55e] text-[#090d16]'
                       }`}
                     >
@@ -113,7 +117,7 @@ export const TrackSelector: React.FC<TrackSelectorProps> = ({
                     </span>
                   </div>
                   <span
-                    className={`absolute top-1.5 right-1.5 text-[9px] font-bold px-1.5 py-0.5 ${
+                    className={`text-[9px] font-bold px-1.5 py-0.5 leading-tight shrink-0 ${
                       track.difficulty === 'EASY'
                         ? 'bg-[#22c55e]/90 text-[#090d16]'
                         : track.difficulty === 'MEDIUM'
