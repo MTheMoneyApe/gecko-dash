@@ -48,8 +48,8 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({ fuel, t }) => {
           <h2 className="font-pixel text-xs sm:text-sm text-white">
             {t.tokenFuel.title}
           </h2>
-          <span className="text-[9px] font-bold px-1.5 py-0.5 border bg-[#22c55e]/20 border-[#22c55e] text-[#22c55e]">
-            LIVE API
+          <span className="text-[9px] font-bold px-1.5 py-0.5 border border-slate-600 text-slate-100 whitespace-nowrap">
+            {feedLabel(activeToken ? [activeToken] : [])}
           </span>
         </div>
 
@@ -164,7 +164,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({ fuel, t }) => {
                   </span>
                 </div>
                 <div className="text-[10px] text-slate-400">
-                  <span className="text-slate-300">CoinGecko {feedLabel(activeToken ? [activeToken] : [])}</span>
+                  <span className="text-slate-300">CoinGecko</span>
                   {activeToken.address
                     ? ` • ${activeToken.address.slice(0, 4)}...${activeToken.address.slice(-4)}`
                     : ''}
@@ -214,11 +214,6 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({ fuel, t }) => {
           </div>
         </div>
       )}
-
-      {/* Live Attribution & Last Update Timestamp */}
-      <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1">
-        <span>CoinGecko {feedLabel(activeToken ? [activeToken] : [])}</span>
-      </div>
 
       {errorMsg && (
         <div className="mt-2 text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/40 px-2.5 py-1">

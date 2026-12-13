@@ -33,7 +33,7 @@ export function useTokenFuel() {
       if (custom) {
         const previous = query === selection?.query ? selection?.token : undefined;
         const token = refreshedQuote(previous, custom);
-        setSelection({ token, query: query });
+        setSelection({ token, query });
       } else {
         const token = updated.find(item => item.symbol === (selection?.token.symbol ?? 'SOL'));
         if (token) setSelection({ token });
@@ -53,9 +53,14 @@ export function useTokenFuel() {
   const latest = useRef(load);
   useEffect(() => { latest.current = load; }, [load]);
   useEffect(() => {
-    void latest.current();
-    const timer = window.setInterval(() => void latest.current(), 60_000);
-    return () => { generation.current++; window.clearInterval(timer); };
+    const refresh = () => latest.current();
+    const invalidate = () => { generation.current++; };
+    void refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    return () => {
+      invalidate();
+      window.clearInterval(timer);
+    };
   }, []);
 
   return { quickTokens, activeToken: selection?.token, loading, failed, selectQuick, load };

@@ -1,5 +1,6 @@
 import { raceCandies } from '../utils/rewards';
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { fitTrack, raceElapsed, resolveAttack } from '../utils/race';
+import React, { useLayoutEffect, useEffect, useRef, useState, useCallback } from 'react';
 import {
   TOTAL_LANES,
   DEFAULT_CENTER_LANE,
@@ -19,7 +20,8 @@ import {
   type TrainableStatKey,
   type TrainingSessionResult,
 } from '../types/game';
-import type { TranslationDict } from '../i18n/translations';
+import { getLocalizedMysteryItem } from '../i18n/gameDataLocale';
+import type { Locale, TranslationDict } from '../i18n/translations';
 import {
   computeRaceModifiers,
   formatClockMmSs,
@@ -115,6 +117,7 @@ interface RaceCanvasProps {
   } | null;
   onExitPvp?: () => void;
   onStreamEvent?: (text: string) => void;
+  locale: Locale;
   t: TranslationDict;
 }
 
@@ -192,6 +195,9 @@ interface CandyParticle {
 }
 
 const RACE_DURATION_MS = 60_000;
+const STANDARD_STATS: GeckoStats = {
+  topSpeed: 60, nitroRegen: 60, handling: 60, itemLuck: 60, weight: 65,
+};
 const CANVAS_W = 860;
 const CANVAS_H = 350;
 const ROAD_TOP = 70;
@@ -223,6 +229,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   pvpMatch = null,
   onExitPvp,
   onStreamEvent,
+  locale,
   t,
 }) => {
   const { connection } = useConnection();
@@ -234,6 +241,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
+  const activeViewW = isMobileViewport ? 520 : CANVAS_W;
+  const frameRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [fps, setFps] = useState<number>(60);
@@ -307,7 +316,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const nitroAllowed = pvpMatch ? pvpMatch.rules.allowNitro : true;
   const activeStats: GeckoStats =
     pvpMatch && !pvpMatch.rules.allowNftTraits
-      ? { topSpeed: 60, nitroRegen: 60, handling: 60, itemLuck: 60, weight: 65 }
+      ? STANDARD_STATS
       : effectiveStats;
   const activeEquipForStats =
     pvpMatch && !pvpMatch.rules.allowNftTraits ? null : equippedCollectible;
@@ -335,16 +344,19 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   const [unlockedBanner, setUnlockedBanner] = useState<string | null>(null);
   const [impactBanner, setImpactBanner] = useState<string | null>(null);
   const impactTimerRef = useRef<number | null>(null);
-  const triggerImpactBanner = useCallback((rivalName: string, penaltyKmh = 35) => {
-    const absPenalty = Math.abs(penaltyKmh);
-    setImpactBanner(`🎯 ¡IMPACTO A ${rivalName.toUpperCase()}! (-${absPenalty} km/h)`);
-    if (impactTimerRef.current) {
-      window.clearTimeout(impactTimerRef.current);
-    }
+  const showImpact = useCallback((message: string) => {
+    if (impactTimerRef.current !== null) window.clearTimeout(impactTimerRef.current);
+    setImpactBanner(message);
     impactTimerRef.current = window.setTimeout(() => {
+      impactTimerRef.current = null;
       setImpactBanner(null);
-    }, 2600);
+    }, 2400);
   }, []);
+  const triggerImpactBanner = useCallback((rivalName: string, penaltyKmh: number) => {
+    const messages = tRef.current.race;
+    showImpact((penaltyKmh ? messages.hit : messages.blockedBy)
+      .replace('{name}', rivalName.toUpperCase()).replace('{speed}', String(penaltyKmh)));
+  }, [showImpact]);
   const [pvpRivalScore, setPvpRivalScore] = useState<{
     distanceM: number;
     score: number;
@@ -380,8 +392,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     equippedCollectible: activeEquipForStats,
   });
 
+  const localeRef = useRef(locale);
   const tRef = useRef(t);
-  tRef.current = t;
+  useLayoutEffect(() => {
+    localeRef.current = locale;
+    tRef.current = t;
+  }, [locale, t]);
 
   const stateRef = useRef({
     lane: DEFAULT_CENTER_LANE,
@@ -475,12 +491,21 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     });
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (itemToastTimerRef.current) window.clearTimeout(itemToastTimerRef.current);
-      if (touchStateRef.current.holdTimer) window.clearTimeout(touchStateRef.current.holdTimer);
-    };
+  const landedTimer = useRef<number | null>(null);
+  const unlockTimer = useRef<number | null>(null);
+  const startedAt = useRef(0);
+  const lastHudUpdate = useRef(0);
+  const clearRaceTimers = useCallback(() => {
+    for (const timer of [rouletteTimerRef, landedTimer, unlockTimer, impactTimerRef, itemToastTimerRef]) {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = null;
+    }
+    const touch = touchStateRef.current;
+    if (touch.holdTimer !== null) window.clearTimeout(touch.holdTimer);
+    touch.holdTimer = null;
+    touch.active = false;
   }, []);
+  useEffect(() => clearRaceTimers, [clearRaceTimers]);
 
   useEffect(() => {
     if (raceStatus === 'FINISHED') {
@@ -532,9 +557,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   );
 
   const handleCanvasTouchStart = useCallback(
-    (e: React.TouchEvent<HTMLCanvasElement>) => {
+    (e: React.TouchEvent<HTMLDivElement>) => {
       setIsTouchDevice(true);
-      if (raceStatus !== 'RACING' || isSpectator) return;
+      if (raceStatus !== 'RACING' || isSpectator || (e.target as Element).closest('button')) return;
       e.preventDefault();
       const touch = e.touches[0];
       if (!touch) return;
@@ -552,7 +577,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       ts.holdTimer = window.setTimeout(() => {
         if (touchStateRef.current.active && !swipeConsumedRef.current) {
           activateNitro(true);
-          const rect = canvasRef.current?.getBoundingClientRect();
+          const rect = frameRef.current?.getBoundingClientRect();
           if (rect) {
             setTouchHalo({
               x: touchStateRef.current.clientX - rect.left,
@@ -566,8 +591,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   );
 
   const handleCanvasTouchMove = useCallback(
-    (e: React.TouchEvent<HTMLCanvasElement>) => {
-      if (raceStatus !== 'RACING' || isSpectator) return;
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (raceStatus !== 'RACING' || isSpectator || (e.target as Element).closest('button')) return;
       e.preventDefault();
       const touch = e.touches[0];
       const ts = touchStateRef.current;
@@ -587,7 +612,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         setTouchHalo(null);
         moveLane(dy > 0 ? 1 : -1);
       } else if (!swipeConsumedRef.current && stateRef.current.isNitro) {
-        const rect = canvasRef.current?.getBoundingClientRect();
+        const rect = frameRef.current?.getBoundingClientRect();
         if (rect) {
           setTouchHalo({
             x: touch.clientX - rect.left,
@@ -600,7 +625,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   );
 
   const handleCanvasTouchEnd = useCallback(
-    (e: React.TouchEvent<HTMLCanvasElement>) => {
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if ((e.target as Element).closest('button')) return;
       if (raceStatus === 'RACING' && !isSpectator) {
         e.preventDefault();
       }
@@ -643,7 +669,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     timeScaleRef.current = 0.25;
     setBulletTimeActive(true);
     soundEngine.playSlowMo();
-    onStreamEvent?.('⚡ Bullet Time activado — apuntando objetivo...');
+    onStreamEvent?.(tRef.current.race.aiming);
   }, [onStreamEvent]);
 
   const dismissBulletTime = useCallback(() => {
@@ -684,7 +710,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       window.clearTimeout(rouletteTimerRef.current);
       rouletteTimerRef.current = null;
     }
-    const chosen = rollMysteryItem();
+    const rolled = rollMysteryItem();
+    const chosen = { ...rolled, ...getLocalizedMysteryItem(rolled, localeRef.current) };
     let elapsed = 0;
     setRouletteLanded(false);
     const step = () => {
@@ -700,7 +727,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       rouletteTimerRef.current = null;
       setRouletteIcon(chosen.icon ?? '❓');
       setRouletteLanded(true);
-      window.setTimeout(() => setRouletteLanded(false), 700);
+      if (landedTimer.current) window.clearTimeout(landedTimer.current);
+      landedTimer.current = window.setTimeout(() => setRouletteLanded(false), 700);
       {
         setRouletteLabel(null);
         showItemToast(chosen);
@@ -708,11 +736,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           const newlyUnlocked = onUnlockCollectible(chosen.id as CollectibleId);
           setUnlockedBanner(
             newlyUnlocked
-              ? `WEARABLE DESBLOQUEADO: ${chosen.name.toUpperCase()}!`
+              ? `${tRef.current.race.unlocked}: ${chosen.name.toUpperCase()}!`
               : `ALPHA POD: ${chosen.name} (+200 PTS)`
           );
           stateRef.current.bonusScore += 200;
-          window.setTimeout(() => setUnlockedBanner(null), 4000);
+          if (unlockTimer.current) window.clearTimeout(unlockTimer.current);
+          unlockTimer.current = window.setTimeout(() => setUnlockedBanner(null), 4000);
         } else {
           setHeldItem(chosen);
           heldItemRef.current = chosen;
@@ -756,9 +785,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
       const targetRival = st.rivals.find((r) => r.id === targetRivalId) ?? st.rivals[0];
       if (item.id === 'rug_pull_banana') {
-        onStreamEvent?.(`🍌 ${item.name} soltada en tu carril!`);
+        onStreamEvent?.(tRef.current.race.drop.replace('{item}', item.name));
       } else {
-        onStreamEvent?.(`🎯 ${item.name} lanzado contra ${targetRival?.name ?? 'rival'}!`);
+        onStreamEvent?.(tRef.current.race.throwAt.replace('{item}', item.name).replace('{name}', targetRival?.name ?? tRef.current.race.rival));
       }
 
       if (item.id === 'red_candle_missile') {
@@ -803,8 +832,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             maxRadius: 150,
             alpha: 1,
           });
-          targetRival.slowTimer = 2.2;
-          targetRival.spinTimer = 1.1;
+          if (resolveAttack(targetRival, 2.2, 1.1) === 'blocked') {
+            triggerImpactBanner(targetRival.name, 0);
+            return;
+          }
           st.bonusScore += 180;
           triggerImpactBanner(targetRival.name, 25);
         }
@@ -859,6 +890,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   );
 
   const startRace = useCallback(() => {
+    clearRaceTimers();
+    setImpactBanner(null);
+    setUnlockedBanner(null);
+    setRouletteLanded(false);
+    setRouletteIcon(null);
+    startedAt.current = performance.now();
+    lastHudUpdate.current = 0;
     const rivalPool = GECKOS.filter((g) => g.id !== gecko.id);
     const rival1 = rivalPool[0] ?? GECKOS[0];
     const rival2 = rivalPool[1] ?? GECKOS[1];
@@ -1048,19 +1086,17 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     setSettleError(null);
     autoSettleTriggeredRef.current = false;
     setRaceStatus('RACING');
-    requestAnimationFrame(() => {
-      canvasRef.current?.focus({ preventScroll: true });
-    });
-  }, [gecko.id, gameMode, pvpMatch, modifiers.speedMultiplier, publicKey]);
+    canvasRef.current?.focus({ preventScroll: true });
+  }, [gecko, gameMode, pvpMatch, modifiers.speedMultiplier, publicKey, clearRaceTimers]);
 
-  // Auto-start when a PvP match is launched from PvpLobbyModal
+  // A new quote changes startRace, but only a new match should reset the track.
+  const startedMatch = useRef<typeof pvpMatch>(null);
   useEffect(() => {
-    if (pvpMatch) {
-      startRace();
-    }
+    if (startedMatch.current === pvpMatch) return;
+    startedMatch.current = pvpMatch;
+    if (pvpMatch) startRace();
   }, [pvpMatch, startRace]);
 
-  // PeerJS / WSS incoming packet listener for PvP (up to 5 racers + spectator)
   useEffect(() => {
     const session = pvpMatch?.peerSession;
     if (!session) return;
@@ -1089,12 +1125,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         });
       } else if (packet.type === 'ATTACK') {
         if (!isSpectator && st.warpTimer <= 0) {
-          if (st.hasShield) {
-            st.hasShield = false;
+          if (resolveAttack(st, 1.4, 0.8) === 'blocked') {
             st.bonusScore += 150;
-          } else {
-            st.slowTimer = 1.4;
-            st.spinTimer = 0.8;
+            showImpact(tRef.current.race.blocked);
           }
         }
       } else if (packet.type === 'FINISH') {
@@ -1109,7 +1142,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     return () => {
       unsubscribe();
     };
-  }, [pvpMatch, isSpectator]);
+  }, [pvpMatch, isSpectator, showImpact]);
 
   const resolvedWinnerWallet = (() => {
     if (!pvpMatch) return '';
@@ -1266,6 +1299,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     if (raceStatus !== 'RACING' || gameMode !== 'TRAINING') return;
     const st = stateRef.current;
     if (st.finishedTriggered) return;
+    clearRaceTimers();
+    setBulletTimeActive(false);
+    setItemToast(null);
+    setImpactBanner(null);
+    setUnlockedBanner(null);
     st.finishedTriggered = true;
     st.isNitro = false;
 
@@ -1309,6 +1347,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     track.id,
     gecko.id,
     onTrainingComplete,
+    clearRaceTimers,
   ]);
 
   const handleSignRecord = async () => {
@@ -1467,7 +1506,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       if (!Number.isFinite(st.runPhase)) st.runPhase = 0;
 
       if (raceStatus === 'RACING' && !st.finishedTriggered) {
-        st.elapsedMs += dt * 1000;
+        st.elapsedMs = gameMode === 'TRAINING' && !pvpMatch
+          ? st.elapsedMs + dt * 1000
+          : raceElapsed(startedAt.current, now, st.elapsedMs);
         st.animFrame += dt * 24;
 
         // Nitro logic
@@ -1589,7 +1630,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               if (obs.insectType === 'beetle') {
                 st.bonusScore += 50;
                 st.nitro = Math.min(100, st.nitro + 10);
-                onStreamEvent?.('🪲 ¡Escarabajo Esmeralda atrapado! +50 PTS');
+                onStreamEvent?.(tRef.current.race.beetle);
               } else if (obs.insectType === 'firefly') {
                 st.bonusScore += 25;
                 st.nitro = Math.min(100, st.nitro + 22);
@@ -1698,11 +1739,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             if (obs.hit || obs.lane !== rv.lane) continue;
             if (obs.type === 'banana_trap' && Math.abs(obs.x - rvScreenX) < 28) {
               obs.hit = true;
-              if (rv.hasShield) {
-                rv.hasShield = false;
+              if (resolveAttack(rv, 2.2, 1) === 'blocked') {
+                triggerImpactBanner(rv.name, 0);
               } else {
-                rv.slowTimer = 2.2;
-                rv.spinTimer = 1.0;
                 st.bonusScore += 150;
               }
             } else if (!isLiveRemote && obs.type === 'alpha_pod' && Math.abs(obs.x - rvScreenX) < 30) {
@@ -1767,19 +1806,15 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 if (st.hasShield) st.hasShield = false;
                 st.bonusScore += 120;
                 soundEngine.playPodPickup();
-                setImpactBanner('🛡️ ¡ATAQUE BLOQUEADO!');
-                if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
-                impactTimerRef.current = window.setTimeout(() => setImpactBanner(null), 2400);
+                showImpact(tRef.current.race.blocked);
               } else {
                 st.slowTimer = Math.max(st.slowTimer, 1.5);
                 st.spinTimer = Math.max(st.spinTimer, 0.55);
                 st.cameraShakeTimer = 0.45;
                 soundEngine.playHit();
-                setImpactBanner(
-                  `⚠️ ¡IMPACTO DE ${(proj.sourceName ?? 'RIVAL').toUpperCase()}! (-25 km/h)`
+                showImpact(
+                  tRef.current.race.hitBy.replace('{name}', proj.sourceName ?? tRef.current.race.rival)
                 );
-                if (impactTimerRef.current) window.clearTimeout(impactTimerRef.current);
-                impactTimerRef.current = window.setTimeout(() => setImpactBanner(null), 2400);
               }
             }
             if (proj.x < -40 || proj.x > CANVAS_W + 40) proj.active = false;
@@ -1815,15 +1850,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             const rvX = px + (rv.distanceM - st.distanceM) * 4.5;
             if (Math.abs(proj.x - rvX) < 34 && Math.abs(proj.y - rv.y) < 32) {
               proj.active = false;
-              if (rv.hasShield) {
-                rv.hasShield = false;
+              if (resolveAttack(rv, 2.5, 1.2) === 'blocked') {
+                triggerImpactBanner(rv.name, 0);
               } else {
-                rv.slowTimer = 2.5;
-                rv.spinTimer = 1.2;
+                st.bonusScore += 220;
+                soundEngine.playHit();
+                triggerImpactBanner(rv.name, 35);
               }
-              st.bonusScore += 220;
-              soundEngine.playHit();
-              triggerImpactBanner(rv.name, -35);
               break;
             }
           }
@@ -1911,22 +1944,32 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           });
         }
 
-        setHud({
-          elapsedMs: st.elapsedMs,
-          remainingMs,
-          distanceM: Math.floor(st.distanceM),
-          speedKmh,
-          nitro: Math.round(st.nitro),
-          sessionXp,
-          placement,
-          hasShield: st.hasShield,
-          magnetSec: Math.ceil(st.magnetTimer),
-          warpSec: Math.ceil(st.warpTimer),
-          insectsCaught: st.orbsCollected,
-        });
+        if (now - lastHudUpdate.current >= 50 || remainingMs === 0) {
+          lastHudUpdate.current = now;
+          setHud({
+            elapsedMs: st.elapsedMs,
+            remainingMs,
+            distanceM: Math.floor(st.distanceM),
+            speedKmh,
+            nitro: Math.round(st.nitro),
+            sessionXp,
+            placement,
+            hasShield: st.hasShield,
+            magnetSec: Math.ceil(st.magnetTimer),
+            warpSec: Math.ceil(st.warpTimer),
+            insectsCaught: st.orbsCollected,
+          });
+        }
 
         // Finish when countdown reaches 00:00 in RACE or PvP mode
         if ((gameMode === 'RACE' || pvpMatch) && remainingMs <= 0) {
+          clearRaceTimers();
+          setBulletTimeActive(false);
+          setTouchHalo(null);
+          setRouletteLabel(null);
+          setItemToast(null);
+          setUnlockedBanner(null);
+          setImpactBanner(null);
           st.finishedTriggered = true;
           st.isNitro = false;
           soundEngine.playVictory();
@@ -2126,13 +2169,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         const pulse = Math.floor(now / 110) % 2 === 0;
         ctx.save();
         ctx.fillStyle = pulse ? 'rgba(239, 68, 68, 0.35)' : 'rgba(245, 158, 11, 0.25)';
-        ctx.fillRect(CANVAS_W - 188, wy - 15, 182, 30);
+        ctx.fillRect(activeViewW - 188, wy - 15, 182, 30);
         ctx.strokeStyle = pulse ? '#ef4444' : '#facc15';
         ctx.lineWidth = 2;
-        ctx.strokeRect(CANVAS_W - 188, wy - 15, 182, 30);
+        ctx.strokeRect(activeViewW - 188, wy - 15, 182, 30);
         ctx.fillStyle = '#fef08a';
         ctx.font = 'bold 10px monospace';
-        ctx.fillText('⚠️ ATAQUE ENTRANTE', CANVAS_W - 178, wy + 4);
+        ctx.fillText(tRef.current.race.incoming, activeViewW - 178, wy + 4);
         ctx.restore();
       }
 
@@ -2288,13 +2331,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           ? `CG ${feedStatus} • ${tokenSymbol.toUpperCase()} (${pctStr}): +${speedBoostPct}% ${curT.race.coinGeckoImpactPos}`
           : `CG ${feedStatus} • ${tokenSymbol.toUpperCase()} (${pctStr}): ${curT.race.coinGeckoImpactNeg.replace(
               '{mult}',
-              modifiers.degenScoreMultiplier.toFixed(1)
+              modifiers.degenScoreMultiplier.toFixed(2)
             )}`;
         ctx.font = 'bold 11px monospace';
         const textW = ctx.measureText(impactText).width;
-        const boxW = Math.min(CANVAS_W - 24, textW + 34);
-        const boxX = Math.round((CANVAS_W - boxW) / 2);
-        const boxY = 56;
+        const boxW = Math.min(activeViewW - 24, textW + 34);
+        const boxX = Math.round((activeViewW - boxW) / 2);
+        const boxY = 42;
         ctx.fillStyle = 'rgba(5, 8, 15, 0.88)';
         ctx.fillRect(boxX, boxY, boxW, 24);
         ctx.strokeStyle = isPos ? '#22c55e' : '#f43f5e';
@@ -2304,7 +2347,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         ctx.fillStyle = isPos ? '#22c55e' : '#f43f5e';
         ctx.fillRect(boxX + 9, boxY + 9, 6, 6);
         ctx.fillStyle = isPos ? '#86efac' : '#fda4af';
-        ctx.fillText(impactText, boxX + 21, boxY + 16);
+        ctx.fillText(impactText, boxX + 21, boxY + 16, boxW - 28);
         ctx.restore();
       }
       } catch {
@@ -2338,8 +2381,17 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     computeSessionXp,
     triggerMysteryRoulette,
     onRaceComplete,
+    onStreamEvent,
+    modifiers.tokenMultiplier,
+    track.laneDriftMultiplier,
+    triggerImpactBanner,
+    showImpact,
+    effectiveStats.handling,
+    isSpectator,
+    clearRaceTimers,
     graphicsTier,
     effectiveDpr,
+    activeViewW,
     graphicsPreset,
   ]);
 
@@ -2357,16 +2409,46 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     hud.remainingMs <= 10_000;
 
   const isMobileFocus = isMobileViewport && raceStatus === 'RACING';
-  const activeViewW = isMobileViewport ? 520 : CANVAS_W;
+
   const isExpanded = isFullscreen || isTheaterMode;
 
+  useLayoutEffect(() => {
+    const section = raceContainerRef.current;
+    const frame = frameRef.current;
+    const canvas = canvasRef.current;
+    if (!section || !frame || !canvas) return;
+    const resize = () => {
+      if (!isExpanded && !isMobileFocus) {
+        const top = section.getBoundingClientRect().top + window.scrollY;
+        const available = window.innerHeight - top - 12;
+        section.style.height = `${Math.max(isMobileViewport ? 420 : 390, available)}px`;
+      } else {
+        section.style.removeProperty('height');
+      }
+      const size = fitTrack(frame.clientWidth, frame.clientHeight, activeViewW / CANVAS_H);
+      canvas.style.width = `${size.width}px`;
+      canvas.style.height = `${size.height}px`;
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(frame);
+    const header = document.querySelector('header');
+    if (header) observer.observe(header);
+    window.addEventListener('resize', resize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', resize);
+    };
+  }, [activeViewW, isExpanded, isMobileFocus, isMobileViewport]);
+
   return (
+    <>
     <section
       ref={raceContainerRef}
       className={
         isTheaterMode || isMobileFocus || isFullscreen
-          ? 'h-dvh w-screen fixed inset-0 z-50 bg-[#090D16] flex flex-col p-2 sm:p-3 overflow-hidden'
-          : 'pixel-box-green bg-[#0f172a] p-2 sm:p-3 h-full flex flex-col lg:max-h-[calc(100dvh-110px)]'
+          ? 'h-dvh w-screen fixed inset-0 z-50 bg-[#090D16] flex flex-col px-2 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] overflow-hidden'
+          : 'pixel-box-green bg-[#0f172a] p-2 sm:p-3 flex flex-col'
       }
     >
       {/* Compact Mobile Racing HUD (< 768px) */}
@@ -2598,7 +2680,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         <div>
           <div className="flex justify-between text-[10px] text-slate-400 mb-0.5">
-            <span>{nitroAllowed ? '[SHIFT] NITRO' : 'NITRO LOCKED (PVP)'}</span>
+            <span>{nitroAllowed ? '[SHIFT] NITRO' : t.race.lockedNitro}</span>
             <span className="text-cyan-400">{nitroAllowed ? `${hud.nitro}%` : 'LOCKED'}</span>
           </div>
           <div className="h-2 bg-[#090d16] border border-slate-700">
@@ -2629,16 +2711,17 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </div>
       </div>
 
-      {/* Canvas Container */}
+      {/* The frame takes the remaining height after both HUD and controls. */}
       <div
+        ref={frameRef}
+        onTouchStart={handleCanvasTouchStart}
+        onTouchMove={handleCanvasTouchMove}
+        onTouchEnd={handleCanvasTouchEnd}
+        onTouchCancel={handleCanvasTouchEnd}
         style={{ touchAction: 'none' }}
-        className={
-          isMobileFocus
-            ? 'relative flex-1 w-full h-full min-h-0 overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center'
-            : 'relative flex-1 w-full h-full min-h-[340px] overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center'
-        }
+        className="relative flex-1 w-full min-h-0 overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center"
       >
-        <div className="absolute top-2 right-2 z-20 pointer-events-none flex flex-col items-center">
+        <div className={raceStatus === 'RACING' ? 'absolute top-2 right-2 z-20 pointer-events-none flex flex-col items-center' : 'hidden'}>
           {(() => {
             const k = itemKindStyle(rouletteIcon && !heldItem ? null : heldItem);
             const spinning = rouletteLabel !== null;
@@ -2668,11 +2751,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           width={Math.round(activeViewW * effectiveDpr)}
           height={Math.round(CANVAS_H * effectiveDpr)}
           style={{ touchAction: 'none' }}
-          onTouchStart={handleCanvasTouchStart}
-          onTouchMove={handleCanvasTouchMove}
-          onTouchEnd={handleCanvasTouchEnd}
-          onTouchCancel={handleCanvasTouchEnd}
-          className="w-full h-full object-fill md:object-contain block touch-none outline-none"
+          className="absolute object-contain block touch-none outline-none"
         />
 
         {/* Touch-Hold Nitro Halo Indicator */}
@@ -2690,8 +2769,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         {/* Minecraft-style Achievement Item Toast (Top-Right, 3.5s) */}
         <div
-          className={`pointer-events-none absolute top-[64px] right-2 md:top-2 md:right-[84px] z-30 max-w-[250px] sm:max-w-[330px] transition-all duration-300 ease-out ${
-            itemToast
+          className={`pointer-events-none absolute top-2 right-[68px] md:right-[84px] z-30 max-w-[250px] sm:max-w-[330px] transition-all duration-300 ease-out ${
+            itemToast && !bulletTimeActive && raceStatus === 'RACING'
               ? 'translate-x-0 opacity-100'
               : 'translate-x-[120%] opacity-0'
           }`}
@@ -2714,11 +2793,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 <div className="mt-1">
                   {itemToast.isThrowable || itemToast.category === 'THROWABLE' ? (
                     <span className="inline-block px-1.5 py-0.5 text-[9px] font-bold bg-rose-500/20 border border-rose-400 text-rose-200">
-                      {t.itemToast.damagePrefix} {itemToast.damageLevel ?? 'ALTO'}
+                      {t.itemToast.damagePrefix} {itemToast.damageLevel?.split(' · ').at(-1)}
                     </span>
                   ) : (
                     <span className="inline-block px-1.5 py-0.5 text-[9px] font-bold bg-emerald-500/20 border border-emerald-400 text-emerald-200">
-                      🛡️ {itemToast.damageLevel ?? 'DEFENSA / UTILIDAD'}
+                      🛡️ {t.race.utility}
                     </span>
                   )}
                 </div>
@@ -2728,9 +2807,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </div>
 
         {/* In-Game Quick Instructions Overlay (First 3.5s of racing, smooth fade, non-blocking) */}
-        {raceStatus === 'RACING' && !isSpectator && hud.elapsedMs < 3500 && (
+        {raceStatus === 'RACING' && !isSpectator && !bulletTimeActive && !itemToast && hud.elapsedMs < 3500 && (
           <div
-            className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 transition-opacity duration-500 max-w-[92%]"
+            className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-20 transition-opacity duration-500 w-[92%] md:w-max"
             style={{
               opacity:
                 hud.elapsedMs > 2700
@@ -2764,7 +2843,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         )}
 
         {bulletTimeActive && heldItem && (
-          <div className="absolute inset-0 z-20 bg-[#050811]/80 backdrop-blur-[1px] flex flex-col items-center justify-center p-3">
+          <div className="absolute inset-0 z-40 overflow-y-auto bg-[#050811]/80 backdrop-blur-[1px] flex flex-col items-center justify-center p-3">
             <div className="w-full max-w-lg border-2 border-[#06b6d4] bg-[#090d16]/95 p-3 shadow-[0_0_24px_rgba(6,182,212,0.35)]">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-2 mb-2.5">
                 <div className="flex items-center gap-2">
@@ -2831,7 +2910,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         )}
 
         {raceStatus === 'IDLE' && !pvpMatch && (
-          <div className="absolute inset-0 bg-[#090d16]/85 flex flex-col items-center justify-center p-4 text-center">
+          <div className="absolute inset-0 bg-[#090d16]/85 flex flex-col items-center justify-center overflow-y-auto p-3 text-center">
             <div className="flex items-center gap-1 bg-slate-900 p-1 border border-slate-700 mb-3">
               <button
                 type="button"
@@ -2858,13 +2937,13 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             </div>
 
             <div className="font-pixel text-sm sm:text-base text-[#22c55e] mb-1.5">
-              ¡LISTO! • {activeTrack.name.toUpperCase()}
+              {t.race.ready} • {activeTrack.name.toUpperCase()}
             </div>
 
             {/* Pre-Race Quick Controls Card */}
             <div className="mb-3 px-3 py-2 bg-slate-900/90 border border-slate-700 max-w-lg text-[11px]">
               {isTouchDevice ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-left sm:text-center">
+                <div className="grid grid-cols-3 gap-1.5 text-center">
                   <div>
                     <div className="font-bold text-[#22c55e]">{t.controlsGuide.swipeTitle}</div>
                     <div className="text-[10px] text-slate-300">{t.controlsGuide.swipeDesc}</div>
@@ -2935,29 +3014,29 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
         {/* PvP 1v1 Result Overlay */}
         {raceStatus === 'FINISHED' && pvpMatch && lastResult && (
-          <div className="absolute inset-0 bg-[#090d16]/95 flex flex-col items-center justify-center p-4 text-center overflow-y-auto">
+          <div className="absolute inset-0 bg-[#090d16]/95 flex flex-col items-center justify-center overflow-y-auto p-3 text-center overflow-y-auto">
             <div className="flex items-center gap-2 font-pixel text-sm sm:text-base text-[#22c55e] mb-2">
               <Swords className="h-5 w-5 text-amber-400" />
               <span>
                 {lastResult.score >= pvpRivalScore.score
-                  ? '¡GANASTE EL DUELO PVP 1V1!'
-                  : 'VICTORIA DEL RIVAL 1V1'}
+                  ? t.race.pvpWon
+                  : t.race.pvpLost}
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-3 my-2 text-xs bg-slate-900/90 border border-slate-700 px-4 py-2.5">
               <div>
-                <div className="text-slate-400 text-[10px]">TÚ ({lastResult.distanceM}m)</div>
+                <div className="text-slate-400 text-[10px]">{t.race.you} ({lastResult.distanceM}m)</div>
                 <div className="font-bold text-[#22c55e]">{lastResult.score} PTS</div>
               </div>
               <div>
-                <div className="text-slate-400 text-[10px]">RIVAL ({pvpRivalScore.distanceM}m)</div>
+                <div className="text-slate-400 text-[10px]">{t.race.rival} ({pvpRivalScore.distanceM}m)</div>
                 <div className="font-bold text-purple-300">{pvpRivalScore.score} PTS</div>
               </div>
             </div>
 
             <div className="text-[10px] text-slate-400 mb-2">
-              Firmas verificadas: Host {pvpMatch.rules.hostSignature ? '✅' : '—'} • Rival{' '}
+              {t.race.signatures} · Host {pvpMatch.rules.hostSignature ? '✅' : '—'} • {t.race.rival}{' '}
               {pvpMatch.rules.guestSignature ? '✅' : '—'}
             </div>
 
@@ -2970,7 +3049,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               (pvpMatch.rules.wagerToken || pvpMatch.rules.wagerTokenMint) && (
                 <div className="mb-2 px-3 py-2 border border-amber-400/50 bg-amber-400/10 text-[11px] text-amber-200 space-y-1">
                   <div>
-                    Apuesta:{' '}
+                    {t.race.wager}{' '}
                     <strong>
                       {pvpMatch.rules.wagerAmount}{' '}
                       {pvpMatch.rules.wagerTokenSymbol ||
@@ -2978,7 +3057,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                         'SOL'}
                     </strong>{' '}
                     <span className="text-[10px] text-slate-300">
-                      (95% ganador / 5% Treasury)
+                      (95% {t.race.winner} / 5% Treasury)
                     </span>
                   </div>
                   {settleStatus && (
@@ -2989,9 +3068,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                   {settledTxSig && (
                     <div className="text-[#22c55e] space-y-0.5 text-[10px]">
                       <div>
-                        ✅ Pago atómico 95% / 5% confirmado on-chain:{' '}
+                        ✅ {t.race.paid} 95% / 5%{' '}
                         {settledAmounts
-                          ? `${settledAmounts.winnerAmount.toFixed(4)} ganador + ${settledAmounts.feeAmount.toFixed(4)} fee`
+                          ? `${settledAmounts.winnerAmount.toFixed(4)} ${t.race.winner} + ${settledAmounts.feeAmount.toFixed(4)} fee`
                           : `${settledTxSig.slice(0, 10)}...`}
                       </div>
                       <div className="flex flex-wrap items-center justify-center gap-3">
@@ -3003,7 +3082,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                           rel="noreferrer"
                           className="underline text-cyan-300 hover:text-cyan-200"
                         >
-                          Ver TX Pago 95% (Solscan) ↗
+                          TX 95% (Solscan) ↗
                         </a>
                         <a
                           href={`https://solscan.io/account/${TREASURY_WALLET}${
@@ -3013,7 +3092,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                           rel="noreferrer"
                           className="underline text-amber-300 hover:text-amber-200"
                         >
-                          Ver Treasury 5% (Solscan) ↗
+                          Treasury 5% (Solscan) ↗
                         </a>
                       </div>
                     </div>
@@ -3044,10 +3123,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                     <Coins className="h-3.5 w-3.5" />
                     <span>
                       {settlingTx
-                        ? settleStatus || 'FIRMANDO...'
+                        ? settleStatus || t.race.signing
                         : settleError
-                        ? 'REINTENTAR PAGO ON-CHAIN'
-                        : `FIRMAR Y PAGAR APUESTA (${pvpMatch.rules.wagerAmount} ${
+                        ? t.race.retryPayment
+                        : `${t.race.payWager} (${pvpMatch.rules.wagerAmount} ${
                             pvpMatch.rules.wagerTokenSymbol ||
                             pvpMatch.rules.wagerToken?.symbol ||
                             'SOL'
@@ -3061,36 +3140,36 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 onClick={onExitPvp}
                 className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-5 py-2 font-pixel text-[11px] cursor-pointer"
               >
-                SALIR DE PVP
+                {t.race.exitPvp}
               </button>
             </div>
           </div>
         )}
 
         {raceStatus === 'FINISHED' && !pvpMatch && gameMode === 'RACE' && lastResult && (
-          <div className="absolute inset-0 bg-[#090d16]/90 flex flex-col items-center justify-center p-4 text-center">
+          <div className="absolute inset-0 bg-[#090d16]/90 flex flex-col items-center justify-center overflow-y-auto p-3 text-center">
             <div className="flex items-center gap-2 font-pixel text-sm sm:text-base text-[#22c55e] mb-2">
               <Trophy className="h-5 w-5 text-amber-400" />
-              <span>¡META (POSICIÓN {lastResult.placement ?? 1}°/3)!</span>
+              <span>{t.race.finishTitle} · {t.race.place} {lastResult.placement ?? 1}/3</span>
             </div>
             <div className="grid grid-cols-3 gap-4 my-2 text-xs bg-slate-900/90 border border-slate-700 px-5 py-3">
               <div>
-                <div className="text-slate-400 text-[10px]">DISTANCIA</div>
+                <div className="text-slate-400 text-[10px]">{t.leaderboard.distance}</div>
                 <div className="font-bold text-white">{lastResult.distanceM} m</div>
               </div>
               <div>
-                <div className="text-slate-400 text-[10px]">MAX SPEED</div>
+                <div className="text-slate-400 text-[10px]">{t.race.maxSpeed}</div>
                 <div className="font-bold text-cyan-400">{lastResult.maxSpeedKmh} km/h</div>
               </div>
               <div>
-                <div className="text-slate-400 text-[10px]">SCORE</div>
+                <div className="text-slate-400 text-[10px]">{t.leaderboard.score}</div>
                 <div className="font-bold text-[#22c55e]">{lastResult.score}</div>
               </div>
             </div>
             <div className="text-xs text-emerald-300 font-bold mt-1">
-              🪲 {stateRef.current.orbsCollected ?? 0} {t.finishBridge.insectsEarned}
+              🪲 {hud.insectsCaught} {t.finishBridge.insectsEarned}
               {(lastResult.tokenChangePct ?? 0) >= 0 && (
-                <span className="ml-3 text-pink-300">🍬 +{raceCandies(lastResult.tokenChangePct)} Candies</span>
+                <span className="ml-3 text-pink-300">🍬 +{raceCandies(lastResult.tokenChangePct)} {t.howToPlay.candiesName}</span>
               )}
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
@@ -3120,10 +3199,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                   <ShieldCheck className="h-4 w-4" />
                   <span>
                     {signedDone
-                      ? 'RÉCORD VERIFICADO'
+                      ? t.race.recordVerified
                       : signing
-                      ? 'FIRMANDO...'
-                      : 'FIRMAR RÉCORD ONCHAIN'}
+                      ? t.race.signing
+                      : t.race.signRecord}
                   </span>
                 </button>
               )}
@@ -3132,20 +3211,20 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 onClick={startRace}
                 className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-5 py-2.5 font-pixel text-xs flex items-center gap-2 hover:bg-purple-600 cursor-pointer"
               >
-                <RotateCcw className="h-4 w-4" /> CORRER DE NUEVO
+                <RotateCcw className="h-4 w-4" /> {t.race.runAgain}
               </button>
             </div>
           </div>
         )}
 
         {raceStatus === 'FINISHED' && !pvpMatch && gameMode === 'TRAINING' && lastTrainingResult && (
-          <div className="absolute inset-0 bg-[#090d16]/90 flex flex-col items-center justify-center p-4 text-center">
+          <div className="absolute inset-0 bg-[#090d16]/90 flex flex-col items-center justify-center overflow-y-auto p-3 text-center">
             <div className="flex items-center gap-2 font-pixel text-sm sm:text-base text-[#22c55e] mb-2">
               <Sparkles className="h-5 w-5 text-amber-400" />
-              <span>¡ENTRENAMIENTO CONSOLIDADO!</span>
+              <span>{t.race.trainingDone}</span>
             </div>
             <div className="text-xs text-slate-300 mb-2">
-              {gecko.name} alcanzó <strong className="text-[#22c55e]">LV.{lastTrainingResult.newLevel}</strong> •{' '}
+              {gecko.name} · <strong className="text-[#22c55e]">LV.{lastTrainingResult.newLevel}</strong> •{' '}
               +{lastTrainingResult.xpGained} XP{' '}
               {lastTrainingResult.hasAffinityBonus && (
                 <span className="text-amber-300 font-bold">(XP x2 Affinity!)</span>
@@ -3175,14 +3254,14 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 onClick={startRace}
                 className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-4 py-2 font-pixel text-[11px] flex items-center gap-2 hover:bg-purple-600 cursor-pointer"
               >
-                <RotateCcw className="h-3.5 w-3.5" /> SEGUIR ENTRENANDO
+                <RotateCcw className="h-3.5 w-3.5" /> {t.race.trainAgain}
               </button>
               <button
                 type="button"
                 onClick={() => onChangeGameMode('RACE')}
                 className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-4 py-2 font-pixel text-[11px] flex items-center gap-2 hover:bg-emerald-400 cursor-pointer"
               >
-                <Timer className="h-3.5 w-3.5" /> IR A CARRERA (1:00)
+                <Timer className="h-3.5 w-3.5" /> {t.race.raceNow} (1:00)
               </button>
             </div>
           </div>
@@ -3217,28 +3296,33 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </div>
       ) : (
         <>
-          {/* Mobile Ergonomic Floating Item Action Button (only when heldItem is present) */}
-          {raceStatus === 'RACING' && heldItem && (
-            <button
-              type="button"
-              onClick={activateHeldItem}
-              onTouchStart={(e) => e.stopPropagation()}
-              onContextMenu={(e) => e.preventDefault()}
-              style={{ borderColor: itemKindStyle(heldItem).color, color: itemKindStyle(heldItem).color }}
-              className="md:hidden fixed bottom-[max(env(safe-area-inset-bottom),64px)] right-3 z-30 pixel-btn no-touch-callout px-4 py-3 border-2 bg-[#1E1E24]/95 font-pixel text-[11px] shadow-[4px_4px_0px_#020617,0_0_20px_rgba(250,204,21,0.35)] flex items-center gap-2 active:scale-95 cursor-pointer"
-            >
-              <span className="text-base leading-none">{heldItem.icon ?? '📦'}</span>
-              <span>
-                {(() => {
-                  const kd = itemKindStyle(heldItem).kind;
-                  return kd === 'aim' ? t.roulette.aimBtn : kd === 'drop' ? t.roulette.dropBtn : t.roulette.activateBtn;
-                })()}
-              </span>
-            </button>
+          {raceStatus === 'RACING' && (
+            <div data-race-controls className="md:hidden grid grid-cols-2 gap-2 mt-2 shrink-0 text-xs font-bold">
+              {([-1, 1] as const).map(direction => (
+                <button key={direction} type="button" className="touch-none h-12 border border-slate-500 bg-slate-900"
+                  onClick={() => moveLane(direction)}>
+                  {direction === -1 ? '▲ ' + t.race.laneUp : '▼ ' + t.race.laneDown}
+                </button>
+              ))}
+              <button type="button" disabled={!nitroAllowed} className="touch-none h-12 border border-cyan-400 text-cyan-300"
+                onPointerDown={event => {
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  activateNitro(true);
+                }}
+                onPointerUp={() => activateNitro(false)}
+                onLostPointerCapture={() => activateNitro(false)}
+                onPointerCancel={() => activateNitro(false)}>
+                {t.race.nitroBtn} · {hud.nitro}%
+              </button>
+              <button type="button" disabled={!heldItem} onClick={activateHeldItem}
+                className="touch-none h-12 border border-amber-400 text-amber-300 disabled:opacity-50">
+                {heldItem?.icon} {t.race.useItem}
+              </button>
+            </div>
           )}
 
           {/* Desktop Compact Keyboard Shortcut Bar */}
-          <div className="hidden md:flex items-center justify-between gap-3 mt-1 px-3 py-1 bg-[#090d16] border border-slate-800 text-[11px] shrink-0">
+          <div data-race-controls className="hidden md:flex items-center justify-between gap-3 mt-1 px-3 py-1 bg-[#090d16] border border-slate-800 text-[11px] shrink-0">
             <div className="flex items-center gap-3 text-slate-300">
               <span className="flex items-center gap-1">
                 <kbd className="px-1.5 py-0.5 bg-slate-800 border border-slate-600 text-[10px] font-mono text-white">
@@ -3282,7 +3366,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </>
       )}
 
-      {/* Leaderboard (hidden on desktop cockpit so play screen has zero scroll) */}
+    </section>
+      {/* Secondary ranking sits outside the height-constrained cockpit. */}
       <div className={isMobileFocus || isExpanded ? 'hidden' : 'lg:hidden mt-4 pt-3 border-t border-slate-800'}>
         <div className="flex items-center gap-2 mb-2">
           <Trophy className="h-4 w-4 text-amber-400" />
@@ -3297,8 +3382,8 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 <th className="py-1.5 pr-3">GECKO</th>
                 <th className="py-1.5 pr-3">TIERRA</th>
                 <th className="py-1.5 pr-3">TOKEN</th>
-                <th className="py-1.5 pr-3">DISTANCIA</th>
-                <th className="py-1.5 text-right">SCORE</th>
+                <th className="py-1.5 pr-3">{t.leaderboard.distance}</th>
+                <th className="py-1.5 text-right">{t.leaderboard.score}</th>
               </tr>
             </thead>
             <tbody>
@@ -3328,6 +3413,6 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           </table>
         </div>
       </div>
-    </section>
+    </>
   );
 };

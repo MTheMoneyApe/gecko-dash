@@ -218,6 +218,7 @@ export function App() {
   // Sync activeTab with URL ?tab=...
   const selectTab = (nextTab: AppTab) => {
     setActiveTab(nextTab);
+    window.scrollTo({ top: 0, behavior: 'instant' });
     try {
       const url = new URL(window.location.href);
       url.searchParams.set('tab', nextTab);
@@ -730,6 +731,36 @@ export function App() {
       >
         {activeTab === 'play' && (
           <>
+            <div className="w-full max-w-6xl mx-auto flex flex-col">
+              <RaceCanvas
+                locale={locale}
+                gecko={selectedGecko}
+                effectiveStats={effectiveStats}
+                track={selectedTrack}
+                gameMode={gameMode}
+                onChangeGameMode={setGameMode}
+                trainingProgress={activeTrainingProgress}
+                equippedCollectible={activeEquipped}
+                unlockedCollectibles={inventory.unlocked}
+                feedStatus={feedLabel(fuel.activeToken ? [fuel.activeToken] : [])}
+                tokenSymbol={selectedTokenSymbol}
+                tokenChange1hPct={liveTokenChangePct}
+                sugarRushActive={candyState.sugarRushActive}
+                streakDay={candyState.streakDay}
+                leaderboard={leaderboard}
+                onRaceComplete={handleRaceComplete}
+                onTrainingComplete={handleTrainingComplete}
+                onUnlockCollectible={handleUnlockCollectible}
+                onVerifyRecord={handleVerifyRecord}
+                onOpenGarage={() => selectTab('garage')}
+                onOpenRanking={() => selectTab('leaderboard')}
+                pvpMatch={pvpMatch}
+                onExitPvp={handleExitPvp}
+                onStreamEvent={handleStreamEvent}
+                t={t}
+              />
+            </div>
+
             <div className="lg:hidden space-y-4">
               <div className="pixel-box bg-[#0f172a] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -762,35 +793,6 @@ export function App() {
                 candyState={{ ...candyState, claimedToday: Boolean(lastClaimAt && Date.now() - lastClaimAt < 86400000) }}
                 onClaimDaily={handleClaimDaily}
                 onRedeemCode={handleRedeemCode}
-                t={t}
-              />
-            </div>
-
-            <div className="w-full max-w-6xl mx-auto flex flex-col">
-              <RaceCanvas
-                gecko={selectedGecko}
-                effectiveStats={effectiveStats}
-                track={selectedTrack}
-                gameMode={gameMode}
-                onChangeGameMode={setGameMode}
-                trainingProgress={activeTrainingProgress}
-                equippedCollectible={activeEquipped}
-                unlockedCollectibles={inventory.unlocked}
-                feedStatus={feedLabel(fuel.activeToken ? [fuel.activeToken] : [])}
-                tokenSymbol={selectedTokenSymbol}
-                tokenChange1hPct={liveTokenChangePct}
-                sugarRushActive={candyState.sugarRushActive}
-                streakDay={candyState.streakDay}
-                leaderboard={leaderboard}
-                onRaceComplete={handleRaceComplete}
-                onTrainingComplete={handleTrainingComplete}
-                onUnlockCollectible={handleUnlockCollectible}
-                onVerifyRecord={handleVerifyRecord}
-                onOpenGarage={() => selectTab('garage')}
-                onOpenRanking={() => selectTab('leaderboard')}
-                pvpMatch={pvpMatch}
-                onExitPvp={handleExitPvp}
-                onStreamEvent={handleStreamEvent}
                 t={t}
               />
             </div>

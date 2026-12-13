@@ -126,6 +126,32 @@ export interface TranslationDict {
     startTraining: string;
     runAgain: string;
     finishTitle: string;
+    hit: string;
+    blockedBy: string;
+    blocked: string;
+    hitBy: string;
+    incoming: string;
+    aiming: string;
+    drop: string;
+    throwAt: string;
+    beetle: string;
+    unlocked: string;
+    utility: string;
+    you: string;
+    rival: string;
+    ready: string;
+    place: string;
+    maxSpeed: string;
+    trainingDone: string;
+    trainAgain: string;
+    raceNow: string;
+    lockedNitro: string;
+    signatures: string;
+    wager: string;
+    winner: string;
+    paid: string;
+    retryPayment: string;
+    payWager: string;
     signRecord: string;
     signing: string;
     recordVerified: string;
@@ -351,7 +377,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       candyBalance: 'Candy Balance',
       sandbox: 'DEMO SANDBOX:',
       howToPlay: 'HOW TO PLAY',
-      liveTokenFuel: 'LIVE TOKEN FUEL',
+      liveTokenFuel: 'TOKEN FUEL',
       coingeckoLive: 'CoinGecko Live',
       loadingPrices: 'Loading live CoinGecko prices...',
       selectFuelTitle: 'Click to race with this Token Fuel',
@@ -470,6 +496,32 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       startTraining: 'START TRAINING LAND',
       runAgain: 'RACE AGAIN',
       finishTitle: 'FINISH',
+      hit: '🎯 Hit {name} (−{speed} km/h)',
+      blockedBy: '🛡️ {name} blocked the attack',
+      blocked: '🛡️ Attack blocked!',
+      hitBy: '⚠️ Hit by {name} (−25 km/h)',
+      incoming: '⚠️ INCOMING ATTACK',
+      aiming: '⚡ Bullet Time · Choose a target',
+      drop: '🍌 {item} dropped in your lane',
+      throwAt: '🎯 {item} launched at {name}',
+      beetle: '🪲 Emerald Beetle +50 PTS',
+      unlocked: 'Wearable unlocked',
+      utility: 'Defense / utility',
+      you: 'YOU',
+      rival: 'RIVAL',
+      ready: 'READY!',
+      place: 'PLACE',
+      maxSpeed: 'MAX SPEED',
+      trainingDone: 'TRAINING SAVED',
+      trainAgain: 'KEEP TRAINING',
+      raceNow: 'RACE',
+      lockedNitro: 'NITRO OFF (PVP)',
+      signatures: 'Signatures',
+      wager: 'Wager',
+      winner: 'winner',
+      paid: 'Payment confirmed',
+      retryPayment: 'RETRY PAYMENT',
+      payWager: 'SIGN AND PAY WAGER',
       signRecord: 'SIGN RECORD ONCHAIN',
       signing: 'SIGNING...',
       recordVerified: 'RECORD VERIFIED',
@@ -545,7 +597,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       invalidUrl: 'Invalid URL. Use youtube.com/watch?v=..., youtu.be/... or open.spotify.com/...',
     },
     tokenFuel: {
-      title: 'TOKEN FUEL (COINGECKO LIVE)',
+      title: 'TOKEN FUEL',
       refresh: 'Refresh',
       refreshTitle: 'Refresh live prices',
       searchPlaceholder: 'Ticker (e.g. BONK) or Solana Mint Address...',
@@ -694,7 +746,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       candyBalance: 'Balance Candy',
       sandbox: 'DEMO SANDBOX:',
       howToPlay: 'CÓMO JUGAR',
-      liveTokenFuel: 'LIVE TOKEN FUEL',
+      liveTokenFuel: 'TOKEN FUEL',
       coingeckoLive: 'CoinGecko Live',
       loadingPrices: 'Cargando precios reales de CoinGecko...',
       selectFuelTitle: 'Haz clic para correr con este Token Fuel',
@@ -813,6 +865,32 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       startTraining: 'INICIAR TRAINING LAND',
       runAgain: 'CORRER DE NUEVO',
       finishTitle: 'META',
+      hit: '🎯 Impacto a {name} (−{speed} km/h)',
+      blockedBy: '🛡️ {name} bloqueó el ataque',
+      blocked: '🛡️ ¡Ataque bloqueado!',
+      hitBy: '⚠️ Impacto de {name} (−25 km/h)',
+      incoming: '⚠️ ATAQUE ENTRANTE',
+      aiming: '⚡ Cámara lenta · Elige objetivo',
+      drop: '🍌 {item} en tu carril',
+      throwAt: '🎯 {item} contra {name}',
+      beetle: '🪲 Escarabajo Esmeralda +50 PTS',
+      unlocked: 'Accesorio desbloqueado',
+      utility: 'Defensa / utilidad',
+      you: 'TÚ',
+      rival: 'RIVAL',
+      ready: '¡LISTO!',
+      place: 'POSICIÓN',
+      maxSpeed: 'VELOCIDAD MÁX.',
+      trainingDone: '¡ENTRENAMIENTO CONSOLIDADO!',
+      trainAgain: 'SEGUIR ENTRENANDO',
+      raceNow: 'IR A CARRERA',
+      lockedNitro: 'NITRO DESACTIVADO (PVP)',
+      signatures: 'Firmas',
+      wager: 'Apuesta',
+      winner: 'ganador',
+      paid: 'Pago confirmado',
+      retryPayment: 'REINTENTAR PAGO',
+      payWager: 'FIRMAR Y PAGAR APUESTA',
       signRecord: 'FIRMAR RÉCORD ONCHAIN',
       signing: 'FIRMANDO...',
       recordVerified: 'RÉCORD VERIFICADO',
@@ -888,7 +966,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       invalidUrl: 'URL inválida. Usa youtube.com/watch?v=..., youtu.be/... o open.spotify.com/...',
     },
     tokenFuel: {
-      title: 'TOKEN FUEL (COINGECKO LIVE)',
+      title: 'TOKEN FUEL',
       refresh: 'Refrescar',
       refreshTitle: 'Refrescar precios en vivo',
       searchPlaceholder: 'Ticker (ej. BONK) o Mint Address de Solana...',
@@ -1037,7 +1115,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       candyBalance: '糖果余额',
       sandbox: '演示沙盒:',
       howToPlay: '玩法指南',
-      liveTokenFuel: '实时代币燃料',
+      liveTokenFuel: '代币燃料',
       coingeckoLive: 'CoinGecko 实时',
       loadingPrices: '正在加载 CoinGecko 实时价格...',
       settingsTitle: '设置',
@@ -1155,6 +1233,32 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       startTraining: '进入训练场',
       runAgain: '再来一局',
       finishTitle: '到达终点',
+      hit: '🎯 击中 {name}（−{speed} km/h）',
+      blockedBy: '🛡️ {name} 挡住了攻击',
+      blocked: '🛡️ 已挡住攻击！',
+      hitBy: '⚠️ 被 {name} 击中（−25 km/h）',
+      incoming: '⚠️ 攻击来袭',
+      aiming: '⚡ 子弹时间 · 选择目标',
+      drop: '🍌 已在你的赛道放下{item}',
+      throwAt: '🎯 对 {name} 使用{item}',
+      beetle: '🪲 翡翠甲虫 +50 分',
+      unlocked: '已解锁配饰',
+      utility: '防御 / 辅助',
+      you: '你',
+      rival: '对手',
+      ready: '准备！',
+      place: '名次',
+      maxSpeed: '最高速度',
+      trainingDone: '训练已保存',
+      trainAgain: '继续训练',
+      raceNow: '开始竞速',
+      lockedNitro: '氮气已关闭 (PVP)',
+      signatures: '签名',
+      wager: '赌注',
+      winner: '赢家',
+      paid: '支付已确认',
+      retryPayment: '重试支付',
+      payWager: '签名并支付赌注',
       signRecord: '链上签名战绩',
       signing: '签名中...',
       recordVerified: '战绩已验证',
@@ -1230,7 +1334,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       invalidUrl: '链接无效。请使用 youtube.com/watch?v=...、youtu.be/... 或 open.spotify.com/...',
     },
     tokenFuel: {
-      title: '代币燃料 (COINGECKO 实时)',
+      title: '代币燃料',
       refresh: '刷新',
       refreshTitle: '刷新实时价格',
       searchPlaceholder: '输入代币符号（如 BONK）或 Solana Mint 地址...',
