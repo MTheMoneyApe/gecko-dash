@@ -9,6 +9,7 @@ import {
   Car,
   Trophy,
   Volume2,
+  VolumeX,
   Droplets,
   X,
   HelpCircle,
@@ -24,6 +25,7 @@ import type { MediaEmbed } from './AudioSettingsModal';
 import { useSolanaNetwork } from '../contexts/SolanaNetworkContext';
 import { requestDevnetAirdrop } from '../services/pvpService';
 import { formatUsdPrice } from '../services/coingeckoService';
+import { soundEngine } from '../utils/soundEngine';
 import {
   GRAPHICS_PRESETS,
   loadGraphicsTier,
@@ -92,8 +94,15 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [graphicsTier, setGraphicsTier] = useState<GraphicsTier>(() => loadGraphicsTier());
   const [showFps, setShowFps] = useState<boolean>(() => loadShowFps());
   const [showItemToasts, setShowItemToasts] = useState<boolean>(() => loadShowItemToasts());
+  const [masterVolumePct, setMasterVolumePct] = useState<number>(() =>
+    Math.round(soundEngine.getMasterVolume() * 100)
+  );
+  const [isMuted, setIsMuted] = useState<boolean>(
+    () => soundEngine.isMuted() || soundEngine.getMasterVolume() <= 0
+  );
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const settingsRef = useRef<HTMLDivElement | null>(null);
+  const lastPreviewTickRef = useRef<number>(0);
 
   useEffect(() => {
     return subscribeGraphicsTier(setGraphicsTier);
@@ -106,6 +115,35 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   useEffect(() => {
     return subscribeShowItemToasts(setShowItemToasts);
   }, []);
+
+  useEffect(() => {
+    const unsubVol = soundEngine.subscribeMasterVolume((volume) => {
+      setMasterVolumePct(Math.round(volume * 100));
+      setIsMuted(soundEngine.isMuted() || volume <= 0);
+    });
+    const unsubMute = soundEngine.subscribeMute((muted) => {
+      setIsMuted(muted || soundEngine.getMasterVolume() <= 0);
+    });
+    return () => {
+      unsubVol();
+      unsubMute();
+    };
+  }, []);
+
+  const handleMasterVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const pct = Math.max(0, Math.min(100, Number(e.target.value)));
+    setMasterVolumePct(pct);
+    setIsMuted(pct === 0);
+    soundEngine.setMasterVolume(pct / 100);
+  };
+
+  const handleMasterVolumeRelease = () => {
+    const now = Date.now();
+    if (now - lastPreviewTickRef.current < 80) return;
+    lastPreviewTickRef.current = now;
+    soundEngine.unlock();
+    soundEngine.playVolumePreviewTick();
+  };
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -345,7 +383,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </button>
 
               {settingsOpen && (
-                <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 sm:absolute sm:top-full sm:left-auto sm:right-0 sm:translate-x-0 sm:translate-y-0 sm:mt-1.5 max-h-[90dvh] overflow-y-auto w-64 bg-[#090d16] border-2 border-cyan-400 shadow-[4px_4px_0px_#020617] p-3 z-50 space-y-3">
+                <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 [@media(min-width:640px)_and_(min-height:501px)]:absolute [@media(min-width:640px)_and_(min-height:501px)]:top-full [@media(min-width:640px)_and_(min-height:501px)]:left-0 [@media(min-width:640px)_and_(min-height:501px)]:right-auto [@media(min-width:640px)_and_(min-height:501px)]:translate-x-0 [@media(min-width:640px)_and_(min-height:501px)]:translate-y-0 [@media(min-width:640px)_and_(min-height:501px)]:mt-1.5 max-h-[90dvh] [@media(min-width:640px)_and_(min-height:501px)]:max-h-[calc(100dvh-8.5rem)] overflow-y-auto w-64 bg-[#090d16] border-2 border-cyan-400 shadow-[4px_4px_0px_#020617] p-3 z-50 space-y-2">
                   <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
                     <span className="font-pixel text-[9px] text-cyan-300">
                       ⚙️ {t.header.settingsTitle}
@@ -406,6 +444,43 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                         </button>
                       ))}
                     </div>
+                  </div>
+
+                  <div className="pt-1.5 border-t border-slate-800 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-200 flex items-center gap-1.5">
+                        {isMuted || masterVolumePct === 0 ? (
+                          <VolumeX className="h-3.5 w-3.5 text-rose-400 shrink-0" />
+                        ) : (
+                          <Volume2 className="h-3.5 w-3.5 text-cyan-300 shrink-0" />
+                        )}
+                        <span>{t.header.masterVolumeLabel}</span>
+                      </span>
+                      <span
+                        data-testid="master-volume-value"
+                        className="font-mono text-[11px] font-bold text-cyan-300 tabular-nums"
+                      >
+                        {masterVolumePct}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={masterVolumePct}
+                      onChange={handleMasterVolumeChange}
+                      onPointerUp={handleMasterVolumeRelease}
+                      onTouchEnd={handleMasterVolumeRelease}
+                      onKeyUp={handleMasterVolumeRelease}
+                      data-testid="master-volume-slider"
+                      aria-label={t.header.masterVolumeLabel}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={masterVolumePct}
+                      aria-valuetext={`${masterVolumePct}%`}
+                      className="w-full h-7 touch-manipulation accent-cyan-400 cursor-pointer"
+                    />
                   </div>
 
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800">
@@ -488,10 +563,18 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <button
               type="button"
               onClick={onOpenAudio}
-              className="pixel-btn bg-[#090d16]/90 border-2 border-[#22c55e]/80 text-[#22c55e] px-2.5 py-1.5 text-[10px] font-bold flex items-center gap-1 hover:bg-[#22c55e]/15 cursor-pointer"
+              className={`pixel-btn bg-[#090d16]/90 border-2 px-2.5 py-1.5 text-[10px] font-bold flex items-center gap-1 cursor-pointer ${
+                isMuted || masterVolumePct === 0
+                  ? 'border-rose-400/80 text-rose-300 hover:bg-rose-400/15'
+                  : 'border-[#22c55e]/80 text-[#22c55e] hover:bg-[#22c55e]/15'
+              }`}
               title={t.audio.title}
             >
-              <Volume2 className="h-3.5 w-3.5" />
+              {isMuted || masterVolumePct === 0 ? (
+                <VolumeX className="h-3.5 w-3.5" />
+              ) : (
+                <Volume2 className="h-3.5 w-3.5" />
+              )}
               <span className="hidden sm:inline">{t.audio.button}</span>
             </button>
 

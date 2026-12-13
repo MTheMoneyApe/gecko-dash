@@ -31,6 +31,7 @@ export interface TranslationDict {
     buttons: string;
     showFpsLabel: string;
     showItemToastsLabel: string;
+    masterVolumeLabel: string;
   };
   landing: {
     badge: string;
@@ -398,6 +399,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       buttons: 'Buttons',
       showFpsLabel: 'Show FPS',
       showItemToastsLabel: 'Item notifications (Toasts)',
+      masterVolumeLabel: 'Master Volume',
     },
     landing: {
       badge: 'SOLANA × COINGECKO LONG TAIL HACKATHON',
@@ -778,6 +780,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       buttons: 'Botones',
       showFpsLabel: 'Mostrar FPS',
       showItemToastsLabel: 'Notificaciones de ítems (Toasts)',
+      masterVolumeLabel: 'Volumen general',
     },
     landing: {
       badge: 'SOLANA × COINGECKO LONG TAIL HACKATHON',
@@ -1157,6 +1160,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       buttons: '按钮',
       showFpsLabel: '显示 FPS',
       showItemToastsLabel: '道具弹窗提示 (Toasts)',
+      masterVolumeLabel: '总音量',
       selectFuelTitle: '点击选择该代币作为燃料出战',
     },
     landing: {
