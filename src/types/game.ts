@@ -5,6 +5,8 @@ export type SandboxMode = 'F2P' | 'NFT_HOLDER';
 
 export type AppTab = 'home' | 'play' | 'garage' | 'pvp' | 'leaderboard';
 
+export type MobileControlMode = 'swipe' | 'buttons';
+
 export type GameMode = 'RACE' | 'TRAINING';
 
 export type InsectType = 'cricket' | 'firefly' | 'beetle';

@@ -8,6 +8,7 @@ import {
   type CollectibleId,
   type EquippedCollectible,
   type GameMode,
+  type MobileControlMode,
   type Gecko,
   type GeckoStats,
   type GeckoTrainingProgress,
@@ -86,6 +87,7 @@ interface RaceCanvasProps {
   gecko: Gecko;
   effectiveStats: GeckoStats;
   track: Track;
+  mobileControls: MobileControlMode;
   gameMode: GameMode;
   onChangeGameMode: (mode: GameMode) => void;
   trainingProgress: GeckoTrainingProgress;
@@ -232,6 +234,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   gecko,
   effectiveStats,
   track,
+  mobileControls,
   gameMode,
   onChangeGameMode,
   trainingProgress,
@@ -2431,6 +2434,12 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   }, []);
   const isMobileFocus = raceStatus === 'RACING' && (isMobileViewport || (isTouchDevice && shortLandscape));
 
+  const showTouchControls = raceStatus === 'RACING' && (isTouchDevice || isMobileViewport);
+  const buttonsMode = mobileControls === 'buttons';
+  const laneInstruction = buttonsMode
+    ? `▲ ${t.race.laneUp} / ▼ ${t.race.laneDown}`
+    : t.controlsGuide.swipeTitle;
+  const compactStage = isMobileFocus && !isSpectator && !shortLandscape;
   const isExpanded = isFullscreen || isTheaterMode;
 
   useLayoutEffect(() => {
@@ -2472,6 +2481,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     <>
     <section
       ref={raceContainerRef}
+      onContextMenu={event => {
+        if (showTouchControls) event.preventDefault();
+      }}
+      data-compact-stage={compactStage || undefined}
       className={
         isTheaterMode || isMobileFocus || isFullscreen
           ? 'h-dvh w-screen fixed inset-0 z-50 bg-[#090D16] flex flex-col px-2 pt-[max(8px,env(safe-area-inset-top))] pb-[max(8px,env(safe-area-inset-bottom))] overflow-hidden'
@@ -2741,12 +2754,17 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
       {/* The frame takes the remaining height after both HUD and controls. */}
       <div
         ref={frameRef}
-        onTouchStart={handleCanvasTouchStart}
-        onTouchMove={handleCanvasTouchMove}
+        onTouchStart={buttonsMode ? undefined : handleCanvasTouchStart}
+        onTouchMove={buttonsMode ? undefined : handleCanvasTouchMove}
         onTouchEnd={handleCanvasTouchEnd}
         onTouchCancel={handleCanvasTouchEnd}
-        style={{ touchAction: 'none' }}
-        className="relative flex-1 w-full min-h-0 overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center"
+        onContextMenu={event => event.preventDefault()}
+        style={{
+          maxHeight: compactStage
+            ? `calc((100vw - 20px) * ${CANVAS_H} / ${activeViewW} + 132px)`
+            : undefined,
+        }}
+        className="race-touch relative flex-1 w-full min-h-0 overflow-hidden border-2 border-slate-700 bg-[#0B101B] flex items-center justify-center"
       >
         <div className={raceStatus === 'RACING' ? 'absolute top-2 right-2 z-20 pointer-events-none flex flex-col items-center' : 'hidden'}>
           {(() => {
@@ -2845,19 +2863,19 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             }}
           >
             <div className="bg-[#090d16]/90 border-2 border-[#22c55e]/80 px-3 py-2 shadow-[3px_3px_0px_#020617] text-center">
-              {isTouchDevice ? (
-                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[10px] sm:text-[11px]">
+              {isTouchDevice || isMobileViewport ? (
+                <div className="grid grid-cols-3 items-center gap-2 text-[10px] sm:text-[11px]">
                   <span className="font-bold text-[#22c55e]">
-                    {t.controlsGuide.swipeTitle}{' '}
-                    <span className="text-slate-300 font-normal">({t.controlsGuide.swipeDesc})</span>
+                    {laneInstruction}{' '}
+                    <span className="hidden sm:inline text-slate-300 font-normal">({t.controlsGuide.swipeDesc})</span>
                   </span>
                   <span className="font-bold text-cyan-300">
                     {t.controlsGuide.holdTitle}{' '}
-                    <span className="text-slate-300 font-normal">({t.controlsGuide.holdDesc})</span>
+                    <span className="hidden sm:inline text-slate-300 font-normal">({t.controlsGuide.holdDesc})</span>
                   </span>
                   <span className="font-bold text-amber-300">
                     {t.controlsGuide.tapTitle}{' '}
-                    <span className="text-slate-300 font-normal">({t.controlsGuide.tapDesc})</span>
+                    <span className="hidden sm:inline text-slate-300 font-normal">({t.controlsGuide.tapDesc})</span>
                   </span>
                 </div>
               ) : (
@@ -2969,10 +2987,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
 
             {/* Pre-Race Quick Controls Card */}
             <div className="mb-3 px-3 py-2 bg-slate-900/90 border border-slate-700 max-w-lg text-[11px]">
-              {isTouchDevice ? (
+              {isTouchDevice || isMobileViewport ? (
                 <div className="grid grid-cols-3 gap-1.5 text-center">
                   <div>
-                    <div className="font-bold text-[#22c55e]">{t.controlsGuide.swipeTitle}</div>
+                    <div className="font-bold text-[#22c55e]">{laneInstruction}</div>
                     <div className="text-[10px] text-slate-300">{t.controlsGuide.swipeDesc}</div>
                   </div>
                   <div>
@@ -3323,15 +3341,19 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         </div>
       ) : (
         <>
-          {raceStatus === 'RACING' && (
-            <div data-race-controls className="md:hidden grid grid-cols-2 gap-2 mt-2 shrink-0 text-xs font-bold">
-              {([-1, 1] as const).map(direction => (
-                <button key={direction} type="button" className="touch-none h-12 border border-slate-500 bg-slate-900"
+          {showTouchControls && (
+            <div
+              data-race-controls
+              onContextMenu={event => event.preventDefault()}
+              className={`race-touch grid grid-cols-2 gap-2 mt-2 shrink-0 text-sm font-bold ${buttonsMode ? 'landscape:grid-cols-4' : ''}`}
+            >
+              {buttonsMode && ([-1, 1] as const).map(direction => (
+                <button key={direction} type="button" className="border-2 border-slate-500 bg-slate-900 active:bg-slate-700"
                   onClick={() => moveLane(direction)}>
                   {direction === -1 ? '▲ ' + t.race.laneUp : '▼ ' + t.race.laneDown}
                 </button>
               ))}
-              <button type="button" disabled={!nitroAllowed} className="touch-none h-12 border border-cyan-400 text-cyan-300"
+              <button type="button" disabled={!nitroAllowed} className="border-2 border-cyan-400 bg-cyan-950 text-cyan-200 active:bg-cyan-800"
                 onPointerDown={event => {
                   event.currentTarget.setPointerCapture(event.pointerId);
                   activateNitro(true);
@@ -3342,14 +3364,14 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 {t.race.nitroBtn} · {hud.nitro}%
               </button>
               <button type="button" disabled={!heldItem} onClick={activateHeldItem}
-                className="touch-none h-12 border border-amber-400 text-amber-300 disabled:opacity-50">
+                className="border-2 border-amber-400 bg-amber-950 text-amber-200 active:bg-amber-800 disabled:opacity-50">
                 {heldItem?.icon} {t.race.useItem}
               </button>
             </div>
           )}
 
           {/* Desktop Compact Keyboard Shortcut Bar */}
-          <div data-race-controls className="hidden md:flex items-center justify-between gap-3 mt-1 px-3 py-1 bg-[#090d16] border border-slate-800 text-[11px] shrink-0">
+          <div data-race-controls className={`${showTouchControls ? 'hidden' : 'hidden md:flex'} items-center justify-between gap-3 mt-1 px-3 py-1 bg-[#090d16] border border-slate-800 text-[11px] shrink-0`}>
             <div className="flex items-center gap-3 text-slate-300">
               <span className="flex items-center gap-1">
                 <kbd className="px-1.5 py-0.5 bg-slate-800 border border-slate-600 text-[10px] font-mono text-white">

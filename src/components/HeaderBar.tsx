@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
-import type { AppTab, LiveTokenData, SandboxMode } from '../types/game';
+import type { AppTab, LiveTokenData, MobileControlMode, SandboxMode } from '../types/game';
 import type { Locale, TranslationDict } from '../i18n/translations';
 import type { MediaEmbed } from './AudioSettingsModal';
 import { useSolanaNetwork } from '../contexts/SolanaNetworkContext';
@@ -36,6 +36,8 @@ import {
 } from '../utils/graphicsQuality';
 
 interface HeaderBarProps {
+  mobileControls: MobileControlMode;
+  onChangeMobileControls: (mode: MobileControlMode) => void;
   sandboxMode: SandboxMode;
   onToggleSandbox: (mode: SandboxMode) => void;
   candyBalance: number;
@@ -56,6 +58,8 @@ interface HeaderBarProps {
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
+  mobileControls,
+  onChangeMobileControls,
   sandboxMode,
   onToggleSandbox,
   candyBalance,
@@ -239,7 +243,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </div>
 
         {/* Top controls: Sandbox Switcher, Network, Language EN|ES|中文, Audio, X, Wallet */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+        <div className="relative z-30 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 bg-[#090d16]/90 px-2.5 py-1.5 pixel-box border-[#9333ea]">
             <Gamepad2 className="h-4 w-4 text-[#22c55e] shrink-0" />
             <span className="font-pixel text-[10px] text-slate-300 hidden sm:inline">
@@ -314,7 +318,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </button>
             )}
 
-            {/* Compact Settings Popover: Graphics Quality + Show FPS */}
+            {/* Settings */}
             <div className="relative" ref={settingsRef}>
               <button
                 type="button"
@@ -333,7 +337,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               </button>
 
               {settingsOpen && (
-                <div className="absolute right-0 mt-1.5 w-60 bg-[#090d16] border-2 border-cyan-400 shadow-[4px_4px_0px_#020617] p-3 z-50 space-y-3">
+                <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 sm:absolute sm:top-full sm:left-auto sm:right-0 sm:translate-x-0 sm:translate-y-0 sm:mt-1.5 max-h-[90dvh] overflow-y-auto w-64 bg-[#090d16] border-2 border-cyan-400 shadow-[4px_4px_0px_#020617] p-3 z-50 space-y-3">
                   <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
                     <span className="font-pixel text-[9px] text-cyan-300">
                       ⚙️ {t.header.settingsTitle}
@@ -372,6 +376,25 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                           }`}
                         >
                           {GRAPHICS_PRESETS[tier].label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div role="group" aria-label={t.header.mobileControls}>
+                    <div className="mb-1.5 text-[11px] font-bold text-slate-200">
+                      {t.header.mobileControls}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 border border-slate-700 bg-[#05080f] p-1">
+                      {(['swipe', 'buttons'] as const).map(mode => (
+                        <button
+                          key={mode}
+                          type="button"
+                          aria-pressed={mobileControls === mode}
+                          onClick={() => onChangeMobileControls(mode)}
+                          className="min-h-11 cursor-pointer touch-manipulation text-xs font-bold text-slate-300 aria-pressed:bg-cyan-400 aria-pressed:text-slate-950"
+                        >
+                          {t.header[mode]}
                         </button>
                       ))}
                     </div>

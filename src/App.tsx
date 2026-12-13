@@ -9,6 +9,7 @@ import type {
   CollectibleId,
   EquipMode,
   GameMode,
+  MobileControlMode,
   GeckoId,
   GeckoTrainingProgress,
   InventoryState,
@@ -67,6 +68,7 @@ import { validateLeaderboardSubmission } from './utils/security';
 import { soundEngine } from './utils/soundEngine';
 import { Swords, Eye } from 'lucide-react';
 
+const MOBILE_CONTROLS_KEY = 'gecko_mobile_control_mode';
 const VALID_TABS: AppTab[] = ['home', 'play', 'garage', 'pvp', 'leaderboard'];
 
 function getInitialTab(hasPvpParam: boolean): AppTab {
@@ -136,6 +138,21 @@ export function App() {
   }, []);
 
   const [sandboxMode, setSandboxMode] = useState<SandboxMode>('NFT_HOLDER');
+  const [mobileControls, setMobileControls] = useState<MobileControlMode>(() => {
+    try {
+      return localStorage.getItem(MOBILE_CONTROLS_KEY) === 'buttons' ? 'buttons' : 'swipe';
+    } catch {
+      return 'swipe';
+    }
+  });
+  const changeMobileControls = (mode: MobileControlMode) => {
+    setMobileControls(mode);
+    try {
+      localStorage.setItem(MOBILE_CONTROLS_KEY, mode);
+    } catch {
+      // WebViews with storage disabled still support changes for this session.
+    }
+  };
   const [gameMode, setGameMode] = useState<GameMode>('RACE');
   const [selectedTrackId, setSelectedTrackId] = useState<TrackId>('candy_street');
   const [selectedGeckoId, setSelectedGeckoId] = useState<GeckoId>('flow_caribeno');
@@ -707,6 +724,8 @@ export function App() {
       }`}
     >
       <HeaderBar
+        mobileControls={mobileControls}
+        onChangeMobileControls={changeMobileControls}
         liveTokens={fuel.quickTokens}
         sandboxMode={sandboxMode}
         onToggleSandbox={handleToggleSandbox}
@@ -737,6 +756,7 @@ export function App() {
           <>
             <div className="w-full max-w-6xl mx-auto flex flex-col">
               <RaceCanvas
+                mobileControls={mobileControls}
                 locale={locale}
                 gecko={selectedGecko}
                 effectiveStats={effectiveStats}

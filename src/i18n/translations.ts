@@ -26,6 +26,9 @@ export interface TranslationDict {
     loadingPrices: string;
     selectFuelTitle: string;
     settingsTitle: string;
+    mobileControls: string;
+    swipe: string;
+    buttons: string;
     showFpsLabel: string;
   };
   landing: {
@@ -382,6 +385,9 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       loadingPrices: 'Loading live CoinGecko prices...',
       selectFuelTitle: 'Click to race with this Token Fuel',
       settingsTitle: 'SETTINGS',
+      mobileControls: 'Mobile controls',
+      swipe: 'Swipe',
+      buttons: 'Buttons',
       showFpsLabel: 'Show FPS',
     },
     landing: {
@@ -702,9 +708,9 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     controlsGuide: {
       swipeTitle: '↕️ SWIPE UP / DOWN',
       swipeDesc: 'Change lanes',
-      holdTitle: '👆 HOLD TOUCH',
+      holdTitle: '👆 HOLD NITRO',
       holdDesc: 'Nitro Boost',
-      tapTitle: '🎯 TAP THROW',
+      tapTitle: '🎯 TAP ITEM',
       tapDesc: 'Launch item',
       desktopLine: '↑ / ↓ Lanes · SHIFT Nitro · E Item',
     },
@@ -751,6 +757,9 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       loadingPrices: 'Cargando precios reales de CoinGecko...',
       selectFuelTitle: 'Haz clic para correr con este Token Fuel',
       settingsTitle: 'AJUSTES',
+      mobileControls: 'Controles móviles',
+      swipe: 'Swipe',
+      buttons: 'Botones',
       showFpsLabel: 'Mostrar FPS',
     },
     landing: {
@@ -1071,9 +1080,9 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     controlsGuide: {
       swipeTitle: '↕️ DESLIZA ARRIBA / ABAJO',
       swipeDesc: 'Cambia de carril',
-      holdTitle: '👆 MANTÉN PULSADO',
+      holdTitle: '👆 MANTÉN NITRO',
       holdDesc: 'Activa Nitro',
-      tapTitle: '🎯 TAP EN LANZAR',
+      tapTitle: '🎯 TOCA OBJETO',
       tapDesc: 'Usa tu ítem',
       desktopLine: '↑ / ↓ Carriles · SHIFT Nitro · E Ítem',
     },
@@ -1119,6 +1128,9 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       coingeckoLive: 'CoinGecko 实时',
       loadingPrices: '正在加载 CoinGecko 实时价格...',
       settingsTitle: '设置',
+      mobileControls: '移动控制',
+      swipe: '滑动',
+      buttons: '按钮',
       showFpsLabel: '显示 FPS',
       selectFuelTitle: '点击选择该代币作为燃料出战',
     },
@@ -1439,9 +1451,9 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
     controlsGuide: {
       swipeTitle: '↕️ 上下滑动',
       swipeDesc: '切换赛道',
-      holdTitle: '👆 长按屏幕',
+      holdTitle: '👆 长按氮气',
       holdDesc: '氮气加速',
-      tapTitle: '🎯 点击发射',
+      tapTitle: '🎯 点击道具',
       tapDesc: '使用道具',
       desktopLine: '↑ / ↓ 变道 · SHIFT 氮气 · E 道具',
     },
