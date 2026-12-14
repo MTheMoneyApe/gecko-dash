@@ -938,6 +938,21 @@ export function App() {
         )}
       </main>
 
+      <footer className="max-w-7xl w-full mx-auto px-3 sm:px-6 mt-6 pt-4 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+        <div>
+          <strong className="text-[#22c55e]">GECKO DASH</strong> • Solana × CoinGecko
+        </div>
+        <a
+          href="https://www.coingecko.com/en/api"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#22c55e]/50 bg-[#22c55e]/10 text-[10px] font-bold text-[#22c55e] hover:bg-[#22c55e]/20 hover:border-[#22c55e] transition whitespace-nowrap"
+        >
+          <span>Powered by CoinGecko API</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </footer>
+
       <PvpLobbyModal
         isOpen={pvpLobbyOpen}
         onClose={() => setPvpLobbyOpen(false)}

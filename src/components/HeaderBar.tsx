@@ -206,10 +206,16 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <span className="px-2 py-0.5 bg-[#22c55e] text-[#090d16] font-pixel text-[9px] shrink-0">
               {t.header.liveTokenFuel}
             </span>
-            <span className="inline-flex items-center gap-1.5 text-[10px] text-[#22c55e] shrink-0">
-              <span className="h-2 w-2 rounded-full bg-[#22c55e] animate-pulse" />
-              CoinGecko {feedLabel(liveTokens)}
-            </span>
+            <a
+              href="https://www.coingecko.com/en/api"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-1.5 py-0.5 border border-[#22c55e]/45 bg-[#22c55e]/10 text-[10px] font-bold text-[#22c55e] hover:bg-[#22c55e]/20 hover:border-[#22c55e] transition whitespace-nowrap shrink-0"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[#22c55e] animate-pulse" />
+              <span>Powered by CoinGecko API</span>
+              <span className="text-[9px] text-slate-200">{feedLabel(liveTokens)}</span>
+            </a>
           </div>
 
           <div className="flex items-center gap-2 overflow-x-auto text-[11px] font-bold">

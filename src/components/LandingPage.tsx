@@ -75,15 +75,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     <div className="min-h-screen overflow-x-hidden bg-[#090d16] text-slate-100 pb-10">
       {/* Top Live Token Fuel Ticker Tape */}
       <div className="border-b-2 border-[#22c55e]/60 bg-[#05080f] px-3 py-1">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 overflow-x-auto text-[11px] font-bold">
+        <div className="max-w-7xl mx-auto flex flex-wrap md:flex-nowrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto text-[11px] font-bold">
             <span className="px-2 py-0.5 bg-[#22c55e] text-[#090d16] font-pixel text-[9px] shrink-0">
               {t.header.liveTokenFuel}
             </span>
-            <span className="inline-flex items-center gap-1.5 text-[10px] text-[#22c55e] shrink-0">
-              <span className="h-2 w-2 rounded-full bg-[#22c55e] animate-pulse" />
-              CoinGecko {feedLabel(liveTokens)}
-            </span>
+            <a
+              href="https://www.coingecko.com/en/api"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-1.5 py-0.5 border border-[#22c55e]/45 bg-[#22c55e]/10 text-[10px] font-bold text-[#22c55e] hover:bg-[#22c55e]/20 hover:border-[#22c55e] transition whitespace-nowrap shrink-0"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[#22c55e] animate-pulse" />
+              <span>Powered by CoinGecko API</span>
+              <span className="text-[9px] text-slate-200">{feedLabel(liveTokens)}</span>
+            </a>
             <span className="text-[10px] text-slate-400 font-normal shrink-0 whitespace-nowrap">
               {t.landing.tokenFuelMicro}
             </span>
@@ -615,9 +621,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
       {/* Footer */}
       <footer className="max-w-7xl mx-auto px-3 sm:px-6 mt-10 pt-5 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-        <div>
-          <strong className="text-[#22c55e]">GECKO DASH</strong> • Solana × CoinGecko Long Tail
-          Hackathon
+        <div className="flex flex-wrap items-center gap-2">
+          <span>
+            <strong className="text-[#22c55e]">GECKO DASH</strong> • Solana × CoinGecko Long Tail
+            Hackathon
+          </span>
+          <a
+            href="https://www.coingecko.com/en/api"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#22c55e]/50 bg-[#22c55e]/10 text-[10px] font-bold text-[#22c55e] hover:bg-[#22c55e]/20 hover:border-[#22c55e] transition whitespace-nowrap"
+          >
+            <span>Powered by CoinGecko API</span>
+            <span aria-hidden="true">↗</span>
+          </a>
         </div>
         <div className="flex flex-wrap items-center gap-4">
           <a

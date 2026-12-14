@@ -53,16 +53,28 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({ fuel, t }) => {
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void load()}
-          disabled={loading}
-          className="pixel-btn flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-slate-800 border border-slate-600 text-slate-200 hover:border-[#22c55e] disabled:opacity-50 cursor-pointer"
-          title={t.tokenFuel.refreshTitle}
-        >
-          <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin text-[#22c55e]' : ''}`} />
-          <span>{t.tokenFuel.refresh}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <a
+            href="https://www.coingecko.com/en/api"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#22c55e]/50 bg-[#22c55e]/10 text-[10px] font-bold text-[#22c55e] hover:bg-[#22c55e]/20 hover:border-[#22c55e] transition whitespace-nowrap"
+          >
+            <span>Powered by CoinGecko API</span>
+            <span aria-hidden="true">↗</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            className="pixel-btn flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-slate-800 border border-slate-600 text-slate-200 hover:border-[#22c55e] disabled:opacity-50 cursor-pointer"
+            title={t.tokenFuel.refreshTitle}
+          >
+            <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin text-[#22c55e]' : ''}`} />
+            <span>{t.tokenFuel.refresh}</span>
+          </button>
+        </div>
       </div>
 
       {/* Search bar by Ticker or Solana Mint Address */}
