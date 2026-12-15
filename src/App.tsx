@@ -692,6 +692,7 @@ export function App() {
           initialRoomCode={initialPvpCode}
           selectedGeckoId={selectedGeckoId}
           onStartPvpMatch={handleStartPvpMatch}
+          locale={locale}
           t={t}
         />
         <AudioSettingsModal
@@ -959,6 +960,7 @@ export function App() {
         initialRoomCode={initialPvpCode}
         selectedGeckoId={selectedGeckoId}
         onStartPvpMatch={handleStartPvpMatch}
+        locale={locale}
         t={t}
       />
 

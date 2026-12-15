@@ -373,6 +373,97 @@ export interface TranslationDict {
     countdownGo: string;
     objectBtn: string;
   };
+  pvpModal: {
+    title: string;
+    syncedDuel: string;
+    tabHost: string;
+    tabJoin: string;
+    landLabel: string;
+    durationLabel: string;
+    nitroLabel: string;
+    nitroAllowed: string;
+    nitroDisabled: string;
+    nftsTraitsLabel: string;
+    nftsActive: string;
+    nftsBalanced: string;
+    duelModeLabel: string;
+    friendlyMode: string;
+    wagerMode: string;
+    quickTokensLabel: string;
+    tokenSearchPlaceholder: string;
+    validateBtn: string;
+    minSolRentNote: string;
+    balancePrefix: string;
+    verifyBalanceHint: string;
+    verifyBalanceBtn: string;
+    checkingBalanceBtn: string;
+    wagerPerPlayer: string;
+    platformFee: string;
+    winnerNetPrize: string;
+    mainnetAtomicNote: string;
+    roomCodeLabel: string;
+    copyInviteLinkBtn: string;
+    linkCopiedBtn: string;
+    slotLabel: string;
+    waitingSlot: string;
+    fillAiBotsLabel: string;
+    startFromTwoNote: string;
+    waitingForRivalBtn: string;
+    startNowBtn: string;
+    openRoomBtn: string;
+    simulateDuelBtn: string;
+    selectedLandLabel: string;
+    summaryNitroAllowed: string;
+    summaryNoNitro: string;
+    summaryNftsActive: string;
+    summaryBalancedMode: string;
+    joinInputPlaceholder: string;
+    connectBtn: string;
+    connectingBtn: string;
+    hostRulesTitle: string;
+    summaryLand: string;
+    summaryDuration: string;
+    summaryNitro: string;
+    summaryMode: string;
+    wagerSummaryValue: string;
+    playersInRoom: string;
+    roleHost: string;
+    roleRival: string;
+    spectatorAssignedNotice: string;
+    enterSpectatorBtn: string;
+    inRoomWaitingBtn: string;
+    registeringInRoomBtn: string;
+    signAndAcceptBtn: string;
+    retryConnectionBtn: string;
+    searchingToken: string;
+    tokenNoSplContract: string;
+    tokenValidated: string;
+    splMintDetected: string;
+    tokenValidationFailed: string;
+    connectWalletBalance: string;
+    insufficientBalance: string;
+    balanceVerified: string;
+    solanaRpcError: string;
+    connectWalletAirdrop: string;
+    airdropReceived: string;
+    airdropBusy: string;
+    walletNeedsSignMessage: string;
+    signatureCanceled: string;
+    connectWalletEscrow: string;
+    escrowDepositError: string;
+    racerConnected: string;
+    roomOpened: string;
+    inviteLinkPrefix: string;
+    invalidRoomCode: string;
+    connectingStep1: string;
+    connectingToRoom: string;
+    syncingRoomStep3: string;
+    rulesReceivedPrompt: string;
+    inRoomWaitingHost: string;
+    raceStartedSpectator: string;
+    roomFullSpectator: string;
+    sendingJoinToHost: string;
+  };
 }
 
 export const TRANSLATIONS: Record<Locale, TranslationDict> = {
@@ -756,6 +847,106 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       countdownGo: 'GO!',
       objectBtn: 'ITEM',
     },
+    pvpModal: {
+      title: 'PVP ARENA MODE (5P • SOLANA P2P)',
+      syncedDuel: 'SYNCHRONIZED DUEL',
+      tabHost: 'Create Room (Host)',
+      tabJoin: 'Join Room (Rival)',
+      landLabel: 'Land (Track):',
+      durationLabel: 'Race Duration:',
+      nitroLabel: 'Nitro Boost:',
+      nitroAllowed: 'Allowed',
+      nitroDisabled: 'Disabled',
+      nftsTraitsLabel: 'NFTs & Traits:',
+      nftsActive: 'Active',
+      nftsBalanced: 'Balanced (No NFTs)',
+      duelModeLabel: 'Duel Mode:',
+      friendlyMode: 'Friendly Duel (Free)',
+      wagerMode: 'Token Wager',
+      quickTokensLabel: 'Quick:',
+      tokenSearchPlaceholder: 'SPL Token or Mint Address...',
+      validateBtn: 'Validate',
+      minSolRentNote: 'Minimum 0.002 SOL to cover rent-exempt for new Solana wallets',
+      balancePrefix: 'Balance:',
+      verifyBalanceHint: 'Verify your on-chain balance',
+      verifyBalanceBtn: 'Verify Balance',
+      checkingBalanceBtn: 'Checking...',
+      wagerPerPlayer: 'Wager per player:',
+      platformFee: 'Platform fee (5%):',
+      winnerNetPrize: 'Net prize to winner (95%):',
+      mainnetAtomicNote:
+        '⚠️ Mainnet P2P uses direct atomic settlement (95% winner / 5% Treasury) without an escrow contract: both players must approve the transfer at the end.',
+      roomCodeLabel: 'ROOM CODE:',
+      copyInviteLinkBtn: 'COPY DUEL LINK',
+      linkCopiedBtn: 'LINK COPIED',
+      slotLabel: 'SLOT',
+      waitingSlot: 'Waiting...',
+      fillAiBotsLabel: 'Fill empty slots with AI Geckos',
+      startFromTwoNote: 'No need to wait for 5 — start from 2/5',
+      waitingForRivalBtn: 'WAITING FOR 1+ RIVAL (1/5)...',
+      startNowBtn: 'START NOW ({count}/{max})',
+      openRoomBtn: 'OPEN ROOM ({code})',
+      simulateDuelBtn: 'TEST DUEL (SIM RIVAL)',
+      selectedLandLabel: 'Selected land:',
+      summaryNitroAllowed: 'Nitro Allowed',
+      summaryNoNitro: 'No Nitro',
+      summaryNftsActive: 'NFTs Active',
+      summaryBalancedMode: 'Balanced Mode',
+      joinInputPlaceholder: 'Paste 6-letter code or ?pvp= link...',
+      connectBtn: 'Connect',
+      connectingBtn: 'Connecting...',
+      hostRulesTitle: 'HOST RULES ({code})',
+      summaryLand: 'Land:',
+      summaryDuration: 'Duration:',
+      summaryNitro: 'Nitro:',
+      summaryMode: 'Mode:',
+      wagerSummaryValue: 'Wager {amount} {symbol} (≈ ${usd} USD)',
+      playersInRoom: 'PLAYERS IN ROOM ({count}/{max}):',
+      roleHost: 'Host',
+      roleRival: 'Rival',
+      spectatorAssignedNotice:
+        'Slot 6+ or race in progress — You joined in automatic SPECTATOR MODE.',
+      enterSpectatorBtn: 'ENTER AS LIVE SPECTATOR',
+      inRoomWaitingBtn: '✅ IN ROOM ({count}/{max}) — WAITING FOR HOST',
+      registeringInRoomBtn: 'JOINING ROOM...',
+      signAndAcceptBtn: 'SIGN & ACCEPT DUEL',
+      retryConnectionBtn: 'RETRY CONNECTION',
+      searchingToken: 'Searching liquidity & decimals on CoinGecko / Solana...',
+      tokenNoSplContract: 'Token found without a verified SPL contract on Solana.',
+      tokenValidated: 'Token validated: {symbol} ({decimals} decimals • {price})',
+      splMintDetected: 'SPL mint detected ({decimals} decimals).',
+      tokenValidationFailed: 'Could not validate token on CoinGecko.',
+      connectWalletBalance: 'Connect your Solana wallet to check on-chain balance.',
+      insufficientBalance:
+        'Insufficient balance: you have {balance} {symbol} and {required} is required.',
+      balanceVerified: 'Balance verified: {balance} {symbol} available.',
+      solanaRpcError: 'Solana RPC error: {detail}',
+      connectWalletAirdrop: 'Connect your wallet first to receive +0.5 DEVNET SOL.',
+      airdropReceived: '+0.5 DEVNET SOL received!',
+      airdropBusy: 'RPC faucet busy — Wallet copied, open https://faucet.solana.com',
+      walletNeedsSignMessage:
+        'Your wallet must support message signing (signMessage) to wager.',
+      signatureCanceled: 'Agreement signature canceled.',
+      connectWalletEscrow: 'Connect your wallet to deposit into Escrow.',
+      escrowDepositError: 'Error depositing wager into Escrow.',
+      racerConnected: 'Racer connected! ({count}/{max})',
+      roomOpened:
+        'Room {code} open (1/5). Share the link to invite up to 4 rivals and spectators.',
+      inviteLinkPrefix: 'Link: {link}',
+      invalidRoomCode: 'Enter a valid room code (6 characters) or ?pvp= link.',
+      connectingStep1: '1/3 Connecting...',
+      connectingToRoom: 'Connecting to room {code}...',
+      syncingRoomStep3: '3/3 Syncing room...',
+      rulesReceivedPrompt:
+        'Rules received. Press SIGN & ACCEPT DUEL to join the grid.',
+      inRoomWaitingHost:
+        '✅ IN ROOM ({count}/{max}) — Waiting for Host to press START',
+      raceStartedSpectator:
+        'Race already started. You joined in automatic Spectator Mode.',
+      roomFullSpectator:
+        'Room full (5/5 racers). You joined in automatic Spectator Mode.',
+      sendingJoinToHost: 'Sending registration to Host... awaiting confirmation...',
+    },
   },
   es: {
     nav: {
@@ -1137,6 +1328,106 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       countdownGo: '¡YA!',
       objectBtn: 'OBJETO',
     },
+    pvpModal: {
+      title: 'MODO PVP ARENA (5P • SOLANA P2P)',
+      syncedDuel: 'DUELO SINCRONIZADO',
+      tabHost: 'Crear Sala (Host)',
+      tabJoin: 'Unirse a Sala (Rival)',
+      landLabel: 'Tierra (Circuito):',
+      durationLabel: 'Tiempo de Carrera:',
+      nitroLabel: 'Nitro Boost:',
+      nitroAllowed: 'Permitido',
+      nitroDisabled: 'Prohibido',
+      nftsTraitsLabel: 'NFTs & Traits:',
+      nftsActive: 'Activos',
+      nftsBalanced: 'Igualado (Sin NFTs)',
+      duelModeLabel: 'Modalidad del Duelo:',
+      friendlyMode: 'Duelo Amistoso (Gratis)',
+      wagerMode: 'Apuesta de Tokens',
+      quickTokensLabel: 'Rápidos:',
+      tokenSearchPlaceholder: 'Token SPL o Mint Address...',
+      validateBtn: 'Validar',
+      minSolRentNote: 'Mínimo 0.002 SOL para cubrir el rent-exempt de wallets nuevas en Solana',
+      balancePrefix: 'Saldo:',
+      verifyBalanceHint: 'Verifica tu saldo onchain',
+      verifyBalanceBtn: 'Verificar Saldo',
+      checkingBalanceBtn: 'Verificando...',
+      wagerPerPlayer: 'Apuesta por jugador:',
+      platformFee: 'Comisión de plataforma (5%):',
+      winnerNetPrize: 'Premio neto al ganador (95%):',
+      mainnetAtomicNote:
+        '⚠️ Mainnet P2P usa liquidación atómica directa (95% ganador / 5% Treasury) sin contrato escrow: requiere que ambos jugadores aprueben el envío al finalizar.',
+      roomCodeLabel: 'CÓDIGO DE SALA:',
+      copyInviteLinkBtn: 'COPIAR ENLACE DE DUELO',
+      linkCopiedBtn: 'ENLACE COPIADO',
+      slotLabel: 'SLOT',
+      waitingSlot: 'Esperando...',
+      fillAiBotsLabel: 'Rellenar cupos vacíos con Geckos IA',
+      startFromTwoNote: 'No hace falta esperar a 5 — inicia desde 2/5',
+      waitingForRivalBtn: 'ESPERANDO AL MENOS 1 RIVAL (1/5)...',
+      startNowBtn: 'INICIAR AHORA ({count}/{max})',
+      openRoomBtn: 'ABRIR SALA ({code})',
+      simulateDuelBtn: 'PROBAR DUELO (SIMULAR RIVAL)',
+      selectedLandLabel: 'Tierra elegida:',
+      summaryNitroAllowed: 'Nitro Permitido',
+      summaryNoNitro: 'Sin Nitro',
+      summaryNftsActive: 'NFTs Activos',
+      summaryBalancedMode: 'Modo Igualado',
+      joinInputPlaceholder: 'Pega código de 6 letras o enlace ?pvp=...',
+      connectBtn: 'Conectar',
+      connectingBtn: 'Conectando...',
+      hostRulesTitle: 'REGLAS DEL HOST ({code})',
+      summaryLand: 'Tierra:',
+      summaryDuration: 'Tiempo:',
+      summaryNitro: 'Nitro:',
+      summaryMode: 'Modalidad:',
+      wagerSummaryValue: 'Apuesta {amount} {symbol} (≈ ${usd} USD)',
+      playersInRoom: 'JUGADORES EN SALA ({count}/{max}):',
+      roleHost: 'Host',
+      roleRival: 'Rival',
+      spectatorAssignedNotice:
+        'Cupo 6+ o carrera en curso — Entraste en MODO ESPECTADOR automático.',
+      enterSpectatorBtn: 'ENTRAR COMO ESPECTADOR EN VIVO',
+      inRoomWaitingBtn: '✅ DENTRO DE LA SALA ({count}/{max}) — ESPERANDO AL HOST',
+      registeringInRoomBtn: 'REGISTRANDO EN SALA...',
+      signAndAcceptBtn: 'FIRMAR Y ACEPTAR DUELO',
+      retryConnectionBtn: 'REINTENTAR CONEXIÓN',
+      searchingToken: 'Buscando liquidez y decimales en CoinGecko / Solana...',
+      tokenNoSplContract: 'Token encontrado sin contrato SPL verificado en Solana.',
+      tokenValidated: 'Token validado: {symbol} ({decimals} decimales • {price})',
+      splMintDetected: 'Mint SPL detectado ({decimals} decimales).',
+      tokenValidationFailed: 'No se pudo validar el token en CoinGecko.',
+      connectWalletBalance: 'Conecta tu wallet de Solana para verificar saldo onchain.',
+      insufficientBalance:
+        'Saldo insuficiente: tienes {balance} {symbol} y se requieren {required}.',
+      balanceVerified: 'Saldo verificado: {balance} {symbol} disponibles.',
+      solanaRpcError: 'Error RPC Solana: {detail}',
+      connectWalletAirdrop: 'Conecta tu wallet primero para recibir +0.5 DEVNET SOL.',
+      airdropReceived: '+0.5 DEVNET SOL recibido!',
+      airdropBusy: 'Faucet RPC ocupado — Wallet copiada, abre https://faucet.solana.com',
+      walletNeedsSignMessage:
+        'Tu wallet debe soportar firma de mensajes (signMessage) para apostar.',
+      signatureCanceled: 'Firma de contrato cancelada.',
+      connectWalletEscrow: 'Conecta tu wallet para depositar en Escrow.',
+      escrowDepositError: 'Error depositando apuesta en Escrow.',
+      racerConnected: '¡Corredor conectado! ({count}/{max})',
+      roomOpened:
+        'Sala {code} abierta (1/5). Comparte el enlace para invitar hasta 4 rivales y espectadores.',
+      inviteLinkPrefix: 'Enlace: {link}',
+      invalidRoomCode: 'Ingresa un código de sala válido (6 caracteres) o enlace ?pvp=',
+      connectingStep1: '1/3 Conectando...',
+      connectingToRoom: 'Conectando a sala {code}...',
+      syncingRoomStep3: '3/3 Sincronizando sala...',
+      rulesReceivedPrompt:
+        'Reglas recibidas. Pulsa FIRMAR Y ACEPTAR DUELO para entrar a la parrilla.',
+      inRoomWaitingHost:
+        '✅ DENTRO DE LA SALA ({count}/{max}) — Esperando que el Host pulse INICIAR',
+      raceStartedSpectator:
+        'La carrera ya inició. Entraste en Modo Espectador automático.',
+      roomFullSpectator:
+        'Sala llena (5/5 corredores). Entraste en Modo Espectador automático.',
+      sendingJoinToHost: 'Enviando registro al Host... esperando confirmación...',
+    },
   },
   zh: {
     nav: {
@@ -1516,6 +1807,106 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       playInPortrait: '竖屏继续游戏',
       countdownGo: '出发!',
       objectBtn: '道具',
+    },
+    pvpModal: {
+      title: 'PVP 竞技场模式 (5人 • SOLANA P2P)',
+      syncedDuel: '同步对决',
+      tabHost: '创建房间 (房主)',
+      tabJoin: '加入房间 (对手)',
+      landLabel: '领地 (赛道):',
+      durationLabel: '比赛时长:',
+      nitroLabel: '氮气加速:',
+      nitroAllowed: '允许',
+      nitroDisabled: '禁用',
+      nftsTraitsLabel: 'NFT 与特性:',
+      nftsActive: '启用',
+      nftsBalanced: '平衡 (无 NFT)',
+      duelModeLabel: '对决模式:',
+      friendlyMode: '友谊赛 (免费)',
+      wagerMode: '代币对赌',
+      quickTokensLabel: '快捷:',
+      tokenSearchPlaceholder: 'SPL 代币或 Mint 地址...',
+      validateBtn: '验证',
+      minSolRentNote: '最低 0.002 SOL 以覆盖 Solana 新钱包的免租额度',
+      balancePrefix: '余额:',
+      verifyBalanceHint: '验证你的链上余额',
+      verifyBalanceBtn: '验证余额',
+      checkingBalanceBtn: '验证中...',
+      wagerPerPlayer: '每位玩家赌注:',
+      platformFee: '平台手续费 (5%):',
+      winnerNetPrize: '赢家净奖金 (95%):',
+      mainnetAtomicNote:
+        '⚠️ 主网 P2P 采用直接原子结算（95% 赢家 / 5% 国库），无托管合约：赛后需双方批准转账。',
+      roomCodeLabel: '房间代码:',
+      copyInviteLinkBtn: '复制邀请链接',
+      linkCopiedBtn: '链接已复制',
+      slotLabel: '席位',
+      waitingSlot: '等待中...',
+      fillAiBotsLabel: '用 AI 壁虎填补空位',
+      startFromTwoNote: '无需等待满 5 人 — 满 2/5 即可开始',
+      waitingForRivalBtn: '等待至少 1 名对手 (1/5)...',
+      startNowBtn: '立即开赛 ({count}/{max})',
+      openRoomBtn: '开启房间 ({code})',
+      simulateDuelBtn: '模拟对决 (AI 对手)',
+      selectedLandLabel: '已选领地:',
+      summaryNitroAllowed: '允许氮气',
+      summaryNoNitro: '无氮气',
+      summaryNftsActive: '启用 NFT',
+      summaryBalancedMode: '平衡模式',
+      joinInputPlaceholder: '粘贴 6 位房间码或 ?pvp= 链接...',
+      connectBtn: '连接',
+      connectingBtn: '连接中...',
+      hostRulesTitle: '房主规则 ({code})',
+      summaryLand: '领地:',
+      summaryDuration: '时长:',
+      summaryNitro: '氮气:',
+      summaryMode: '模式:',
+      wagerSummaryValue: '赌注 {amount} {symbol} (≈ ${usd} USD)',
+      playersInRoom: '房间内车手 ({count}/{max}):',
+      roleHost: '房主',
+      roleRival: '对手',
+      spectatorAssignedNotice:
+        '席位已满或比赛已开始 — 已自动进入观战模式。',
+      enterSpectatorBtn: '以实时观众身份进入',
+      inRoomWaitingBtn: '✅ 已在房间内 ({count}/{max}) — 等待房主开始',
+      registeringInRoomBtn: '正在加入房间...',
+      signAndAcceptBtn: '签名并接受对决',
+      retryConnectionBtn: '重试连接',
+      searchingToken: '正在 CoinGecko / Solana 查询流动性与精度...',
+      tokenNoSplContract: '已找到代币，但未在 Solana 上验证 SPL 合约。',
+      tokenValidated: '代币已验证：{symbol}（{decimals} 位小数 • {price}）',
+      splMintDetected: '已检测到 SPL Mint（{decimals} 位小数）。',
+      tokenValidationFailed: '无法在 CoinGecko 上验证该代币。',
+      connectWalletBalance: '请连接 Solana 钱包以检查链上余额。',
+      insufficientBalance:
+        '余额不足：当前有 {balance} {symbol}，需要 {required}。',
+      balanceVerified: '余额已验证：可用 {balance} {symbol}。',
+      solanaRpcError: 'Solana RPC 错误：{detail}',
+      connectWalletAirdrop: '请先连接钱包以领取 +0.5 DEVNET SOL。',
+      airdropReceived: '已领取 +0.5 DEVNET SOL！',
+      airdropBusy: '水龙头 RPC 繁忙 — 已复制钱包地址，请打开 https://faucet.solana.com',
+      walletNeedsSignMessage:
+        '你的钱包必须支持消息签名 (signMessage) 才能参与对赌。',
+      signatureCanceled: '协议签名已取消。',
+      connectWalletEscrow: '请连接钱包以向托管合约存款。',
+      escrowDepositError: '托管赌注存款失败。',
+      racerConnected: '车手已连接！（{count}/{max}）',
+      roomOpened:
+        '房间 {code} 已开启 (1/5)。分享链接可邀请最多 4 名对手及观众。',
+      inviteLinkPrefix: '链接：{link}',
+      invalidRoomCode: '请输入有效的 6 位房间码或 ?pvp= 链接。',
+      connectingStep1: '1/3 正在连接...',
+      connectingToRoom: '正在连接房间 {code}...',
+      syncingRoomStep3: '3/3 正在同步房间...',
+      rulesReceivedPrompt:
+        '已收到规则。点击“签名并接受对决”加入赛场。',
+      inRoomWaitingHost:
+        '✅ 已在房间内 ({count}/{max}) — 等待房主点击开始',
+      raceStartedSpectator:
+        '比赛已开始。你已自动进入观战模式。',
+      roomFullSpectator:
+        '房间已满 (5/5 车手)。你已自动进入观战模式。',
+      sendingJoinToHost: '正在向房主发送加入请求... 等待确认...',
     },
   },
 };

@@ -10,7 +10,8 @@ import type {
   PvpWagerToken,
   TrackId,
 } from '../types/game';
-import type { TranslationDict } from '../i18n/translations';
+import type { Locale, TranslationDict } from '../i18n/translations';
+import { getLocalizedTrack } from '../i18n/gameDataLocale';
 import { GECKOS, TRACKS } from '../data/gameData';
 import { fetchLiveSolanaToken, formatUsdPrice } from '../services/coingeckoService';
 import {
@@ -62,8 +63,15 @@ interface PvpLobbyModalProps {
     role: 'HOST' | 'GUEST' | 'SIMULATED' | 'SPECTATOR';
     peerSession: PvpPeerSession | null;
   }) => void;
+  locale: Locale;
   t: TranslationDict;
 }
+
+const fmt = (tpl: string, vars: Record<string, string | number>): string =>
+  Object.entries(vars).reduce(
+    (acc, [k, v]) => acc.split(`{${k}}`).join(String(v)),
+    tpl
+  );
 
 const DURATIONS: PvpDuration[] = [30, 60, 90, 120];
 
@@ -123,6 +131,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
   initialRoomCode,
   selectedGeckoId,
   onStartPvpMatch,
+  locale,
   t,
 }) => {
   const { connection } = useConnection();
@@ -255,14 +264,14 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     const rawQ = tokenQuery.trim();
     if (!rawQ) return;
     setErrorMsg(null);
-    setStatusMsg('Buscando liquidez y decimales en CoinGecko / Solana...');
+    setStatusMsg(t.pvpModal.searchingToken);
     try {
       const live = await fetchLiveSolanaToken(rawQ);
       const mint = live.address || (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(rawQ) ? rawQ : DEFAULT_WAGER_TOKEN.mintAddress);
       const isSol = live.symbol === 'SOL' || mint === DEFAULT_WAGER_TOKEN.mintAddress;
       const decimals = isSol ? 9 : await fetchSplTokenDecimals(connection, mint);
       if (!live.address && live.symbol !== 'SOL' && mint === DEFAULT_WAGER_TOKEN.mintAddress) {
-        setErrorMsg('Token encontrado sin contrato SPL verificado en Solana.');
+        setErrorMsg(t.pvpModal.tokenNoSplContract);
       }
       setWagerToken({
         id: live.id,
@@ -275,7 +284,11 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       });
       setWalletBalance(null);
       setStatusMsg(
-        `Token validado: ${live.symbol} (${decimals} decimales • ${formatUsdPrice(live.priceUsd)})`
+        fmt(t.pvpModal.tokenValidated, {
+          symbol: live.symbol,
+          decimals,
+          price: formatUsdPrice(live.priceUsd),
+        })
       );
     } catch {
       if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(rawQ)) {
@@ -290,9 +303,9 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
           image: '',
         });
         setWalletBalance(null);
-        setStatusMsg(`Mint SPL detectado (${decimals} decimales).`);
+        setStatusMsg(fmt(t.pvpModal.splMintDetected, { decimals }));
       } else {
-        setErrorMsg('No se pudo validar el token en CoinGecko.');
+        setErrorMsg(t.pvpModal.tokenValidationFailed);
         setStatusMsg(null);
       }
     }
@@ -300,7 +313,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
 
   const handleVerifyBalance = async (targetToken: PvpWagerToken, requiredAmount: number) => {
     if (!connected || !publicKey) {
-      setErrorMsg('Conecta tu wallet de Solana para verificar saldo onchain.');
+      setErrorMsg(t.pvpModal.connectWalletBalance);
       return false;
     }
     setCheckingBalance(true);
@@ -314,17 +327,24 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       setWalletBalance(bal);
       if (bal < requiredAmount) {
         setErrorMsg(
-          `Saldo insuficiente: tienes ${bal.toFixed(4)} ${targetToken.symbol} y se requieren ${requiredAmount}.`
+          fmt(t.pvpModal.insufficientBalance, {
+            balance: bal.toFixed(4),
+            symbol: targetToken.symbol,
+            required: requiredAmount,
+          })
         );
         return false;
       }
       setStatusMsg(
-        `Saldo verificado: ${bal.toFixed(4)} ${targetToken.symbol} disponibles.`
+        fmt(t.pvpModal.balanceVerified, {
+          balance: bal.toFixed(4),
+          symbol: targetToken.symbol,
+        })
       );
       return true;
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
-      setErrorMsg(`Error RPC Solana: ${detail}`);
+      setErrorMsg(fmt(t.pvpModal.solanaRpcError, { detail }));
       return false;
     } finally {
       setCheckingBalance(false);
@@ -352,7 +372,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
 
   const handleDevnetAirdrop = async () => {
     if (!connected || !publicKey) {
-      setErrorMsg('Conecta tu wallet primero para recibir +0.5 DEVNET SOL.');
+      setErrorMsg(t.pvpModal.connectWalletAirdrop);
       return;
     }
     setAirdropping(true);
@@ -360,10 +380,10 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     try {
       const res = await requestDevnetAirdrop(connection, publicKey);
       if (res.ok) {
-        setStatusMsg('+0.5 DEVNET SOL recibido!');
+        setStatusMsg(t.pvpModal.airdropReceived);
         setWalletBalance(null);
       } else {
-        setErrorMsg('Faucet RPC ocupado — Wallet copiada, abre https://faucet.solana.com');
+        setErrorMsg(t.pvpModal.airdropBusy);
       }
     } catch {
       setErrorMsg(t.network.faucetErr);
@@ -381,7 +401,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       const okBal = await handleVerifyBalance(wagerToken, wagerAmount);
       if (!okBal) return;
       if (!signMessage) {
-        setErrorMsg('Tu wallet debe soportar firma de mensajes (signMessage) para apostar.');
+        setErrorMsg(t.pvpModal.walletNeedsSignMessage);
         return;
       }
       try {
@@ -389,13 +409,13 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
         setHostSignature(sig);
         rules = { ...rules, hostSignature: sig };
       } catch {
-        setErrorMsg('Firma de contrato cancelada.');
+        setErrorMsg(t.pvpModal.signatureCanceled);
         return;
       }
 
       if (escrowConfig.enabled && escrowConfig.escrowPubkey && wagerAmount > 0) {
         if (!connected || !publicKey) {
-          setErrorMsg('Conecta tu wallet para depositar en Escrow.');
+          setErrorMsg(t.pvpModal.connectWalletEscrow);
           return;
         }
         try {
@@ -419,7 +439,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
           };
         } catch (err) {
           setErrorMsg(
-            err instanceof Error ? err.message : 'Error depositando apuesta en Escrow.'
+            err instanceof Error ? err.message : t.pvpModal.escrowDepositError
           );
           setStatusMsg(null);
           return;
@@ -465,7 +485,12 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
           if (packet.guestDepositSig) {
             guestDepositSigRef.current = packet.guestDepositSig;
           }
-          setStatusMsg(`¡Corredor conectado! (${racersRef.current.length}/${MAX_PVP_RACERS})`);
+          setStatusMsg(
+            fmt(t.pvpModal.racerConnected, {
+              count: racersRef.current.length,
+              max: MAX_PVP_RACERS,
+            })
+          );
         }
       },
       onError: (err) => setErrorMsg(err),
@@ -473,7 +498,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
 
     peerSessionRef.current = session;
     setHostRoomActive(true);
-    setStatusMsg(`Sala ${rules.roomCode} abierta (1/5). Comparte el enlace para invitar hasta 4 rivales y espectadores.`);
+    setStatusMsg(fmt(t.pvpModal.roomOpened, { code: rules.roomCode }));
   };
 
   const handleLaunchHostRace = () => {
@@ -507,14 +532,14 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
     } catch {
-      setStatusMsg(`Enlace: ${link}`);
+      setStatusMsg(fmt(t.pvpModal.inviteLinkPrefix, { link }));
     }
   };
 
   const handleConnectAsGuest = () => {
     const code = extractRoomCode(joinInput);
     if (code.length < 4) {
-      setErrorMsg('Ingresa un código de sala válido (6 caracteres) o enlace ?pvp=');
+      setErrorMsg(t.pvpModal.invalidRoomCode);
       return;
     }
     if (joinRetryTimerRef.current) {
@@ -527,8 +552,8 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     setGuestJoining(false);
     setJoinedRules(null);
     setIsConnecting(true);
-    setConnectProgress({ step: 1, message: '1/3 Conectando...' });
-    setStatusMsg(`Conectando a sala ${code}...`);
+    setConnectProgress({ step: 1, message: t.pvpModal.connectingStep1 });
+    setStatusMsg(fmt(t.pvpModal.connectingToRoom, { code }));
     peerSessionRef.current?.close();
 
     const session = connectGuestPeer({
@@ -538,7 +563,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
         setStatusMsg(message);
       },
       onConnected: () => {
-        setStatusMsg('3/3 Sincronizando sala...');
+        setStatusMsg(t.pvpModal.syncingRoomStep3);
       },
       onPacket: (packet: PvpPacket) => {
         if (packet.type === 'RULES_SYNC') {
@@ -548,7 +573,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
           setStatusMsg((prev) =>
             prev && prev.startsWith('✅')
               ? prev
-              : 'Reglas recibidas. Pulsa FIRMAR Y ACEPTAR DUELO para entrar a la parrilla.'
+              : t.pvpModal.rulesReceivedPrompt
           );
         } else if (packet.type === 'ROOM_ROSTER') {
           setIsConnecting(false);
@@ -573,7 +598,10 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
             setGuestJoining(false);
             setGuestConfirmed(true);
             setStatusMsg(
-              `✅ DENTRO DE LA SALA (${packet.racers.length}/${MAX_PVP_RACERS}) — Esperando que el Host pulse INICIAR`
+              fmt(t.pvpModal.inRoomWaitingHost, {
+                count: packet.racers.length,
+                max: MAX_PVP_RACERS,
+              })
             );
           } else if (packet.assignedRole === 'spectator') {
             if (joinRetryTimerRef.current) {
@@ -584,8 +612,8 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
             setAssignedSpectator(true);
             setStatusMsg(
               packet.matchStarted
-                ? 'La carrera ya inició. Entraste en Modo Espectador automático.'
-                : 'Sala llena (5/5 corredores). Entraste en Modo Espectador automático.'
+                ? t.pvpModal.raceStartedSpectator
+                : t.pvpModal.roomFullSpectator
             );
           }
         } else if (packet.type === 'COUNTDOWN_START') {
@@ -670,20 +698,20 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
       );
       if (!okBal) return;
       if (!signMessage) {
-        setErrorMsg('Tu wallet debe soportar signMessage para aceptar apuestas.');
+        setErrorMsg(t.pvpModal.walletNeedsSignMessage);
         return;
       }
       try {
         sig = await signPvpAgreement(signMessage, joinedRules, 'GUEST');
         setGuestSignature(sig);
       } catch {
-        setErrorMsg('Firma de contrato cancelada.');
+        setErrorMsg(t.pvpModal.signatureCanceled);
         return;
       }
 
       if (joinedRules.escrowEnabled && joinedRules.escrowPubkey && joinedRules.wagerAmount > 0 && !depSig) {
         if (!connected || !publicKey) {
-          setErrorMsg('Conecta tu wallet para depositar tu apuesta en Escrow.');
+          setErrorMsg(t.pvpModal.connectWalletEscrow);
           return;
         }
         try {
@@ -701,7 +729,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
           guestDepositSigRef.current = depSig;
         } catch (err) {
           setErrorMsg(
-            err instanceof Error ? err.message : 'Error depositando apuesta en Escrow.'
+            err instanceof Error ? err.message : t.pvpModal.escrowDepositError
           );
           setStatusMsg(null);
           return;
@@ -728,7 +756,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     };
 
     setGuestJoining(true);
-    setStatusMsg('Enviando registro al Host... esperando confirmación 2/5...');
+    setStatusMsg(t.pvpModal.sendingJoinToHost);
     sendJoinPacket();
 
     if (joinRetryTimerRef.current) {
@@ -788,7 +816,8 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
     onClose();
   };
 
-  const selectedLand = TRACKS.find((t) => t.id === landId) ?? TRACKS[0];
+  const selectedLand = TRACKS.find((track) => track.id === landId) ?? TRACKS[0];
+  const selectedLandLoc = getLocalizedTrack(selectedLand, locale);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 overflow-y-auto p-3 sm:p-4 flex items-start sm:items-center justify-center">
@@ -809,7 +838,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
           <div className="flex items-center gap-2">
             <Swords className="h-5 w-5 text-[#22c55e]" />
             <h2 className="font-pixel text-xs sm:text-sm text-white">
-              MODO PVP ARENA (5P • SOLANA P2P)
+              {t.pvpModal.title}
             </h2>
           </div>
           <div className="flex items-center gap-2">
@@ -861,7 +890,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
         {/* Synchronized Countdown Overlay */}
         {countdown !== null && (
           <div className="my-6 py-8 border-2 border-[#22c55e] bg-[#090d16] text-center">
-            <div className="text-xs text-slate-400 mb-2">DUELO SINCRONIZADO</div>
+            <div className="text-xs text-slate-400 mb-2">{t.pvpModal.syncedDuel}</div>
             <div className="font-pixel text-4xl text-[#22c55e] animate-pulse">
               {countdown}
             </div>
@@ -884,7 +913,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                     : 'bg-[#090d16] border-slate-700 text-slate-300'
                 }`}
               >
-                <Sparkles className="h-3.5 w-3.5" /> Crear Sala (Host)
+                <Sparkles className="h-3.5 w-3.5" /> {t.pvpModal.tabHost}
               </button>
               <button
                 type="button"
@@ -898,7 +927,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                     : 'bg-[#090d16] border-slate-700 text-slate-300'
                 }`}
               >
-                <Users className="h-3.5 w-3.5" /> Unirse a Sala (Rival)
+                <Users className="h-3.5 w-3.5" /> {t.pvpModal.tabJoin}
               </button>
             </div>
 
@@ -908,7 +937,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] text-slate-400 mb-1">
-                      Tierra (Circuito):
+                      {t.pvpModal.landLabel}
                     </label>
                     <select
                       value={landId}
@@ -916,9 +945,9 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                       disabled={hostRoomActive}
                       className="w-full bg-[#090d16] border-2 border-slate-700 px-2.5 py-2 text-xs text-white"
                     >
-                      {TRACKS.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} ({t.difficulty})
+                      {TRACKS.map((track) => (
+                        <option key={track.id} value={track.id}>
+                          {getLocalizedTrack(track, locale).name} ({track.difficulty})
                         </option>
                       ))}
                     </select>
@@ -926,7 +955,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
 
                   <div>
                     <label className="block text-[11px] text-slate-400 mb-1">
-                      Tiempo de Carrera:
+                      {t.pvpModal.durationLabel}
                     </label>
                     <div className="grid grid-cols-4 gap-1">
                       {DURATIONS.map((sec) => (
@@ -952,7 +981,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] text-slate-400 mb-1">
-                      Nitro Boost:
+                      {t.pvpModal.nitroLabel}
                     </label>
                     <div className="grid grid-cols-2 gap-1">
                       <button
@@ -965,7 +994,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                             : 'border-slate-700 bg-[#090d16] text-slate-400'
                         }`}
                       >
-                        Permitido
+                        {t.pvpModal.nitroAllowed}
                       </button>
                       <button
                         type="button"
@@ -977,14 +1006,14 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                             : 'border-slate-700 bg-[#090d16] text-slate-400'
                         }`}
                       >
-                        Prohibido
+                        {t.pvpModal.nitroDisabled}
                       </button>
                     </div>
                   </div>
 
                   <div>
                     <label className="block text-[11px] text-slate-400 mb-1">
-                      NFTs & Traits:
+                      {t.pvpModal.nftsTraitsLabel}
                     </label>
                     <div className="grid grid-cols-2 gap-1">
                       <button
@@ -997,7 +1026,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                             : 'border-slate-700 bg-[#090d16] text-slate-400'
                         }`}
                       >
-                        Activos
+                        {t.pvpModal.nftsActive}
                       </button>
                       <button
                         type="button"
@@ -1009,7 +1038,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                             : 'border-slate-700 bg-[#090d16] text-slate-400'
                         }`}
                       >
-                        Igualado (Sin NFTs)
+                        {t.pvpModal.nftsBalanced}
                       </button>
                     </div>
                   </div>
@@ -1018,7 +1047,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                 {/* Friendly vs Wager Mode */}
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    Modalidad del Duelo:
+                    {t.pvpModal.duelModeLabel}
                   </label>
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -1031,7 +1060,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                           : 'border-slate-700 bg-[#090d16] text-slate-400'
                       }`}
                     >
-                      Duelo Amistoso (Gratis)
+                      {t.pvpModal.friendlyMode}
                     </button>
                     <button
                       type="button"
@@ -1043,7 +1072,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                           : 'border-slate-700 bg-[#090d16] text-slate-400'
                       }`}
                     >
-                      <Coins className="h-3.5 w-3.5" /> Apuesta de Tokens
+                      <Coins className="h-3.5 w-3.5" /> {t.pvpModal.wagerMode}
                     </button>
                   </div>
                 </div>
@@ -1054,7 +1083,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                     {/* Left Column: Quick Tokens, Search, Amount & Balance */}
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-1">
-                        <span className="text-[10px] text-slate-400 mr-0.5">Rápidos:</span>
+                        <span className="text-[10px] text-slate-400 mr-0.5">{t.pvpModal.quickTokensLabel}</span>
                         {QUICK_WAGER_TOKENS.map((qt) => {
                           const active = wagerToken.symbol === qt.symbol;
                           return (
@@ -1086,7 +1115,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                             type="text"
                             value={tokenQuery}
                             onChange={(e) => setTokenQuery(e.target.value)}
-                            placeholder="Token SPL o Mint Address..."
+                            placeholder={t.pvpModal.tokenSearchPlaceholder}
                             className="w-full bg-slate-900 border border-slate-700 pl-7 pr-2 py-1 text-[11px] text-white"
                           />
                         </div>
@@ -1094,7 +1123,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                           type="submit"
                           className="pixel-btn bg-[#9333ea] border border-purple-400 px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer shrink-0"
                         >
-                          Validar
+                          {t.pvpModal.validateBtn}
                         </button>
                       </form>
 
@@ -1132,15 +1161,15 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
 
                       {wagerToken.symbol === 'SOL' && (
                         <div className="text-[9px] text-slate-400">
-                          Mínimo 0.002 SOL para cubrir el rent-exempt de wallets nuevas en Solana
+                          {t.pvpModal.minSolRentNote}
                         </div>
                       )}
 
                       <div className="flex items-center justify-between text-[10px]">
                         <span className="text-slate-400 truncate">
                           {walletBalance !== null
-                            ? `Saldo: ${walletBalance.toFixed(4)} ${wagerToken.symbol}`
-                            : 'Verifica tu saldo onchain'}
+                            ? `${t.pvpModal.balancePrefix} ${walletBalance.toFixed(4)} ${wagerToken.symbol}`
+                            : t.pvpModal.verifyBalanceHint}
                         </span>
                         <button
                           type="button"
@@ -1148,7 +1177,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                           onClick={() => void handleVerifyBalance(wagerToken, wagerAmount)}
                           className="text-cyan-300 underline cursor-pointer shrink-0 ml-2"
                         >
-                          {checkingBalance ? 'Verificando...' : 'Verificar Saldo'}
+                          {checkingBalance ? t.pvpModal.checkingBalanceBtn : t.pvpModal.verifyBalanceBtn}
                         </button>
                       </div>
                     </div>
@@ -1157,19 +1186,19 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                     <div className="flex flex-col justify-between gap-2">
                       <div className="p-2 border border-amber-400/30 bg-amber-950/15 text-[11px] space-y-0.5">
                         <div className="flex justify-between text-slate-300">
-                          <span>Apuesta por jugador:</span>
+                          <span>{t.pvpModal.wagerPerPlayer}</span>
                           <strong className="text-white">
                             {wagerAmount} {wagerToken.symbol}
                           </strong>
                         </div>
                         <div className="flex justify-between text-amber-300">
-                          <span>Comisión de plataforma (5%):</span>
+                          <span>{t.pvpModal.platformFee}</span>
                           <strong>
                             {(wagerAmount * 0.05).toFixed(4)} {wagerToken.symbol}
                           </strong>
                         </div>
                         <div className="flex justify-between text-[#22c55e]">
-                          <span>Premio neto al ganador (95%):</span>
+                          <span>{t.pvpModal.winnerNetPrize}</span>
                           <strong>
                             {(wagerAmount * 0.95).toFixed(4)} {wagerToken.symbol}
                           </strong>
@@ -1183,7 +1212,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                         </div>
                         {network === 'mainnet-beta' && (
                           <div className="text-amber-300 font-semibold">
-                            ⚠️ Mainnet P2P usa liquidación atómica directa (95% ganador / 5% Treasury) sin contrato escrow: requiere que ambos jugadores aprueben el envío al finalizar.
+                            {t.pvpModal.mainnetAtomicNote}
                           </div>
                         )}
                       </div>
@@ -1196,7 +1225,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                   <div className="p-3 border-2 border-[#22c55e] bg-[#22c55e]/10 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <div className="text-[10px] text-slate-300">CÓDIGO DE SALA:</div>
+                        <div className="text-[10px] text-slate-300">{t.pvpModal.roomCodeLabel}</div>
                         <div className="font-pixel text-base text-[#22c55e]">{roomCode}</div>
                       </div>
                       <div className="flex items-center gap-3 text-[11px] font-bold">
@@ -1213,7 +1242,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                         className="pixel-btn bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] px-3 py-2 font-bold flex items-center gap-1.5 cursor-pointer"
                       >
                         {copiedLink ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                        <span>{copiedLink ? 'ENLACE COPIADO' : 'COPIAR ENLACE DE DUELO'}</span>
+                        <span>{copiedLink ? t.pvpModal.linkCopiedBtn : t.pvpModal.copyInviteLinkBtn}</span>
                       </button>
                     </div>
 
@@ -1244,10 +1273,10 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                             }`}
                           >
                             <div className="font-bold flex items-center justify-between">
-                              <span>SLOT {idx + 1}</span>
+                              <span>{t.pvpModal.slotLabel} {idx + 1}</span>
                               {p && (
                                 <span className="text-[9px] text-[#22c55e]">
-                                  {p.role === 'HOST' ? 'HOST' : 'OK'}
+                                  {p.role === 'HOST' ? t.pvpModal.roleHost.toUpperCase() : 'OK'}
                                 </span>
                               )}
                             </div>
@@ -1269,7 +1298,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                                 </div>
                               </>
                             ) : (
-                              <div className="text-[9px] mt-1">Esperando...</div>
+                              <div className="text-[9px] mt-1">{t.pvpModal.waitingSlot}</div>
                             )}
                           </div>
                         );
@@ -1284,10 +1313,10 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                           onChange={(e) => setFillEmptySlotsWithAi(e.target.checked)}
                           className="accent-[#22c55e] w-3.5 h-3.5 cursor-pointer"
                         />
-                        <span>Rellenar cupos vacíos con Geckos IA</span>
+                        <span>{t.pvpModal.fillAiBotsLabel}</span>
                       </label>
                       <span className="text-[10px] text-[#22c55e] font-bold">
-                        No hace falta esperar a 5 — inicia desde 2/5
+                        {t.pvpModal.startFromTwoNote}
                       </span>
                     </div>
 
@@ -1300,8 +1329,8 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                       <Play className="h-4 w-4" />
                       <span>
                         {racers.length < 2
-                          ? 'ESPERANDO AL MENOS 1 RIVAL (1/5)...'
-                          : `INICIAR AHORA CON LOS QUE HAY (${racers.length}/5)`}
+                          ? t.pvpModal.waitingForRivalBtn
+                          : fmt(t.pvpModal.startNowBtn, { count: racers.length, max: MAX_PVP_RACERS })}
                       </span>
                     </button>
                   </div>
@@ -1313,7 +1342,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                       className="pixel-btn py-2.5 bg-[#22c55e] border-2 border-emerald-300 text-[#090d16] font-pixel text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <ShieldCheck className="h-4 w-4" />
-                      <span>ABRIR SALA ({roomCode})</span>
+                      <span>{fmt(t.pvpModal.openRoomBtn, { code: roomCode })}</span>
                     </button>
 
                     <button
@@ -1322,15 +1351,16 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                       className="pixel-btn py-2.5 bg-[#9333ea] border-2 border-purple-400 text-white font-pixel text-[10px] flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Bot className="h-4 w-4" />
-                      <span>PROBAR DUELO (SIMULAR RIVAL)</span>
+                      <span>{t.pvpModal.simulateDuelBtn}</span>
                     </button>
                   </div>
                 )}
 
                 <div className="text-[10px] text-slate-400">
-                  Tierra elegida: <strong className="text-white">{selectedLand.name}</strong> •{' '}
-                  {allowNitro ? 'Nitro Permitido' : 'Sin Nitro'} •{' '}
-                  {allowNftTraits ? 'NFTs Activos' : 'Modo Igualado'}
+                  {t.pvpModal.selectedLandLabel}{' '}
+                  <strong className="text-white">{selectedLandLoc.name}</strong> •{' '}
+                  {allowNitro ? t.pvpModal.summaryNitroAllowed : t.pvpModal.summaryNoNitro} •{' '}
+                  {allowNftTraits ? t.pvpModal.summaryNftsActive : t.pvpModal.summaryBalancedMode}
                 </div>
               </div>
             ) : (
@@ -1341,7 +1371,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                     type="text"
                     value={joinInput}
                     onChange={(e) => setJoinInput(e.target.value)}
-                    placeholder="Pega código de 6 letras o enlace ?pvp=..."
+                    placeholder={t.pvpModal.joinInputPlaceholder}
                     className="flex-1 bg-[#090d16] border-2 border-slate-700 focus:border-[#9333ea] outline-none px-3 py-2 text-white"
                   />
                   <button
@@ -1350,7 +1380,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                     onClick={handleConnectAsGuest}
                     className="pixel-btn bg-[#9333ea] border-2 border-purple-400 text-white px-4 py-2 font-bold cursor-pointer disabled:opacity-50"
                   >
-                    {isConnecting ? 'Conectando...' : 'Conectar'}
+                    {isConnecting ? t.pvpModal.connectingBtn : t.pvpModal.connectBtn}
                   </button>
                 </div>
 
@@ -1379,7 +1409,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                   <div className="p-3 border-2 border-[#22c55e] bg-[#090d16] space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="font-pixel text-[11px] text-[#22c55e]">
-                        REGLAS DEL HOST ({joinedRules.roomCode})
+                        {fmt(t.pvpModal.hostRulesTitle, { code: joinedRules.roomCode })}
                       </div>
                       <div className="flex items-center gap-2 text-[10px] font-bold">
                         <span className="text-[#22c55e]">
@@ -1393,34 +1423,39 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
 
                     <div className="grid grid-cols-2 gap-2 text-[11px]">
                       <div>
-                        Tierra:{' '}
+                        {t.pvpModal.summaryLand}{' '}
                         <strong className="text-white">
-                          {TRACKS.find((t) => t.id === joinedRules.landId)?.name}
+                          {(() => {
+                            const joinedTrack = TRACKS.find((track) => track.id === joinedRules.landId);
+                            return joinedTrack ? getLocalizedTrack(joinedTrack, locale).name : joinedRules.landId;
+                          })()}
                         </strong>
                       </div>
                       <div>
-                        Tiempo: <strong className="text-white">{joinedRules.durationSeconds}s</strong>
+                        {t.pvpModal.summaryDuration} <strong className="text-white">{joinedRules.durationSeconds}s</strong>
                       </div>
                       <div>
-                        Nitro:{' '}
+                        {t.pvpModal.summaryNitro}{' '}
                         <strong className={joinedRules.allowNitro ? 'text-[#22c55e]' : 'text-rose-400'}>
-                          {joinedRules.allowNitro ? 'Permitido' : 'Prohibido'}
+                          {joinedRules.allowNitro ? t.pvpModal.nitroAllowed : t.pvpModal.nitroDisabled}
                         </strong>
                       </div>
                       <div>
-                        NFTs & Traits:{' '}
+                        {t.pvpModal.nftsTraitsLabel}{' '}
                         <strong className="text-purple-300">
-                          {joinedRules.allowNftTraits ? 'Activos' : 'Igualado (Sin NFTs)'}
+                          {joinedRules.allowNftTraits ? t.pvpModal.nftsActive : t.pvpModal.nftsBalanced}
                         </strong>
                       </div>
                       <div className="col-span-2">
-                        Modalidad:{' '}
+                        {t.pvpModal.summaryMode}{' '}
                         <strong className="text-amber-300">
                           {joinedRules.wagerMode === 'wager' && joinedRules.wagerToken
-                            ? `Apuesta ${joinedRules.wagerAmount} ${joinedRules.wagerToken.symbol} (≈ $${(
-                                joinedRules.wagerAmount * joinedRules.wagerToken.priceUsd
-                              ).toFixed(2)} USD)`
-                            : 'Duelo Amistoso (Gratis)'}
+                            ? fmt(t.pvpModal.wagerSummaryValue, {
+                                amount: joinedRules.wagerAmount,
+                                symbol: joinedRules.wagerToken.symbol,
+                                usd: (joinedRules.wagerAmount * joinedRules.wagerToken.priceUsd).toFixed(2),
+                              })
+                            : t.pvpModal.friendlyMode}
                         </strong>
                       </div>
                     </div>
@@ -1428,19 +1463,19 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                     {joinedRules.wagerMode === 'wager' && (
                       <div className="p-2 border border-amber-400/30 bg-amber-950/15 text-[11px] space-y-0.5">
                         <div className="flex justify-between text-slate-300">
-                          <span>Apuesta por jugador:</span>
+                          <span>{t.pvpModal.wagerPerPlayer}</span>
                           <strong className="text-white">
                             {joinedRules.wagerAmount} {joinedRules.wagerTokenSymbol || joinedRules.wagerToken?.symbol || 'SOL'}
                           </strong>
                         </div>
                         <div className="flex justify-between text-amber-300">
-                          <span>Comisión de plataforma (5%):</span>
+                          <span>{t.pvpModal.platformFee}</span>
                           <strong>
                             {(joinedRules.wagerAmount * 0.05).toFixed(4)} {joinedRules.wagerTokenSymbol || joinedRules.wagerToken?.symbol || 'SOL'}
                           </strong>
                         </div>
                         <div className="flex justify-between text-[#22c55e]">
-                          <span>Premio neto al ganador (95%):</span>
+                          <span>{t.pvpModal.winnerNetPrize}</span>
                           <strong>
                             {(joinedRules.wagerAmount * 0.95).toFixed(4)} {joinedRules.wagerTokenSymbol || joinedRules.wagerToken?.symbol || 'SOL'}
                           </strong>
@@ -1452,7 +1487,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                     {racers.length > 0 && (
                       <div className="p-2 border border-slate-700 bg-slate-900/70 space-y-1">
                         <div className="text-[10px] font-bold text-[#22c55e]">
-                          JUGADORES EN SALA ({racers.length}/{MAX_PVP_RACERS}):
+                          {fmt(t.pvpModal.playersInRoom, { count: racers.length, max: MAX_PVP_RACERS })}
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                           {racers.map((p, idx) => {
@@ -1468,7 +1503,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                                 className="px-2 py-1 border border-[#22c55e]/50 bg-[#090d16] text-[10px] flex items-center justify-between gap-2"
                               >
                                 <span className="font-bold text-white truncate">
-                                  {idx + 1}. {p.role === 'HOST' ? 'Host' : 'Rival'} (
+                                  {idx + 1}. {p.role === 'HOST' ? t.pvpModal.roleHost : t.pvpModal.roleRival} (
                                   {resolvedDom ? (
                                     <span className="text-cyan-300">{resolvedDom}</span>
                                   ) : (
@@ -1491,7 +1526,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                         <div>{t.network.nonCustodialNote}</div>
                         {network === 'mainnet-beta' && (
                           <div className="text-amber-300 font-semibold">
-                            ⚠️ Mainnet P2P usa liquidación atómica directa (95% ganador / 5% Treasury) sin contrato escrow: requiere que ambos jugadores aprueben el envío al finalizar.
+                            {t.pvpModal.mainnetAtomicNote}
                           </div>
                         )}
                       </div>
@@ -1501,16 +1536,14 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                       <div className="space-y-2">
                         <div className="p-2 border border-cyan-400 bg-cyan-950/40 text-cyan-200 text-[11px] flex items-center gap-2">
                           <Eye className="h-4 w-4 text-cyan-300 shrink-0" />
-                          <span>
-                            Cupo 6+ o carrera en curso — Entraste en <strong>MODO ESPECTADOR</strong> automático.
-                          </span>
+                          <span>{t.pvpModal.spectatorAssignedNotice}</span>
                         </div>
                         <button
                           type="button"
                           onClick={handleEnterSpectatorMode}
                           className="pixel-btn w-full py-2.5 bg-cyan-400 border-2 border-cyan-200 text-[#090d16] font-pixel text-[11px] flex items-center justify-center gap-2 cursor-pointer"
                         >
-                          <Eye className="h-4 w-4" /> ENTRAR COMO ESPECTADOR EN VIVO
+                          <Eye className="h-4 w-4" /> {t.pvpModal.enterSpectatorBtn}
                         </button>
                       </div>
                     ) : (
@@ -1523,10 +1556,13 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                         <Zap className="h-4 w-4" />
                         <span>
                           {guestConfirmed
-                            ? `✅ DENTRO DE LA SALA (${racers.length}/${MAX_PVP_RACERS}) — ESPERANDO AL HOST`
+                            ? fmt(t.pvpModal.inRoomWaitingBtn, {
+                                count: racers.length,
+                                max: MAX_PVP_RACERS,
+                              })
                             : guestJoining
-                            ? 'REGISTRANDO EN SALA...'
-                            : 'FIRMAR Y ACEPTAR DUELO'}
+                            ? t.pvpModal.registeringInRoomBtn
+                            : t.pvpModal.signAndAcceptBtn}
                         </span>
                       </button>
                     )}
@@ -1549,7 +1585,7 @@ export const PvpLobbyModal: React.FC<PvpLobbyModalProps> = ({
                     onClick={handleConnectAsGuest}
                     className="pixel-btn bg-rose-500 border border-rose-300 text-white px-3 py-1 text-[10px] font-bold cursor-pointer shrink-0"
                   >
-                    REINTENTAR CONEXIÓN
+                    {t.pvpModal.retryConnectionBtn}
                   </button>
                 )}
               </div>
