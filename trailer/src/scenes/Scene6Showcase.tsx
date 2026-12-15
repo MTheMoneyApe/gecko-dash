@@ -1,14 +1,17 @@
 import React from 'react';
 import {
   AbsoluteFill,
+  Audio,
   Sequence,
   spring,
+  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
 import { PixelBlockWipe } from '../components/PixelBlockWipe';
 import { TiltedVideoTriad } from '../components/TiltedVideoTriad';
 import { TitleSlamCard } from '../components/TitleSlamCard';
+import { SFX } from '../manifest';
 import {
   CREAM,
   FONT_MONO,
@@ -164,7 +167,7 @@ export const Scene6Showcase: React.FC = () => {
         <TriadShowcaseView />
       </Sequence>
 
-      {/* 69–81f: Wipe into TiltedVideoTriad */}
+      {/* 69–81f: Wipe into TiltedVideoTriad + wipe-whoosh on slide-in */}
       <Sequence from={69} durationInFrames={12}>
         <PixelBlockWipe
           durationInFrames={12}
@@ -172,6 +175,9 @@ export const Scene6Showcase: React.FC = () => {
           secondaryColor={OBSIDIAN}
           direction="diagonal"
         />
+      </Sequence>
+      <Sequence from={75} durationInFrames={20}>
+        <Audio src={staticFile(SFX.wipeWhoosh)} volume={0.32} />
       </Sequence>
     </AbsoluteFill>
   );

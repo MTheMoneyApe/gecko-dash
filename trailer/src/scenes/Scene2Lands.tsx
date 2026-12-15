@@ -1,14 +1,17 @@
 import React from 'react';
 import {
   AbsoluteFill,
+  Audio,
   Sequence,
   spring,
+  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
 import { PixelBlockWipe } from '../components/PixelBlockWipe';
 import { SafeClip } from '../components/SafeClip';
 import { TitleSlamCard } from '../components/TitleSlamCard';
+import { SFX } from '../manifest';
 import {
   CREAM,
   FONT_MONO,
@@ -55,22 +58,26 @@ const LandsGameplayView: React.FC = () => {
           overflow: 'hidden',
         }}
       >
-        {/* 0–105f (~3.5s): 6 Unified Lands grid */}
+        {/* 0–105f (~3.5s): 6 Unified Lands grid (muted) */}
         <Sequence from={0} durationInFrames={105}>
           <SafeClip
             clipKey="lands"
             startFrom={0}
+            muted
+            volume={0}
             fallbackLabel="6 UNIFIED LANDS • 01-lands.mp4"
             accentColor={GECKO_GREEN}
             style={{ border: 'none', boxShadow: 'none' }}
           />
         </Sequence>
 
-        {/* 105–195f (3.0s): Clean Training Land gameplay */}
+        {/* 105–195f (3.0s): Clean Training Land gameplay (unmuted at 0.18) */}
         <Sequence from={105} durationInFrames={90}>
           <SafeClip
             clipKey="lands"
             startFrom={480}
+            muted={false}
+            volume={0.18}
             fallbackLabel="TRAINING LAND GAMEPLAY • 01-lands.mp4"
             accentColor={GECKO_GREEN}
             style={{ border: 'none', boxShadow: 'none' }}
@@ -85,6 +92,9 @@ const LandsGameplayView: React.FC = () => {
             secondaryColor={OBSIDIAN}
             direction="left-to-right"
           />
+        </Sequence>
+        <Sequence from={101} durationInFrames={20}>
+          <Audio src={staticFile(SFX.wipeWhoosh)} volume={0.34} />
         </Sequence>
 
         {/* Top-right land counter tag */}
@@ -166,6 +176,9 @@ export const Scene2Lands: React.FC = () => {
           sublabel="CANDY STREET TO AZOTEAS NOCTURNAS"
         />
       </Sequence>
+      <Sequence from={0} durationInFrames={20}>
+        <Audio src={staticFile(SFX.wipeWhoosh)} volume={0.34} />
+      </Sequence>
 
       {/* 45–240f: Unified lands gameplay clip + bottom-left pill */}
       <Sequence from={45} durationInFrames={195}>
@@ -180,6 +193,9 @@ export const Scene2Lands: React.FC = () => {
           secondaryColor={OBSIDIAN}
           direction="diagonal"
         />
+      </Sequence>
+      <Sequence from={39} durationInFrames={20}>
+        <Audio src={staticFile(SFX.wipeWhoosh)} volume={0.34} />
       </Sequence>
     </AbsoluteFill>
   );

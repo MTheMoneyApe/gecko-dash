@@ -31,3 +31,5 @@ trailer/node_modules
 trailer/out
 trailer/public/clips/*.mp4
 trailer/**/*.mp4
+trailer/public/audio/bgm.mp3
+trailer/public/audio/voiceover.mp3

@@ -1,6 +1,7 @@
 import React from 'react';
-import { AbsoluteFill, useCurrentFrame } from 'remotion';
+import { AbsoluteFill, Audio, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { PixelLogoReveal } from '../components/PixelLogoReveal';
+import { SFX } from '../manifest';
 import {
   FONT_MONO,
   GECKO_GREEN,
@@ -25,6 +26,11 @@ export const Scene1Hook: React.FC = () => {
         justifyContent: 'center',
       }}
     >
+      {/* Arcade start chime on logo reveal */}
+      <Sequence from={16}>
+        <Audio src={staticFile(SFX.blipStart)} volume={0.38} />
+      </Sequence>
+
       {/* Subtle 16-bit scrolling pixel grid backdrop */}
       <AbsoluteFill
         style={{

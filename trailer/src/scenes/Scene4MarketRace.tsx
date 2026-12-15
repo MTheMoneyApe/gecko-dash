@@ -1,8 +1,10 @@
 import React from 'react';
 import {
   AbsoluteFill,
+  Audio,
   Sequence,
   spring,
+  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
@@ -10,7 +12,7 @@ import { GeckoCheckerGrid } from '../components/GeckoCheckerGrid';
 import { PixelBlockWipe } from '../components/PixelBlockWipe';
 import { SafeClip } from '../components/SafeClip';
 import { TitleSlamCard } from '../components/TitleSlamCard';
-import { ClipKey } from '../manifest';
+import { ClipKey, SFX } from '../manifest';
 import {
   CREAM,
   CRIMSON,
@@ -30,6 +32,8 @@ interface MarketFrameProps {
   pillText: string;
   badgeText: string;
   startFrom?: number;
+  muted?: boolean;
+  volume?: number;
 }
 
 const MarketFrameView: React.FC<MarketFrameProps> = ({
@@ -39,6 +43,8 @@ const MarketFrameView: React.FC<MarketFrameProps> = ({
   pillText,
   badgeText,
   startFrom,
+  muted = true,
+  volume = 0,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -71,6 +77,8 @@ const MarketFrameView: React.FC<MarketFrameProps> = ({
         <SafeClip
           clipKey={clipKey}
           startFrom={startFrom}
+          muted={muted}
+          volume={volume}
           fallbackLabel={fallbackLabel}
           accentColor={frameColor}
           style={{ border: 'none', boxShadow: 'none' }}
@@ -136,12 +144,17 @@ export const Scene4MarketRace: React.FC = () => {
           sublabel="24H PRICE ACTION CONTROLS THE TRACK"
         />
       </Sequence>
+      <Sequence from={0} durationInFrames={20}>
+        <Audio src={staticFile(SFX.wipeWhoosh)} volume={0.34} />
+      </Sequence>
 
-      {/* 45–202f: Green Market race framed in neon green */}
+      {/* 45–202f: Green Market race framed in neon green (unmuted at 0.18) */}
       <Sequence from={45} durationInFrames={160}>
         <MarketFrameView
           clipKey="greenRace"
           startFrom={150}
+          muted={false}
+          volume={0.18}
           fallbackLabel="GREEN MARKET • 03-green-race.mp4"
           frameColor={NEON_GREEN}
           badgeText="24H CHANGE > 0% • BULL BOOST"
@@ -159,11 +172,13 @@ export const Scene4MarketRace: React.FC = () => {
         />
       </Sequence>
 
-      {/* 202–360f: Red Market combat framed in crimson */}
+      {/* 202–360f: Red Market combat framed in crimson (unmuted at 0.18) */}
       <Sequence from={202} durationInFrames={160}>
         <MarketFrameView
           clipKey="redCombat"
           startFrom={150}
+          muted={false}
+          volume={0.18}
           fallbackLabel="RED MARKET • 04-red-combat.mp4"
           frameColor={CRIMSON}
           badgeText="24H CHANGE < 0% • BEAR HAZARDS"
@@ -171,7 +186,7 @@ export const Scene4MarketRace: React.FC = () => {
         />
       </Sequence>
 
-      {/* 196–208f: Sharp pixel block wipe from green to red */}
+      {/* 196–208f: Sharp pixel block wipe from green to red + alert-red sting */}
       <Sequence from={196} durationInFrames={12}>
         <PixelBlockWipe
           durationInFrames={12}
@@ -179,6 +194,9 @@ export const Scene4MarketRace: React.FC = () => {
           secondaryColor={OBSIDIAN}
           direction="right-to-left"
         />
+      </Sequence>
+      <Sequence from={202} durationInFrames={24}>
+        <Audio src={staticFile(SFX.alertRed)} volume={0.4} />
       </Sequence>
 
       {/* 360–435f (75f = 2.5s): GeckoCheckerGrid showcasing the Gecko roster */}
@@ -209,6 +227,9 @@ export const Scene4MarketRace: React.FC = () => {
           borderColor={GOLD}
           sublabel="ADAPT EVERY RUN"
         />
+      </Sequence>
+      <Sequence from={435} durationInFrames={20}>
+        <Audio src={staticFile(SFX.wipeWhoosh)} volume={0.34} />
       </Sequence>
     </AbsoluteFill>
   );

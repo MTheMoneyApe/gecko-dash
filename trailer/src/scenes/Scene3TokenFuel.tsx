@@ -1,8 +1,10 @@
 import React from 'react';
 import {
   AbsoluteFill,
+  Audio,
   Sequence,
   spring,
+  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
@@ -10,6 +12,7 @@ import { PixelBlockWipe } from '../components/PixelBlockWipe';
 import { SafeClip } from '../components/SafeClip';
 import { SlidingItemMosaic } from '../components/SlidingItemMosaic';
 import { TitleSlamCard } from '../components/TitleSlamCard';
+import { SFX } from '../manifest';
 import {
   CREAM,
   FONT_MONO,
@@ -57,6 +60,8 @@ const TokenFuelView: React.FC = () => {
         <SafeClip
           clipKey="tokenFuel"
           startFrom={60}
+          muted
+          volume={0}
           fallbackLabel="COINGECKO TOKEN FUEL • 02-token-fuel.mp4"
           accentColor={GOLD}
           style={{ border: 'none', boxShadow: 'none' }}
@@ -142,6 +147,9 @@ export const Scene3TokenFuel: React.FC = () => {
           textColor={OBSIDIAN}
           sublabel="POWERED BY COINGECKO API"
         />
+      </Sequence>
+      <Sequence from={0} durationInFrames={20}>
+        <Audio src={staticFile(SFX.wipeWhoosh)} volume={0.34} />
       </Sequence>
 
       {/* 45–285f: Token fuel clip + callout pills */}

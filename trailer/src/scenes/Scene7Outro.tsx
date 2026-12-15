@@ -1,11 +1,15 @@
 import React from 'react';
 import {
   AbsoluteFill,
+  Audio,
+  Sequence,
   spring,
+  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
 import { PixelLogoReveal } from '../components/PixelLogoReveal';
+import { SFX } from '../manifest';
 import {
   CREAM,
   FONT_MONO,
@@ -56,6 +60,11 @@ export const Scene7Outro: React.FC = () => {
         gap: 32,
       }}
     >
+      {/* Arcade chime on Outro CTA reveal */}
+      <Sequence from={42}>
+        <Audio src={staticFile(SFX.blipStart)} volume={0.38} />
+      </Sequence>
+
       {/* Subtle 16-bit scrolling pixel grid */}
       <AbsoluteFill
         style={{

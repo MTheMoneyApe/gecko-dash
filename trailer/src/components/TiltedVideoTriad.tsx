@@ -112,6 +112,8 @@ export const TiltedVideoTriad: React.FC<TiltedVideoTriadProps> = ({
           <SafeClip
             clipKey="greenRace"
             startFrom={840}
+            muted
+            volume={0}
             fallbackLabel={leftLabel}
             accentColor={NEON_GREEN}
             style={{ border: 'none', boxShadow: 'none' }}
@@ -211,6 +213,8 @@ export const TiltedVideoTriad: React.FC<TiltedVideoTriadProps> = ({
           <SafeClip
             clipKey="backpackMobile"
             startFrom={120}
+            muted
+            volume={0}
             fallbackLabel={centerLabel}
             accentColor={GOLD}
             style={{ border: 'none', boxShadow: 'none' }}
@@ -279,6 +283,8 @@ export const TiltedVideoTriad: React.FC<TiltedVideoTriadProps> = ({
           <SafeClip
             clipKey="lands"
             startFrom={720}
+            muted
+            volume={0}
             fallbackLabel={rightLabel}
             accentColor={GECKO_GREEN}
             style={{ border: 'none', boxShadow: 'none' }}

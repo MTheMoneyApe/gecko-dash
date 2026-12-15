@@ -1,14 +1,17 @@
 import React from 'react';
 import {
   AbsoluteFill,
+  Audio,
   Sequence,
   spring,
+  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from 'remotion';
 import { PixelBlockWipe } from '../components/PixelBlockWipe';
 import { SafeClip } from '../components/SafeClip';
 import { TitleSlamCard } from '../components/TitleSlamCard';
+import { SFX } from '../manifest';
 import {
   CREAM,
   FONT_MONO,
@@ -65,10 +68,12 @@ const SolanaSignView: React.FC = () => {
           overflow: 'hidden',
         }}
       >
-        {/* Background Solana sign gameplay clip (cropped to hide top browser bar) */}
+        {/* Background Solana sign gameplay clip (muted, cropped to hide top browser bar) */}
         <SafeClip
           clipKey="solanaSign"
           startFrom={120}
+          muted
+          volume={0}
           fallbackLabel="SOLANA SIGNING • 05-solana-sign.mp4"
           accentColor={NEON_GREEN}
           style={{ border: 'none', boxShadow: 'none', overflow: 'hidden' }}
@@ -179,7 +184,7 @@ const SolanaSignView: React.FC = () => {
               </span>
             </div>
 
-            {/* Real wallet popup recording */}
+            {/* Real wallet popup recording (muted) */}
             <div
               style={{
                 width: '100%',
@@ -191,6 +196,8 @@ const SolanaSignView: React.FC = () => {
               <SafeClip
                 clipKey="walletPopup"
                 startFrom={0}
+                muted
+                volume={0}
                 fallbackLabel="WALLET POPUP • 05b-wallet-popup.mp4"
                 accentColor={NEON_GREEN}
                 style={{ border: 'none', boxShadow: 'none' }}
@@ -201,6 +208,11 @@ const SolanaSignView: React.FC = () => {
               />
             </div>
           </div>
+        </Sequence>
+
+        {/* Triumphant 16-bit verify chime at exact frame ✓ RECORD VERIFIED appears (105f) */}
+        <Sequence from={SIGNING_DURATION} durationInFrames={30}>
+          <Audio src={staticFile(SFX.verifyChime)} volume={0.42} />
         </Sequence>
 
         {/* 105f+: Clean verified confirmation pill after wallet popup hides */}
@@ -309,22 +321,26 @@ const PvpArenaView: React.FC = () => {
           overflow: 'hidden',
         }}
       >
-        {/* 0–75f (2.5s): Token Wager modal */}
+        {/* 0–75f (2.5s): Token Wager modal (muted) */}
         <Sequence from={0} durationInFrames={75}>
           <SafeClip
             clipKey="pvp"
             startFrom={540}
+            muted
+            volume={0}
             fallbackLabel="TOKEN WAGER MODAL • 06-pvp.mp4"
             accentColor={GOLD}
             style={{ border: 'none', boxShadow: 'none' }}
           />
         </Sequence>
 
-        {/* 75–180f (3.5s): PvP race */}
+        {/* 75–180f (3.5s): PvP race (unmuted at 0.18) */}
         <Sequence from={75} durationInFrames={105}>
           <SafeClip
             clipKey="pvp"
             startFrom={1020}
+            muted={false}
+            volume={0.18}
             fallbackLabel="SOLANA PVP RACE • 06-pvp.mp4"
             accentColor={GOLD}
             style={{ border: 'none', boxShadow: 'none' }}
@@ -417,6 +433,9 @@ export const Scene5SolanaPvp: React.FC = () => {
           sublabel="VERIFIED SCORES • PVP ESCROW"
         />
       </Sequence>
+      <Sequence from={0} durationInFrames={20}>
+        <Audio src={staticFile(SFX.wipeWhoosh)} volume={0.34} />
+      </Sequence>
 
       {/* 40–180f (140f): Solana sign clip + 05b-wallet-popup overlay (0–105f) + verified beat (105–140f) */}
       <Sequence from={40} durationInFrames={142}>
@@ -446,6 +465,9 @@ export const Scene5SolanaPvp: React.FC = () => {
           secondaryColor={OBSIDIAN}
           direction="left-to-right"
         />
+      </Sequence>
+      <Sequence from={174} durationInFrames={20}>
+        <Audio src={staticFile(SFX.wipeWhoosh)} volume={0.34} />
       </Sequence>
     </AbsoluteFill>
   );

@@ -1,5 +1,13 @@
 import React from 'react';
-import { Audio, Img, OffthreadVideo, staticFile, useCurrentFrame } from 'remotion';
+import {
+  Audio,
+  Img,
+  interpolate,
+  OffthreadVideo,
+  Sequence,
+  staticFile,
+  useCurrentFrame,
+} from 'remotion';
 import {
   AUDIO,
   CLIP_FALLBACK_SPRITES,
@@ -11,6 +19,7 @@ import { AVAILABLE_AUDIO, AVAILABLE_CLIPS } from '../mediaConfig';
 import {
   CREAM,
   CRIMSON,
+  DURATION_FRAMES,
   FONT_MONO,
   FONT_PIXEL,
   FPS,
@@ -28,6 +37,7 @@ export interface SafeClipProps {
   videoStyle?: React.CSSProperties;
   startFrom?: number;
   muted?: boolean;
+  volume?: number;
   playbackRate?: number;
 }
 
@@ -59,11 +69,13 @@ export const SafeClip: React.FC<SafeClipProps> = ({
   videoStyle,
   startFrom,
   muted = true,
+  volume = 0,
   playbackRate,
 }) => {
   const frame = useCurrentFrame();
   const isAvailable = AVAILABLE_CLIPS[clipKey];
   const clipPath = CLIPS[clipKey];
+  const isAudioEnabled = volume > 0 && !muted;
 
   if (isAvailable) {
     return (
@@ -79,7 +91,8 @@ export const SafeClip: React.FC<SafeClipProps> = ({
       >
         <OffthreadVideo
           src={staticFile(clipPath)}
-          muted={muted}
+          muted={!isAudioEnabled}
+          volume={isAudioEnabled ? volume : 0}
           startFrom={startFrom}
           playbackRate={playbackRate}
           style={{
@@ -382,16 +395,37 @@ export const SafeAudio: React.FC = () => {
     return null;
   }
 
+  const getBgmVolume = (f: number): number => {
+    if (!hasVoiceover) {
+      return interpolate(
+        f,
+        [0, 15, DURATION_FRAMES - 45, DURATION_FRAMES],
+        [0, 0.42, 0.42, 0],
+        { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
+      );
+    }
+
+    return interpolate(
+      f,
+      [0, 15, 2040, 2085, DURATION_FRAMES - 45, DURATION_FRAMES],
+      [0, 0.22, 0.22, 0.42, 0.42, 0],
+      { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
+    );
+  };
+
   return (
     <>
       {hasBgm ? (
         <Audio
           src={staticFile(AUDIO.bgm)}
-          volume={hasVoiceover ? 0.25 : 0.75}
+          loop
+          volume={getBgmVolume}
         />
       ) : null}
       {hasVoiceover ? (
-        <Audio src={staticFile(AUDIO.voiceover)} volume={1.0} />
+        <Sequence from={15}>
+          <Audio src={staticFile(AUDIO.voiceover)} volume={1.0} />
+        </Sequence>
       ) : null}
     </>
   );

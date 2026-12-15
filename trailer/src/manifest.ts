@@ -18,6 +18,15 @@ export const AUDIO = {
 
 export type AudioKey = keyof typeof AUDIO;
 
+export const SFX = {
+  blipStart: 'audio/sfx/blip-start.wav',
+  wipeWhoosh: 'audio/sfx/wipe-whoosh.wav',
+  verifyChime: 'audio/sfx/verify-chime.wav',
+  alertRed: 'audio/sfx/alert-red.wav',
+} as const;
+
+export type SfxKey = keyof typeof SFX;
+
 export const PFP_SPRITE = 'sprites/pfp.png';
 
 export interface SpriteAsset {

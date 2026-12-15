@@ -24,6 +24,6 @@ export const AVAILABLE_CLIPS: Record<ClipKey, boolean> = {
 };
 
 export const AVAILABLE_AUDIO: Record<AudioKey, boolean> = {
-  bgm: false,
-  voiceover: false,
+  bgm: true,
+  voiceover: true,
 };
