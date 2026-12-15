@@ -21,17 +21,23 @@ interface TokenFuelPanelProps {
   t: TranslationDict;
 }
 
+const ACTIVE_FUEL_CLASSES =
+  'border-[#9333ea] bg-[#090d16] shadow-[2px_2px_0px_#3b0764]';
+
 export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({ fuel, t }) => {
-  const { activeToken, quickTokens, loading, failed, selectQuick, load } = fuel;
+  const { activeToken, activeQuery, quickTokens, loading, failed, selectQuick, load } = fuel;
   const [searchQuery, setSearchQuery] = useState('');
   const handleSearch = (event: React.FormEvent) => {
     event.preventDefault();
-    if (searchQuery.trim()) void load(searchQuery.trim());
+    if (searchQuery.trim()) void load(searchQuery.trim(), { forceRefresh: true });
   };
   const handleSelectQuick = (symbol: string) => {
     const item = quickTokens.find(token => token.symbol === symbol);
     if (item) selectQuick(item);
-    else void load(symbol);
+    else void load(symbol, { forceRefresh: true });
+  };
+  const handleRefresh = () => {
+    void load(undefined, { forceRefresh: true });
   };
   const errorMsg = failed ? t.tokenFuel.fallbackErr : null;
   const liveChangePct = activeToken?.priceChange24h ?? 0;
@@ -39,6 +45,15 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({ fuel, t }) => {
   const degenMultiplier = isPositive
     ? 1
     : Number((1 + Math.min(0.75, Math.abs(liveChangePct) / 35)).toFixed(2));
+  const isPresetActive = Boolean(
+    activeToken &&
+      QUICK_TOKEN_SYMBOLS.some(
+        (sym) =>
+          sym === activeToken.symbol &&
+          (!activeQuery || activeQuery.toUpperCase() === sym)
+      )
+  );
+  const isCustomActive = Boolean(activeToken && !isPresetActive);
 
   return (
     <section className="pixel-box-purple bg-[#0f172a] p-4">
@@ -66,7 +81,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({ fuel, t }) => {
 
           <button
             type="button"
-            onClick={() => void load()}
+            onClick={handleRefresh}
             disabled={loading}
             className="pixel-btn flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-slate-800 border border-slate-600 text-slate-200 hover:border-[#22c55e] disabled:opacity-50 cursor-pointer"
             title={t.tokenFuel.refreshTitle}
@@ -102,7 +117,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({ fuel, t }) => {
       <div className="grid grid-cols-5 gap-1.5 mb-3">
         {QUICK_TOKEN_SYMBOLS.map((sym) => {
           const item = quickTokens.find((tItem) => tItem.symbol === sym);
-          const isSelected = activeToken?.symbol === sym;
+          const isSelected = isPresetActive && activeToken?.symbol === sym;
           const pct = item?.priceChange24h;
           const pos = (pct ?? 0) >= 0;
           return (
@@ -112,7 +127,7 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({ fuel, t }) => {
               onClick={() => void handleSelectQuick(sym)}
               className={`p-2 border-2 text-center transition cursor-pointer ${
                 isSelected
-                  ? 'border-[#9333ea] bg-[#090d16] shadow-[2px_2px_0px_#3b0764]'
+                  ? ACTIVE_FUEL_CLASSES
                   : 'border-slate-700 bg-[#090d16]/70 hover:border-slate-500'
               }`}
             >
@@ -152,14 +167,22 @@ export const TokenFuelPanel: React.FC<TokenFuelPanelProps> = ({ fuel, t }) => {
           <div className="mt-2.5 text-[11px] text-slate-400">{t.tokenFuel.loading}</div>
         </div>
       ) : (
-        <div className="p-3 border-2 border-slate-700 bg-[#090d16] mb-2">
+        <div
+          className={`p-3 border-2 mb-2 transition ${
+            isCustomActive
+              ? ACTIVE_FUEL_CLASSES
+              : 'border-slate-700 bg-[#090d16]'
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               {activeToken.image ? (
                 <img
                   src={activeToken.image}
                   alt={activeToken.symbol}
-                  className="h-8 w-8 rounded-none border border-slate-700 bg-slate-900 object-cover"
+                  className={`h-8 w-8 rounded-none border bg-slate-900 object-cover ${
+                    isCustomActive ? 'border-[#9333ea]' : 'border-slate-700'
+                  }`}
                 />
               ) : (
                 <div className="h-8 w-8 border border-[#9333ea] bg-[#9333ea]/20 flex items-center justify-center text-xs font-bold text-purple-300">

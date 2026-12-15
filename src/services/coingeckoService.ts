@@ -1,6 +1,5 @@
 import type { LiveTokenData, TokenDataSource } from '../types/game';
 
-const PRO_BASE = 'https://pro-api.coingecko.com/api/v3';
 const PUBLIC_CG_BASE = 'https://api.coingecko.com/api/v3';
 const GECKOTERMINAL_BASE = 'https://api.geckoterminal.com/api/v2';
 
@@ -81,37 +80,53 @@ export function isSolanaMintAddress(input: string): boolean {
 
 export function formatUsdPrice(price: number): string {
   if (!Number.isFinite(price) || price <= 0) return '$0.00';
-  if (price >= 1) return `$${price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (price >= 1) {
+    return `$${price.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
   if (price >= 0.01) return `$${price.toFixed(4)}`;
   if (price >= 0.0001) return `$${price.toFixed(6)}`;
   return `$${price.toFixed(8)}`;
 }
 
-function getApiKey(): string | undefined {
-  if (!import.meta.env.DEV) return undefined;
-  const key = import.meta.env.VITE_COINGECKO_API_KEY;
-  return typeof key === 'string' && key.trim().length > 0 ? key.trim() : undefined;
-}
-
-function buildProHeaders(usePro: boolean, apiKey?: string): Record<string, string> {
-  if (import.meta.env.DEV && usePro && apiKey) {
-    return { 'x-cg-pro-api-key': apiKey };
-  }
-  return {};
-}
-
-async function fetchJsonWithTimeout(url: string, headers: Record<string, string> = {}, timeoutMs = 6000) {
+async function fetchJsonWithTimeout(
+  url: string,
+  options: { timeoutMs?: number; forceRefresh?: boolean } = {}
+) {
+  const { timeoutMs = 6000, forceRefresh = false } = options;
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { headers, signal: controller.signal });
+    const res = await fetch(url, {
+      signal: controller.signal,
+      cache: forceRefresh ? 'no-store' : 'default',
+    });
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
+    const contentType = res.headers.get('content-type') ?? '';
+    if (url.startsWith('/api/') && contentType && !contentType.includes('application/json')) {
+      throw new Error('Non-JSON response from /api proxy');
+    }
     const payload = await res.json();
-    if (url.startsWith('/api/token') && (Number(res.headers.get('age')) > 0 ||
-        ['HIT', 'STALE'].includes(res.headers.get('x-vercel-cache') ?? ''))) {
-      for (const quote of Array.isArray(payload) ? payload : [payload]) quote.cached = true;
+    if (url.startsWith('/api/token')) {
+      const items = Array.isArray(payload) ? payload : [payload];
+      const cdnCached =
+        !forceRefresh &&
+        (Number(res.headers.get('age')) > 0 ||
+          ['HIT', 'STALE'].includes(res.headers.get('x-vercel-cache') ?? ''));
+      for (const quote of items) {
+        if (!quote || typeof quote !== 'object') continue;
+        if (forceRefresh && quote.source !== 'fallback') {
+          quote.cached = false;
+          quote.feedStatus = 'LIVE';
+        } else if (cdnCached && quote.source !== 'fallback') {
+          quote.cached = true;
+          quote.feedStatus = 'CACHÉ';
+        }
+      }
     }
     return payload;
   } finally {
@@ -122,16 +137,13 @@ async function fetchJsonWithTimeout(url: string, headers: Record<string, string>
 async function fetchFromCoinGeckoSimple(
   coinId: string,
   meta: { symbol: string; name: string; address: string; image: string },
-  usePro: boolean,
-  apiKey?: string
+  forceRefresh = false
 ): Promise<LiveTokenData> {
-  const base = usePro ? PRO_BASE : PUBLIC_CG_BASE;
-  const headers = buildProHeaders(usePro, apiKey);
-  const url = `${base}/simple/price?ids=${encodeURIComponent(
+  const url = `${PUBLIC_CG_BASE}/simple/price?ids=${encodeURIComponent(
     coinId
   )}&vs_currencies=usd&include_24hr_change=true&include_24hr_vol=true`;
 
-  const json = await fetchJsonWithTimeout(url, headers);
+  const json = await fetchJsonWithTimeout(url, { forceRefresh });
   const entry = json?.[coinId];
   if (!entry || typeof entry.usd !== 'number') {
     throw new Error('Missing price entry in /simple/price');
@@ -146,19 +158,18 @@ async function fetchFromCoinGeckoSimple(
     priceUsd: entry.usd,
     priceChange24h: typeof entry.usd_24h_change === 'number' ? entry.usd_24h_change : 0,
     volume24h: typeof entry.usd_24h_vol === 'number' ? entry.usd_24h_vol : 0,
-    source: usePro ? 'coingecko-analyst' : 'coingecko-public',
+    source: 'coingecko-public',
+    cached: false,
+    feedStatus: 'LIVE',
   };
 }
 
 async function searchCoinGeckoBySymbol(
   query: string,
-  usePro: boolean,
-  apiKey?: string
+  forceRefresh = false
 ): Promise<LiveTokenData> {
-  const base = usePro ? PRO_BASE : PUBLIC_CG_BASE;
-  const headers = buildProHeaders(usePro, apiKey);
-  const searchUrl = `${base}/search?query=${encodeURIComponent(query)}`;
-  const searchJson = await fetchJsonWithTimeout(searchUrl, headers);
+  const searchUrl = `${PUBLIC_CG_BASE}/search?query=${encodeURIComponent(query)}`;
+  const searchJson = await fetchJsonWithTimeout(searchUrl, { forceRefresh });
   const coins = Array.isArray(searchJson?.coins) ? searchJson.coins : [];
   if (coins.length === 0) {
     throw new Error('No coins found in /search');
@@ -177,20 +188,16 @@ async function searchCoinGeckoBySymbol(
       address: known?.address ?? '',
       image: match.large || match.thumb || known?.image || '',
     },
-    usePro,
-    apiKey
+    forceRefresh
   );
 }
 
 async function fetchOnchainByAddress(
   address: string,
-  usePro: boolean,
-  apiKey?: string
+  forceRefresh = false
 ): Promise<LiveTokenData> {
-  const base = usePro ? `${PRO_BASE}/onchain` : GECKOTERMINAL_BASE;
-  const headers = buildProHeaders(usePro, apiKey);
-  const url = `${base}/networks/solana/tokens/${encodeURIComponent(address)}`;
-  const json = await fetchJsonWithTimeout(url, headers);
+  const url = `${GECKOTERMINAL_BASE}/networks/solana/tokens/${encodeURIComponent(address)}`;
+  const json = await fetchJsonWithTimeout(url, { forceRefresh });
   const attr = json?.data?.attributes;
   if (!attr) {
     throw new Error('Invalid onchain token response');
@@ -198,7 +205,6 @@ async function fetchOnchainByAddress(
 
   const priceUsd = parseFloat(attr.price_usd ?? '0');
   const vol24 = parseFloat(attr.volume_usd?.h24 ?? '0');
-  // Check if pools/price_change_percentage exist, otherwise default to 0
   const change24h = parseFloat(
     attr.price_change_percentage?.h24 ?? attr.price_change_percentage_24h ?? '0'
   );
@@ -215,14 +221,19 @@ async function fetchOnchainByAddress(
     priceChange24h: Number.isFinite(change24h) ? change24h : 0,
     volume24h: Number.isFinite(vol24) ? vol24 : 0,
     source,
+    cached: false,
+    feedStatus: 'LIVE',
   };
 }
 
-async function searchGeckoTerminalPool(query: string): Promise<LiveTokenData> {
+async function searchGeckoTerminalPool(
+  query: string,
+  forceRefresh = false
+): Promise<LiveTokenData> {
   const url = `${GECKOTERMINAL_BASE}/search/pools?query=${encodeURIComponent(
     query
   )}&network=solana`;
-  const json = await fetchJsonWithTimeout(url);
+  const json = await fetchJsonWithTimeout(url, { forceRefresh });
   const pools = Array.isArray(json?.data) ? json.data : [];
   if (pools.length === 0) {
     throw new Error('No Solana pools found on GeckoTerminal');
@@ -251,6 +262,8 @@ async function searchGeckoTerminalPool(query: string): Promise<LiveTokenData> {
     priceChange24h: Number.isFinite(change24h) ? change24h : 0,
     volume24h: Number.isFinite(volume24h) ? volume24h : 0,
     source: 'coingecko-onchain',
+    cached: false,
+    feedStatus: 'LIVE',
   };
 }
 
@@ -273,6 +286,8 @@ function getLocalFallback(query: string): LiveTokenData {
       priceChange24h: known.fallbackChange24h,
       volume24h: known.fallbackVolume24h,
       source: 'fallback',
+      cached: false,
+      feedStatus: 'DEMO',
     };
   }
 
@@ -286,6 +301,8 @@ function getLocalFallback(query: string): LiveTokenData {
     priceChange24h: 12.4,
     volume24h: 125_000,
     source: 'fallback',
+    cached: false,
+    feedStatus: 'DEMO',
   };
 }
 
@@ -298,68 +315,57 @@ export async function fetchLiveSolanaToken(
     return getLocalFallback('SOL');
   }
 
+  const forceRefresh = Boolean(options.forceRefresh);
   const cacheKey = clean.toUpperCase();
-  if (!options.forceRefresh) {
+  if (!forceRefresh) {
     const cached = cache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) {
-      return { ...cached.data, cached: true };
+      return { ...cached.data, cached: true, feedStatus: 'CACHÉ' };
     }
   }
 
-  const apiKey = getApiKey();
   const isMint = isSolanaMintAddress(clean);
   const known = KNOWN_SOLANA_TOKENS[clean.toUpperCase()];
 
   let result: LiveTokenData | null = null;
 
-  // 0. In production, use the Vercel serverless proxy /api/token?q=
-  if (import.meta.env.PROD) {
-    try {
-      const proxyData = await fetchJsonWithTimeout(
-        `/api/token?q=${encodeURIComponent(clean)}`
-      );
-      if (proxyData && proxyData.source !== 'fallback' && typeof proxyData.priceUsd === 'number') {
-        result = proxyData as LiveTokenData;
-      }
-    } catch {
-      result = null;
+  // 1. Always route through our Vercel serverless proxy /api/token first (uses server-side COINGECKO_API_KEY)
+  try {
+    const proxyUrl = `/api/token?q=${encodeURIComponent(clean)}${forceRefresh ? '&refresh=1' : ''}`;
+    const proxyData = await fetchJsonWithTimeout(proxyUrl, {
+      timeoutMs: 6500,
+      forceRefresh,
+    });
+    if (proxyData && proxyData.source !== 'fallback' && typeof proxyData.priceUsd === 'number') {
+      const isCached = forceRefresh ? false : Boolean(proxyData.cached);
+      result = {
+        ...(proxyData as LiveTokenData),
+        cached: isCached,
+        feedStatus: isCached ? 'CACHÉ' : 'LIVE',
+      };
     }
+  } catch {
+    result = null;
   }
 
-  // 1. In dev (or if proxy unavailable), try Pro API if VITE_COINGECKO_API_KEY is configured
-  if (!result && apiKey) {
-    try {
-      if (isMint) {
-        result = await fetchOnchainByAddress(clean, true, apiKey);
-      } else if (known) {
-        result = await fetchFromCoinGeckoSimple(known.id, known, true, apiKey);
-      } else {
-        result = await searchCoinGeckoBySymbol(clean, true, apiKey);
-      }
-    } catch {
-      result = null;
-    }
-  }
-
-  // 2. Fallback to Public CoinGecko / GeckoTerminal Onchain API
+  // 2. Graceful fallback if /api/token is unreachable (e.g., plain `vite dev`)
   if (!result) {
     try {
       if (isMint) {
-        result = await fetchOnchainByAddress(clean, false);
+        result = await fetchOnchainByAddress(clean, forceRefresh);
       } else if (known) {
-        result = await fetchFromCoinGeckoSimple(known.id, known, false);
+        result = await fetchFromCoinGeckoSimple(known.id, known, forceRefresh);
       } else {
         try {
-          result = await searchCoinGeckoBySymbol(clean, false);
+          result = await searchCoinGeckoBySymbol(clean, forceRefresh);
         } catch {
-          result = await searchGeckoTerminalPool(clean);
+          result = await searchGeckoTerminalPool(clean, forceRefresh);
         }
       }
     } catch {
-      // 3. Final fallback to GeckoTerminal pool search if CoinGecko public fails
       if (!isMint) {
         try {
-          result = await searchGeckoTerminalPool(clean);
+          result = await searchGeckoTerminalPool(clean, forceRefresh);
         } catch {
           result = null;
         }
@@ -368,57 +374,86 @@ export async function fetchLiveSolanaToken(
   }
 
   if (!result) {
-    result = getLocalFallback(clean);
+    return getLocalFallback(clean);
   }
 
-  cache.set(cacheKey, { data: result, expiresAt: Date.now() + CACHE_TTL_MS });
+  if (result.source !== 'fallback') {
+    cache.set(cacheKey, {
+      data: { ...result, cached: false, feedStatus: 'LIVE' },
+      expiresAt: Date.now() + CACHE_TTL_MS,
+    });
+  }
   return result;
 }
 
-export async function fetchQuickTokens(forceRefresh = false): Promise<LiveTokenData[]> {
-  if (!forceRefresh) {
+export async function fetchQuickTokens(
+  forceRefresh: boolean | { forceRefresh?: boolean } = false
+): Promise<LiveTokenData[]> {
+  const force = typeof forceRefresh === 'boolean' ? forceRefresh : Boolean(forceRefresh?.forceRefresh);
+
+  if (!force) {
     const cachedAll = QUICK_TOKEN_SYMBOLS.map((sym) => cache.get(sym));
     if (cachedAll.every((c) => c && c.expiresAt > Date.now())) {
-      return cachedAll.map((c) => ({ ...c!.data, cached: true }));
+      return cachedAll.map((c) => ({ ...c!.data, cached: true, feedStatus: 'CACHÉ' }));
     }
   }
 
-  if (import.meta.env.PROD) {
-    try {
-      const batchData = await fetchJsonWithTimeout('/api/token?batch=true', {}, 7000);
-      if (Array.isArray(batchData) && batchData.length > 0) {
-        const list = batchData as LiveTokenData[];
-        list.forEach((item) => {
-          if (item?.symbol) {
-            cache.set(item.symbol.toUpperCase(), {
-              data: item,
-              expiresAt: Date.now() + 30_000,
-            });
-          }
-        });
-        return list;
-      }
-    } catch {
-      // Fallback below
+  // 1. Always route through our Vercel serverless proxy /api/token?batch=true first
+  try {
+    const proxyUrl = `/api/token?batch=true${force ? '&refresh=1' : ''}`;
+    const batchData = await fetchJsonWithTimeout(proxyUrl, {
+      timeoutMs: 7000,
+      forceRefresh: force,
+    });
+    if (
+      Array.isArray(batchData) &&
+      batchData.length > 0 &&
+      batchData.some((item) => item && item.source !== 'fallback')
+    ) {
+      const list: LiveTokenData[] = (batchData as LiveTokenData[]).map((item) => {
+        if (item.source === 'fallback') {
+          return { ...item, cached: false, feedStatus: 'DEMO' };
+        }
+        const isCached = force ? false : Boolean(item.cached);
+        return {
+          ...item,
+          cached: isCached,
+          feedStatus: isCached ? 'CACHÉ' : 'LIVE',
+        };
+      });
+
+      list.forEach((item) => {
+        if (item?.symbol && item.source !== 'fallback') {
+          cache.set(item.symbol.toUpperCase(), {
+            data: { ...item, cached: false, feedStatus: 'LIVE' },
+            expiresAt: Date.now() + 30_000,
+          });
+        }
+      });
+      return list;
     }
+  } catch {
+    // Fallback below if /api/token is unreachable (e.g., plain `vite dev`)
   }
 
+  // 2. Graceful fallback for plain `vite dev` when /api/token is not running
   try {
     const idsParam = QUICK_TOKEN_SYMBOLS.map((s) => KNOWN_SOLANA_TOKENS[s].id).join(',');
     const url = `${PUBLIC_CG_BASE}/simple/price?ids=${encodeURIComponent(
       idsParam
     )}&vs_currencies=usd&include_24hr_change=true&include_24hr_vol=true`;
-    const json = await fetchJsonWithTimeout(url, {}, 6500);
+    const json = await fetchJsonWithTimeout(url, { timeoutMs: 6500, forceRefresh: force });
     const list: LiveTokenData[] = QUICK_TOKEN_SYMBOLS.map((sym) => {
       const meta = KNOWN_SOLANA_TOKENS[sym];
       const entry = json?.[meta.id];
+      const hasPrice = typeof entry?.usd === 'number';
       const item: LiveTokenData = {
         id: meta.id,
         symbol: meta.symbol,
         name: meta.name,
         address: meta.address,
         image: meta.image,
-        priceUsd: typeof entry?.usd === 'number' ? entry.usd : meta.fallbackPrice,
+        priceUsd: hasPrice ? entry.usd : meta.fallbackPrice,
         priceChange24h:
           typeof entry?.usd_24h_change === 'number'
             ? entry.usd_24h_change
@@ -427,15 +462,19 @@ export async function fetchQuickTokens(forceRefresh = false): Promise<LiveTokenD
           typeof entry?.usd_24h_vol === 'number'
             ? entry.usd_24h_vol
             : meta.fallbackVolume24h,
-        source: typeof entry?.usd === 'number' ? 'coingecko-public' : 'fallback',
+        source: hasPrice ? 'coingecko-public' : 'fallback',
+        cached: false,
+        feedStatus: hasPrice ? 'LIVE' : 'DEMO',
       };
-      cache.set(sym, { data: item, expiresAt: Date.now() + 30_000 });
+      if (hasPrice) {
+        cache.set(sym, { data: item, expiresAt: Date.now() + 30_000 });
+      }
       return item;
     });
     return list;
   } catch {
     const results = await Promise.all(
-      QUICK_TOKEN_SYMBOLS.map((sym) => fetchLiveSolanaToken(sym, { forceRefresh }))
+      QUICK_TOKEN_SYMBOLS.map((sym) => fetchLiveSolanaToken(sym, { forceRefresh: force }))
     );
     return results;
   }

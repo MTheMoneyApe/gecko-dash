@@ -17,14 +17,15 @@ export function useTokenFuel() {
     setFailed(false);
   }, []);
 
-  const load = useCallback(async (search?: string) => {
+  const load = useCallback(async (search?: string, options?: { forceRefresh?: boolean }) => {
     const id = ++generation.current;
     const query = search || selection?.query;
+    const forceRefresh = options?.forceRefresh ?? true;
     setLoading(true);
     try {
       const [list, custom] = await Promise.all([
-        search ? Promise.resolve(quickTokens) : fetchQuickTokens(true),
-        query ? fetchLiveSolanaToken(query, { forceRefresh: true }) : null,
+        search ? Promise.resolve(quickTokens) : fetchQuickTokens(forceRefresh),
+        query ? fetchLiveSolanaToken(query, { forceRefresh }) : null,
       ]);
       if (id !== generation.current) return;
       const updated = list.map(item => refreshedQuote(
@@ -50,18 +51,29 @@ export function useTokenFuel() {
     }
   }, [selection, quickTokens]);
 
+  const refresh = useCallback(() => load(undefined, { forceRefresh: true }), [load]);
+
   const latest = useRef(load);
   useEffect(() => { latest.current = load; }, [load]);
   useEffect(() => {
-    const refresh = () => latest.current();
+    const refreshLive = () => latest.current(undefined, { forceRefresh: true });
     const invalidate = () => { generation.current++; };
-    void refresh();
-    const timer = window.setInterval(refresh, 60_000);
+    void refreshLive();
+    const timer = window.setInterval(refreshLive, 60_000);
     return () => {
       invalidate();
       window.clearInterval(timer);
     };
   }, []);
 
-  return { quickTokens, activeToken: selection?.token, loading, failed, selectQuick, load };
+  return {
+    quickTokens,
+    activeToken: selection?.token,
+    activeQuery: selection?.query,
+    loading,
+    failed,
+    selectQuick,
+    load,
+    refresh,
+  };
 }
