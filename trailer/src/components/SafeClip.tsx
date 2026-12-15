@@ -387,6 +387,28 @@ export const SafeClip: React.FC<SafeClipProps> = ({
   );
 };
 
+interface VoiceoverSegment {
+  id: string;
+  from: number;
+  startFrom: number;
+  endAt?: number;
+}
+
+const VOICEOVER_SEGMENTS: readonly VoiceoverSegment[] = [
+  // 1. Intro + 6 Lands + Pick Your Fuel (00:00–00:21 of voiceover)
+  { id: 'vo-1-intro-lands-fuel', from: 15, startFrom: 0, endAt: 630 },
+  // 2. Green & Red Market (00:21–00:30.5 of voiceover)
+  { id: 'vo-2-green-red-market', from: 780, startFrom: 630, endAt: 915 },
+  // 3. Same Track, Different Market (00:30.5–00:34.5 of voiceover)
+  { id: 'vo-3-same-track-tagline', from: 1155, startFrom: 915, endAt: 1035 },
+  // 4. Sign on Solana + PvP Escrow (00:34.5–00:42.5 of voiceover)
+  { id: 'vo-4-solana-pvp', from: 1275, startFrom: 1035, endAt: 1275 },
+  // 5. No Wallet + Desktop & Backpack Mobile (00:42.5–00:48.5 of voiceover)
+  { id: 'vo-5-no-wallet-showcase', from: 1620, startFrom: 1275, endAt: 1455 },
+  // 6. Outro CTA (00:48.5 to end of voiceover)
+  { id: 'vo-6-outro-cta', from: 1980, startFrom: 1455 },
+];
+
 export const SafeAudio: React.FC = () => {
   const hasBgm = AVAILABLE_AUDIO.bgm;
   const hasVoiceover = AVAILABLE_AUDIO.voiceover;
@@ -400,15 +422,34 @@ export const SafeAudio: React.FC = () => {
       return interpolate(
         f,
         [0, 15, DURATION_FRAMES - 45, DURATION_FRAMES],
-        [0, 0.42, 0.42, 0],
+        [0, 0.4, 0.4, 0],
         { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
       );
     }
 
     return interpolate(
       f,
-      [0, 15, 2040, 2085, DURATION_FRAMES - 45, DURATION_FRAMES],
-      [0, 0.22, 0.22, 0.42, 0.42, 0],
+      [
+        0, 15,
+        // Seg 1 active [15..645], gap [645..780]
+        645, 657, 768, 780,
+        // Seg 2 active [780..1065], gap [1065..1155]
+        1065, 1077, 1143, 1155,
+        // Seg 3 [1155..1275] + Seg 4 [1275..1515] active, gap [1515..1620]
+        1515, 1527, 1608, 1620,
+        // Seg 5 active [1620..1800], gap [1800..1980]
+        1800, 1812, 1968, 1980,
+        // Seg 6 active [1980..2160], outro swell + 45f fade-out
+        2160, 2178, DURATION_FRAMES - 45, DURATION_FRAMES,
+      ],
+      [
+        0, 0.22,
+        0.22, 0.4, 0.4, 0.22,
+        0.22, 0.4, 0.4, 0.22,
+        0.22, 0.4, 0.4, 0.22,
+        0.22, 0.4, 0.4, 0.22,
+        0.22, 0.4, 0.4, 0,
+      ],
       { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
     );
   };
@@ -422,11 +463,24 @@ export const SafeAudio: React.FC = () => {
           volume={getBgmVolume}
         />
       ) : null}
-      {hasVoiceover ? (
-        <Sequence from={15}>
-          <Audio src={staticFile(AUDIO.voiceover)} volume={1.0} />
-        </Sequence>
-      ) : null}
+      {hasVoiceover
+        ? VOICEOVER_SEGMENTS.map((seg) => (
+            <Sequence
+              key={seg.id}
+              from={seg.from}
+              durationInFrames={
+                seg.endAt !== undefined ? seg.endAt - seg.startFrom : undefined
+              }
+            >
+              <Audio
+                src={staticFile(AUDIO.voiceover)}
+                startFrom={seg.startFrom}
+                endAt={seg.endAt}
+                volume={1.0}
+              />
+            </Sequence>
+          ))
+        : null}
     </>
   );
 };
