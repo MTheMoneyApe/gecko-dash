@@ -12,6 +12,12 @@
 
 ---
 
+## Official Trailer
+
+[![Watch the Gecko Dash trailer on YouTube](public/og-preview.jpg)](https://www.youtube.com/watch?v=VI45HEts0-Y)
+
+[Watch on YouTube](https://www.youtube.com/watch?v=VI45HEts0-Y) · [Builder's post on X](https://x.com/MTheMoneyApe/status/2132959215639486645) · [Gecko Dash on X](https://x.com/geckodashdotfun/status/2132959407814152278)
+
 ## Quick Start for Judges
 
 1. [Open Gecko Dash](https://geckodash.vercel.app) and select **Play Free Now**. You can race without a wallet.
