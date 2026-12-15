@@ -12,6 +12,16 @@
 
 ---
 
+## Quick Start for Judges
+
+1. [Open Gecko Dash](https://geckodash.vercel.app) and select **Play Free Now**. You can race without a wallet.
+2. In **Token Fuel**, pick a token with a positive 24-hour change. Check the feed badge. **LIVE** uses fresh data, **CACHED** uses a saved response, and **DEMO** uses sample prices.
+3. Start a 2D race on **Candy Street**. Switch lanes with the arrow keys and hold **Shift** for Nitro. On mobile, rotate to landscape and use the touch controls.
+4. Repeat on the same track with a negative 24-hour change. Compare speed and Nitro recharge against the higher scoring potential of a red token (up to **1.75×**).
+5. Try a ticker or paste a Solana mint address to discover a token outside the featured list. You don't need to own the token.
+
+To explore Solana features, connect a wallet to sign a race record or open the PvP lobby and choose a free duel.
+
 ## Screenshots
 
 | Desktop Race Arena (`1280×720`) | 6 Unified Lands & Token Fuel (`1280×720`) |
@@ -71,6 +81,9 @@ Market data is fetched via [`src/services/coingeckoService.ts`](src/services/coi
 
 Grounded directly in `git log --since="2026-12-01"`:
 
+- **CoinGecko market feed ([7a0e4a7](https://github.com/MTheMoneyApe/gecko-dash/commit/7a0e4a7))** — Market requests go through the Vercel proxy with Pro and Demo API support. The active custom token stays highlighted across refreshes.
+- **PvP localization ([5df0895](https://github.com/MTheMoneyApe/gecko-dash/commit/5df0895))** — The PvP Arena dialog now supports English, Spanish and Chinese.
+
 - **Core Gameplay, 6 Unified Lands & 5-Lane Custom Stages (`53de7c9` → `78ec629`):** Built the full 5-lane arcade engine, 6 Unified Track + Training Lands (*Candy Street*, *Malecón Caribeño*, *Selva Bioluminiscente*, *Ruinas Andinas*, *Bangkok Night*, *Azoteas Nocturnas*) with custom per-track lane calibrations, 6 cultural Geckos (1 F2P + 5 NFT roster), CoinGecko Alpha Pods with Mario Kart-style roulette & Tactical Bullet Time target selector, animated insects, claimable Candies / Sugar Rush, and equippable wearables (including *La Familia Fedora*).
 - **Articulated 2D Rig & 16 / 32 / 64-Bit Renderer (`45b5698`, `5641a88`, `1681772`):** Implemented an 8-phase articulated 2D Gecko renderer with 6 skins, runtime **16-BIT / 32-BIT / 64-BIT** graphics tier selector (`src/utils/graphicsQuality.ts`), and 1:1 sprite scaling.
 - **Live CoinGecko Token Fuel & Full i18n (`0df535e`, `bb8fc1d`, `7d6f9fa`, `cf76aca`, `a6f885c`):** Built the `/api/token` serverless proxy, live batch token ribbon, 100% live CoinGecko feeds with `LIVE / CACHÉ / DEMO` transparency, `.skr`/`.sol` domain ranking, and full **EN / ES / 中文** localization.
@@ -95,7 +108,19 @@ cp .env.example .env
 npm run dev
 ```
 
-Open `http://localhost:5173` in your browser. All core features work out of the box with zero API keys (falling back to CoinGecko Public / GeckoTerminal APIs).
+Open the URL Vite prints (usually `http://localhost:5173`). Free play requires no API key. Vite serves the frontend only. Token Fuel can fall back to public market endpoints and then to labeled demo data.
+
+### Run the frontend and Vercel functions together
+
+Stop Vite and run the following from the repository root with Node.js 22 installed. Sign in to Vercel and follow the project setup prompts if requested.
+
+```bash
+npx vercel dev --listen 3000
+```
+
+Open [the game](http://localhost:3000) and check [the batch market feed](http://localhost:3000/api/token?batch=true) for a JSON response. For authenticated CoinGecko requests, set `COINGECKO_API_KEY` in your local server environment before starting Vercel. Leave `VITE_COINGECKO_API_KEY` empty. Vite exposes prefixed variables to browser code.
+
+Wallet signing requires a compatible Solana wallet. Running wager escrow locally also requires server-side configuration, including `ESCROW_PRIVATE_KEY`. See [.env.example](.env.example) for RPC and treasury settings. Free races require none of these.
 
 ### Production Build & Preview
 ```bash
@@ -115,6 +140,12 @@ node --test scripts/*.test.mjs
 node scripts/pentest.mjs
 ```
 
-### Controls
+## Built By
+
+[MTheMoneyApe](https://github.com/MTheMoneyApe) — Creator & Full-Stack Developer
+
+[Developer on X](https://x.com/MTheMoneyApe) · [Gecko Dash on X](https://x.com/geckodashdotfun)
+
+## Controls
 - **Desktop:** `▲` / `▼` (or `W` / `S`) to switch lanes • `Shift` for Nitro • `E` / `Enter` to activate Alpha Pod item • `1`–`4` / `ESC` in Bullet Time Target Selector.
 - **Mobile / Backpack / Solana Seeker:** Rotate to landscape for edge-to-edge canvas with **Swipe** or **Buttons** side-mounted thumb controls (`SUBIR`/`BAJAR`, `OBJETO`, `NITRO`).
