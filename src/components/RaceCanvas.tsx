@@ -24,6 +24,7 @@ import {
 } from '../types/game';
 import { getLocalizedMysteryItem } from '../i18n/gameDataLocale';
 import type { Locale, TranslationDict } from '../i18n/translations';
+import { getBoostTierBuff, type BoostTier } from '../ink/boostTiers';
 import {
   computeRaceModifiers,
   formatClockMmSs,
@@ -123,6 +124,7 @@ interface RaceCanvasProps {
   } | null;
   onExitPvp?: () => void;
   onStreamEvent?: (text: string) => void;
+  inkBoostTier?: BoostTier;
   locale: Locale;
   t: TranslationDict;
 }
@@ -275,9 +277,11 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
   pvpMatch = null,
   onExitPvp,
   onStreamEvent,
+  inkBoostTier = 0,
   locale,
   t,
 }) => {
+  const inkBuff = getBoostTierBuff(inkBoostTier ?? 0);
   const { connection } = useConnection();
   const { connected, publicKey, signMessage, signTransaction, sendTransaction } = useWallet();
   const { network } = useSolanaNetwork();
@@ -1840,7 +1844,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         } else {
           st.nitro = Math.min(
             100,
-            st.nitro + 12 * modifiers.nitroRechargeMultiplier * dt
+            st.nitro + 12 * modifiers.nitroRechargeMultiplier * inkBuff.nitroRegenMult * dt
           );
         }
 
@@ -1904,7 +1908,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
         }
 
         // Spawn CoinGecko Alpha Pods
-        st.boxSpawnTimer -= dt;
+        st.boxSpawnTimer -= dt * inkBuff.dropRateMult;
         if (st.boxSpawnTimer <= 0) {
           st.boxSpawnTimer = 4.2 + Math.random() * 2.5;
           const lane = Math.floor(Math.random() * TOTAL_LANES);
@@ -2273,7 +2277,7 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               geckoId: gecko.id,
               lane: st.lane,
               distanceM: Math.floor(st.distanceM),
-              score: Math.floor(st.distanceM * 1.15 + st.bonusScore),
+              score: Math.floor((st.distanceM * 1.15 + st.bonusScore) * inkBuff.scoreMult),
               isNitro: st.isNitro && st.nitro > 1,
               isSpinning: st.spinTimer > 0,
             },
@@ -2324,7 +2328,10 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
             )
           );
           const score = Math.round(
-            rawScore * modifiers.degenScoreMultiplier * modifiers.collectibleScoreMultiplier
+            rawScore *
+              modifiers.degenScoreMultiplier *
+              modifiers.collectibleScoreMultiplier *
+              inkBuff.scoreMult
           );
           if (pvpMatch) {
             const rv = st.rivals[0];
@@ -2719,6 +2726,9 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
     modifiers.itemLuckMultiplier,
     modifiers.degenScoreMultiplier,
     modifiers.collectibleScoreMultiplier,
+    inkBuff.nitroRegenMult,
+    inkBuff.scoreMult,
+    inkBuff.dropRateMult,
     sugarRushActive,
     tokenSymbol,
     feedStatus,
@@ -2882,6 +2892,19 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
                 ⚡{hud.warpSec}s
               </span>
             )}
+            {inkBoostTier > 0 && (
+              <span
+                data-ink-boost-badge
+                title={inkBuff.summary}
+                className={`font-pixel text-[8px] px-1 py-0.5 border shrink-0 whitespace-nowrap ${
+                  inkBoostTier >= 3
+                    ? 'bg-amber-400/20 border-amber-400 text-amber-300'
+                    : 'bg-[#22c55e]/20 border-[#22c55e] text-[#22c55e]'
+                }`}
+              >
+                ⚡ T{inkBoostTier}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -2988,6 +3011,19 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
           {hud.warpSec > 0 && (
             <span className="text-[10px] font-bold px-1.5 py-0.5 bg-[#9333ea]/30 border border-purple-400 text-purple-200 shrink-0">
               ⚡ {hud.warpSec}s
+            </span>
+          )}
+          {inkBoostTier > 0 && (
+            <span
+              data-ink-boost-badge
+              title={inkBuff.summary}
+              className={`font-pixel text-[9px] px-1.5 py-0.5 border shrink-0 whitespace-nowrap ${
+                inkBoostTier >= 3
+                  ? 'bg-amber-400/20 border-amber-400 text-amber-300'
+                  : 'bg-[#22c55e]/20 border-[#22c55e] text-[#22c55e]'
+              }`}
+            >
+              ⚡ TIER {inkBoostTier}
             </span>
           )}
         </div>
@@ -3193,6 +3229,19 @@ export const RaceCanvas: React.FC<RaceCanvasProps> = ({
               {hud.warpSec > 0 && (
                 <span className="px-1 py-0.5 bg-[#9333ea]/30 border border-purple-400 text-purple-200 shrink-0 leading-none">
                   ⚡{hud.warpSec}s
+                </span>
+              )}
+              {inkBoostTier > 0 && (
+                <span
+                  data-ink-boost-badge
+                  title={inkBuff.summary}
+                  className={`font-pixel text-[8px] px-1 py-0.5 border shrink-0 leading-none whitespace-nowrap ${
+                    inkBoostTier >= 3
+                      ? 'bg-amber-400/20 border-amber-400 text-amber-300'
+                      : 'bg-[#22c55e]/20 border-[#22c55e] text-[#22c55e]'
+                  }`}
+                >
+                  ⚡T{inkBoostTier}
                 </span>
               )}
             </div>

@@ -64,12 +64,14 @@ import {
   type MediaEmbed,
 } from './components/AudioSettingsModal';
 import { HowToPlayModal } from './components/HowToPlayModal';
+import { BoosterDashboard } from './ink/BoosterDashboard';
+import { useBoosterVault } from './ink/useBoosterVault';
 import { validateLeaderboardSubmission } from './utils/security';
 import { soundEngine } from './utils/soundEngine';
 import { Swords, Eye } from 'lucide-react';
 
 const MOBILE_CONTROLS_KEY = 'gecko_mobile_control_mode';
-const VALID_TABS: AppTab[] = ['home', 'play', 'garage', 'pvp', 'leaderboard'];
+const VALID_TABS: AppTab[] = ['home', 'play', 'garage', 'pvp', 'leaderboard', 'booster'];
 
 function getInitialTab(hasPvpParam: boolean): AppTab {
   if (hasPvpParam) return 'pvp';
@@ -86,6 +88,7 @@ function getInitialTab(hasPvpParam: boolean): AppTab {
 
 export function App() {
   const { connected, publicKey } = useWallet();
+  const { boostTier } = useBoosterVault();
   const walletAddress = connected && publicKey ? publicKey.toBase58() : null;
   const trainingStorageKey = getTrainingStorageKey(walletAddress);
   const inventoryStorageKey = getInventoryStorageKey(walletAddress);
@@ -782,6 +785,7 @@ export function App() {
                 pvpMatch={pvpMatch}
                 onExitPvp={handleExitPvp}
                 onStreamEvent={handleStreamEvent}
+                inkBoostTier={boostTier}
                 t={t}
               />
             </div>
@@ -935,6 +939,13 @@ export function App() {
             leaderboard={leaderboard}
             onGoToPlay={() => selectTab('play')}
             t={t}
+          />
+        )}
+
+        {activeTab === 'booster' && (
+          <BoosterDashboard
+            locale={locale}
+            onGoToRace={() => selectTab('play')}
           />
         )}
       </main>

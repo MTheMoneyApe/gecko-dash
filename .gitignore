@@ -25,3 +25,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+contracts/cache/
+contracts/out/
+contracts/broadcast/*.recovery*.json
+.env.*

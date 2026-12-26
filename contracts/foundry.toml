@@ -1,0 +1,14 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+solc_version = "0.8.24"
+remappings = [
+    "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+    "forge-std/=lib/forge-std/src/",
+]
+
+[rpc_endpoints]
+# Chain ID 763373
+ink_sepolia = "https://rpc-gel-sepolia.inkonchain.com"
+ink_mainnet = "https://rpc-gel.inkonchain.com"

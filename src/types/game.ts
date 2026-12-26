@@ -3,7 +3,7 @@ export const DEFAULT_CENTER_LANE = 2;
 
 export type SandboxMode = 'F2P' | 'NFT_HOLDER';
 
-export type AppTab = 'home' | 'play' | 'garage' | 'pvp' | 'leaderboard';
+export type AppTab = 'home' | 'play' | 'garage' | 'pvp' | 'leaderboard' | 'booster';
 
 export type MobileControlMode = 'swipe' | 'buttons';
 

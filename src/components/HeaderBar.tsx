@@ -16,6 +16,7 @@ import {
   TrendingUp,
   TrendingDown,
   Settings,
+  Zap,
 } from 'lucide-react';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
@@ -195,6 +196,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     { id: 'garage', label: t.nav.garage, icon: <Car className="h-3.5 w-3.5" /> },
     { id: 'pvp', label: t.nav.pvp, icon: <Swords className="h-3.5 w-3.5" /> },
     { id: 'leaderboard', label: t.nav.leaderboard, icon: <Trophy className="h-3.5 w-3.5" /> },
+    { id: 'booster', label: t.nav.booster, icon: <Zap className="h-3.5 w-3.5" /> },
   ];
 
   return (

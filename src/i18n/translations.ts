@@ -15,6 +15,7 @@ export interface TranslationDict {
     garage: string;
     pvp: string;
     leaderboard: string;
+    booster: string;
   };
   header: {
     subtitle: string;
@@ -474,6 +475,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       garage: 'GARAGE',
       pvp: 'PVP (UP TO 5)',
       leaderboard: 'RANKING',
+      booster: 'BOOSTER',
     },
     header: {
       subtitle: '5-Lane Arcade Racer • Live Token Economy',
@@ -955,6 +957,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       garage: 'GARAGE',
       pvp: 'PVP (HASTA 5)',
       leaderboard: 'RANKING',
+      booster: 'BOOSTER',
     },
     header: {
       subtitle: 'Arcade de 5 Carriles • Economía en Vivo',
@@ -1436,6 +1439,7 @@ export const TRANSLATIONS: Record<Locale, TranslationDict> = {
       garage: '车库',
       pvp: 'PVP (最多5人)',
       leaderboard: '排行榜',
+      booster: '金库',
     },
     header: {
       subtitle: '5 赛道街机赛车 • 实时代币经济',
