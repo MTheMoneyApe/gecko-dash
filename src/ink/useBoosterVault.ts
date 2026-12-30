@@ -1,5 +1,12 @@
-import { useCallback, useMemo, useState } from 'react';
-import { BaseError, parseUnits, zeroAddress, type Address, type Hash } from 'viem';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  BaseError,
+  formatUnits,
+  parseUnits,
+  zeroAddress,
+  type Address,
+  type Hash,
+} from 'viem';
 import {
   useAccount,
   useChainId,
@@ -12,15 +19,15 @@ import {
 } from 'wagmi';
 import {
   BOOSTER_VAULT,
-  MOCK_ATOKEN,
-  MOCK_TYDRO_POOL,
   MOCK_USDC,
+  TYDRO_ATOKEN,
+  TYDRO_FORK_POOL,
 } from './addresses';
 import {
   boosterVaultAbi,
   erc20Abi,
-  mockTydroPoolAbi,
   mockUsdcAbi,
+  tydroForkPoolAbi,
 } from './abis';
 import {
   getBoostTierBuff,
@@ -31,6 +38,8 @@ import { inkSepolia } from './config';
 
 export const USDC_DECIMALS = 6;
 export const FAUCET_MINT_AMOUNT = 100_000_000n; // 100 MockUSDC (6 decimals)
+export const RAY_SCALE = 1e27;
+export const SECONDS_PER_YEAR = 31_536_000;
 
 export type BoosterVaultAction =
   | 'connect'
@@ -41,7 +50,6 @@ export type BoosterVaultAction =
   | 'requestWithdraw'
   | 'claimWithdraw'
   | 'instantWithdraw'
-  | 'simulateYield'
   | 'harvestYield';
 
 export interface UseBoosterVaultReturn {
@@ -65,12 +73,24 @@ export interface UseBoosterVaultReturn {
   totalLiability: bigint;
   vaultATokenBalance: bigint;
   pendingYield: bigint;
+  livePendingYield: number;
   maxDepositPerUser: bigint;
   cooldownDuration: bigint;
   expressFeeBps: bigint;
   tier1Min: bigint;
   tier2Min: bigint;
   tier3Min: bigint;
+
+  // Live TydroForkPool metrics (always read on Ink Sepolia)
+  poolTotalSupplied: bigint;
+  poolTotalBorrowed: bigint;
+  poolAvailableLiquidity: bigint;
+  poolUtilizationBps: bigint;
+  supplyApyRay: bigint;
+  borrowApyRay: bigint;
+  currentLiquidityRate: bigint;
+  liquidityIndex: bigint;
+  lastUpdateTimestamp: bigint;
 
   // UI & tx state
   isLoading: boolean;
@@ -89,7 +109,6 @@ export interface UseBoosterVaultReturn {
   requestWithdraw: (amountUsdc: string) => Promise<Hash>;
   claimWithdraw: () => Promise<Hash>;
   instantWithdraw: (amountUsdc: string) => Promise<Hash>;
-  simulateYield: (amountUsdc: string) => Promise<Hash>;
   harvestYield: () => Promise<Hash>;
 }
 
@@ -129,7 +148,13 @@ function extractErrorMessage(err: unknown): string {
 }
 
 async function addInkSepoliaToInjectedWallet(): Promise<void> {
-  const eth = (globalThis as { ethereum?: { request?: (args: { method: string; params?: unknown[] }) => Promise<unknown> } }).ethereum;
+  const eth = (
+    globalThis as {
+      ethereum?: {
+        request?: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
+      };
+    }
+  ).ethereum;
   if (!eth?.request) return;
   await eth.request({
     method: 'wallet_addEthereumChain',
@@ -160,7 +185,7 @@ export function useBoosterVault(): UseBoosterVaultReturn {
 
   const isWrongChain = isConnected && chainId !== inkSepolia.id;
 
-  // Vault globals — always read on Ink Sepolia regardless of wallet connection
+  // Vault globals + live TydroForkPool telemetry — always read on Ink Sepolia
   const globalContracts = useMemo(
     () =>
       [
@@ -171,7 +196,7 @@ export function useBoosterVault(): UseBoosterVaultReturn {
           chainId: inkSepolia.id,
         },
         {
-          address: MOCK_ATOKEN,
+          address: TYDRO_ATOKEN,
           abi: erc20Abi,
           functionName: 'balanceOf',
           args: [BOOSTER_VAULT],
@@ -213,12 +238,26 @@ export function useBoosterVault(): UseBoosterVaultReturn {
           functionName: 'tier3Min',
           chainId: inkSepolia.id,
         },
+        {
+          address: TYDRO_FORK_POOL,
+          abi: tydroForkPoolAbi,
+          functionName: 'getPoolMetrics',
+          chainId: inkSepolia.id,
+        },
+        {
+          address: TYDRO_FORK_POOL,
+          abi: tydroForkPoolAbi,
+          functionName: 'getReserveData',
+          args: [MOCK_USDC],
+          chainId: inkSepolia.id,
+        },
       ] as const,
     [],
   );
 
   const {
     data: globalData,
+    dataUpdatedAt: globalDataUpdatedAt,
     isLoading: isGlobalLoading,
     refetch: refetchGlobals,
   } = useReadContracts({
@@ -295,6 +334,73 @@ export function useBoosterVault(): UseBoosterVaultReturn {
   const tier2Min = (globalData?.[6]?.result as bigint | undefined) ?? 500_000_000n;
   const tier3Min = (globalData?.[7]?.result as bigint | undefined) ?? 2_000_000_000n;
 
+  const poolMetrics = globalData?.[8]?.result as
+    | readonly [bigint, bigint, bigint, bigint, bigint, bigint]
+    | undefined;
+  const poolTotalSupplied = poolMetrics?.[0] ?? 0n;
+  const poolTotalBorrowed = poolMetrics?.[1] ?? 0n;
+  const poolAvailableLiquidity = poolMetrics?.[2] ?? 0n;
+  const poolUtilizationBps = poolMetrics?.[3] ?? 0n;
+  const supplyApyRay = poolMetrics?.[4] ?? 0n;
+  const borrowApyRay = poolMetrics?.[5] ?? 0n;
+
+  const reserveData = globalData?.[9]?.result as
+    | readonly [bigint, bigint, bigint, Address, number | bigint]
+    | undefined;
+  const currentLiquidityRate = reserveData?.[0] ?? 0n;
+  const liquidityIndex = reserveData?.[2] ?? 0n;
+  const rawLastUpdate = reserveData?.[4];
+  const lastUpdateTimestamp =
+    typeof rawLastUpdate === 'bigint'
+      ? rawLastUpdate
+      : BigInt(rawLastUpdate ?? 0);
+
+  // Smooth 1-second client-side interpolation of pending yield between RPC polls
+  const [lastSyncMs, setLastSyncMs] = useState<number>(() => Date.now());
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const syncTime = Date.now();
+    setLastSyncMs(syncTime);
+    setNowMs(syncTime);
+  }, [globalDataUpdatedAt, pendingYield, vaultATokenBalance, supplyApyRay, currentLiquidityRate]);
+
+  const effectiveSupplyApyRay =
+    supplyApyRay > 0n ? supplyApyRay : currentLiquidityRate;
+
+  useEffect(() => {
+    if (vaultATokenBalance <= 0n || effectiveSupplyApyRay <= 0n) return;
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [vaultATokenBalance, effectiveSupplyApyRay]);
+
+  const livePendingYield = useMemo(() => {
+    const onChainPendingUsdc = Number(formatUnits(pendingYield, USDC_DECIMALS));
+    if (!Number.isFinite(onChainPendingUsdc)) return 0;
+
+    if (vaultATokenBalance <= 0n || effectiveSupplyApyRay <= 0n) {
+      return onChainPendingUsdc;
+    }
+
+    const vaultATokenUsdc = Number(formatUnits(vaultATokenBalance, USDC_DECIMALS));
+    const supplyApyDecimal = Number(effectiveSupplyApyRay) / RAY_SCALE;
+    const elapsedSec = Math.max(0, (nowMs - lastSyncMs) / 1000);
+
+    if (
+      !Number.isFinite(vaultATokenUsdc) ||
+      !Number.isFinite(supplyApyDecimal) ||
+      supplyApyDecimal <= 0
+    ) {
+      return onChainPendingUsdc;
+    }
+
+    const interpolated =
+      vaultATokenUsdc * (supplyApyDecimal / SECONDS_PER_YEAR) * elapsedSec;
+    return onChainPendingUsdc + interpolated;
+  }, [pendingYield, vaultATokenBalance, effectiveSupplyApyRay, nowMs, lastSyncMs]);
+
   const usdcBalance = address
     ? ((userData?.[0]?.result as bigint | undefined) ?? 0n)
     : 0n;
@@ -328,7 +434,8 @@ export function useBoosterVault(): UseBoosterVaultReturn {
     try {
       await switchChainAsync({ chainId: inkSepolia.id });
     } catch (err) {
-      const code = (err as { code?: number; cause?: { code?: number } })?.code ??
+      const code =
+        (err as { code?: number; cause?: { code?: number } })?.code ??
         (err as { cause?: { code?: number } })?.cause?.code;
       if (code === 4902) {
         await addInkSepoliaToInjectedWallet();
@@ -548,32 +655,6 @@ export function useBoosterVault(): UseBoosterVaultReturn {
     [ensureReadyForWrite, writeContractAsync, waitAndRefresh],
   );
 
-  const simulateYield = useCallback(
-    async (amountUsdc: string): Promise<Hash> => {
-      setError(null);
-      setBusyAction('simulateYield');
-      try {
-        await ensureReadyForWrite();
-        const amount = parseUsdcAmount(amountUsdc);
-        const hash = await writeContractAsync({
-          address: MOCK_TYDRO_POOL,
-          abi: mockTydroPoolAbi,
-          functionName: 'simulateYield',
-          args: [BOOSTER_VAULT, amount],
-          chainId: inkSepolia.id,
-        });
-        await waitAndRefresh(hash);
-        return hash;
-      } catch (err) {
-        setError(extractErrorMessage(err));
-        throw err;
-      } finally {
-        setBusyAction(null);
-      }
-    },
-    [ensureReadyForWrite, writeContractAsync, waitAndRefresh],
-  );
-
   const harvestYield = useCallback(async (): Promise<Hash> => {
     setError(null);
     setBusyAction('harvestYield');
@@ -613,12 +694,23 @@ export function useBoosterVault(): UseBoosterVaultReturn {
     totalLiability,
     vaultATokenBalance,
     pendingYield,
+    livePendingYield,
     maxDepositPerUser,
     cooldownDuration,
     expressFeeBps,
     tier1Min,
     tier2Min,
     tier3Min,
+
+    poolTotalSupplied,
+    poolTotalBorrowed,
+    poolAvailableLiquidity,
+    poolUtilizationBps,
+    supplyApyRay,
+    borrowApyRay,
+    currentLiquidityRate,
+    liquidityIndex,
+    lastUpdateTimestamp,
 
     isLoading: isGlobalLoading || (Boolean(address) && isUserLoading),
     busyAction,
@@ -635,7 +727,6 @@ export function useBoosterVault(): UseBoosterVaultReturn {
     requestWithdraw,
     claimWithdraw,
     instantWithdraw,
-    simulateYield,
     harvestYield,
   };
 }

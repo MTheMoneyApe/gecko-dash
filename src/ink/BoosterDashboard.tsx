@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { formatUnits, parseUnits, type Address } from 'viem';
 import {
+  Activity,
   AlertTriangle,
   ArrowDownToLine,
   ArrowUpFromLine,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
   Coins,
+  Droplets,
   ExternalLink,
   Flame,
   Loader2,
@@ -16,7 +16,7 @@ import {
   RefreshCw,
   Shield,
   Sparkles,
-  Terminal,
+  TrendingUp,
   Wallet,
   X,
   Zap,
@@ -26,13 +26,14 @@ import {
   BOOSTER_VAULT,
   INK_SEPOLIA_CHAIN_ID,
   INK_SEPOLIA_EXPLORER,
-  MOCK_ATOKEN,
-  MOCK_TYDRO_POOL,
   MOCK_USDC,
   ORIGINAL_GEAR,
+  TYDRO_ATOKEN,
+  TYDRO_FORK_POOL,
 } from './addresses';
 import { BOOST_TIERS, type BoostTier } from './boostTiers';
 import {
+  RAY_SCALE,
   USDC_DECIMALS,
   useBoosterVault,
   type BoosterVaultAction,
@@ -58,15 +59,14 @@ const ACTION_LABELS: Record<BoosterVaultAction, string> = {
   requestWithdraw: 'Submitting 0% fee cooldown withdraw request...',
   claimWithdraw: 'Claiming unlocked USDC withdraw...',
   instantWithdraw: 'Executing instant withdraw (0.5% express fee)...',
-  simulateYield: 'Simulating Tydro pool yield accrual...',
   harvestYield: 'Harvesting accrued yield to treasury...',
 };
 
 const CONTRACT_LINKS: ReadonlyArray<{ label: string; address: Address }> = [
   { label: 'BoosterVault', address: BOOSTER_VAULT },
+  { label: 'TydroForkPool', address: TYDRO_FORK_POOL },
+  { label: 'TydroForkAToken', address: TYDRO_ATOKEN },
   { label: 'MockUSDC', address: MOCK_USDC },
-  { label: 'MockAToken', address: MOCK_ATOKEN },
-  { label: 'MockTydroPool', address: MOCK_TYDRO_POOL },
   { label: 'OriginalGear', address: ORIGINAL_GEAR },
 ];
 
@@ -90,6 +90,26 @@ function formatUsdcWhole(raw: bigint): string {
   return new Intl.NumberFormat('en-US', {
     maximumFractionDigits: 0,
   }).format(numeric);
+}
+
+function formatUsdcLive(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) return '0.000000';
+  return amount.toLocaleString('en-US', {
+    minimumFractionDigits: 6,
+    maximumFractionDigits: 6,
+  });
+}
+
+function formatRayPercent(rayValue: bigint): string {
+  const pct = (Number(rayValue) / RAY_SCALE) * 100;
+  if (!Number.isFinite(pct) || pct <= 0) return '0.00%';
+  return `${pct.toFixed(2)}%`;
+}
+
+function formatBpsPercent(bpsValue: bigint): string {
+  const pct = Number(bpsValue) / 100;
+  if (!Number.isFinite(pct) || pct <= 0) return '0.00%';
+  return `${pct.toFixed(2)}%`;
 }
 
 function formatUsdcInput(raw: bigint): string {
@@ -151,12 +171,21 @@ export const BoosterDashboard: React.FC<BoosterDashboardProps> = ({
     totalLiability,
     vaultATokenBalance,
     pendingYield,
+    livePendingYield,
     maxDepositPerUser,
     cooldownDuration,
     expressFeeBps,
     tier1Min,
     tier2Min,
     tier3Min,
+
+    poolTotalSupplied,
+    poolTotalBorrowed,
+    poolAvailableLiquidity,
+    poolUtilizationBps,
+    supplyApyRay,
+    borrowApyRay,
+    currentLiquidityRate,
 
     isLoading,
     busyAction,
@@ -173,15 +202,12 @@ export const BoosterDashboard: React.FC<BoosterDashboardProps> = ({
     requestWithdraw,
     claimWithdraw,
     instantWithdraw,
-    simulateYield,
     harvestYield,
   } = useBoosterVault();
 
   const [depositAmount, setDepositAmount] = useState('100');
   const [withdrawAmount, setWithdrawAmount] = useState('');
   const [instantAmount, setInstantAmount] = useState('');
-  const [yieldAmount, setYieldAmount] = useState('25');
-  const [devToolsOpen, setDevToolsOpen] = useState(false);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
   // Live 1-second ticker while a cooldown withdraw is pending
@@ -629,11 +655,121 @@ export const BoosterDashboard: React.FC<BoosterDashboardProps> = ({
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-400">Accrued Yield:</span>
-              <span className="font-bold text-[#facc15]">
-                +{formatUsdc(pendingYield)} USDC
+              <span className="text-slate-400">Pending Yield:</span>
+              <span className="font-bold text-[#facc15] tabular-nums">
+                +{formatUsdcLive(livePendingYield)} USDC
               </span>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Live TydroForkPool Metrics & Real Yield Accrual */}
+      <section className="pixel-box bg-[#0f172a] border-2 border-[#38bdf8] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Activity className="h-4 w-4 text-[#22c55e] shrink-0" />
+            <h2 className="font-pixel text-[11px] sm:text-xs text-white">
+              TYDRO FORK POOL · LIVE YIELD
+            </h2>
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-[#090d16] border border-[#22c55e] text-[#22c55e] font-pixel text-[8px] whitespace-nowrap">
+              <span className="h-1.5 w-1.5 bg-[#22c55e] inline-block animate-pulse" />
+              AUTO-ACCRUAL
+            </span>
+          </div>
+          <span className="text-[10px] font-mono-retro text-slate-400">
+            AAVE V3 RAY MODEL · 15S RPC SYNC
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Live Supply APY */}
+          <div className="bg-[#090d16] border-2 border-slate-700 p-3 flex flex-col justify-between gap-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase">
+              <span>Live Supply APY</span>
+              <TrendingUp className="h-3.5 w-3.5 text-[#22c55e]" />
+            </div>
+            <div className="font-pixel text-base sm:text-lg text-[#22c55e] tabular-nums">
+              {formatRayPercent(supplyApyRay > 0n ? supplyApyRay : currentLiquidityRate)}
+            </div>
+            <div className="text-[11px] text-slate-400 border-t border-slate-800 pt-1.5 flex items-center justify-between">
+              <span>Borrow APY:</span>
+              <span className="font-bold text-slate-200 tabular-nums">
+                {formatRayPercent(borrowApyRay)}
+              </span>
+            </div>
+          </div>
+
+          {/* Pool Utilization */}
+          <div className="bg-[#090d16] border-2 border-slate-700 p-3 flex flex-col justify-between gap-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase">
+              <span>Pool Utilization</span>
+              <Activity className="h-3.5 w-3.5 text-[#38bdf8]" />
+            </div>
+            <div className="font-pixel text-base sm:text-lg text-[#38bdf8] tabular-nums">
+              {formatBpsPercent(poolUtilizationBps)}
+            </div>
+            <div className="space-y-1 pt-0.5">
+              <div className="relative h-2 bg-[#0f172a] border border-slate-700">
+                <div
+                  className="h-full bg-[#38bdf8]"
+                  style={{
+                    width: `${Math.min(100, Math.max(0, Number(poolUtilizationBps) / 100))}%`,
+                  }}
+                />
+                <div
+                  className="absolute top-0 bottom-0 w-0.5 bg-[#facc15]"
+                  style={{ left: '80%' }}
+                  title="80% Optimal Kink"
+                />
+              </div>
+              <div className="flex items-center justify-between text-[10px] text-slate-400">
+                <span>Borrowed: {formatUsdcWhole(poolTotalBorrowed)}</span>
+                <span className="text-[#facc15]">Kink 80%</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Available Liquidity */}
+          <div className="bg-[#090d16] border-2 border-slate-700 p-3 flex flex-col justify-between gap-1.5">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase">
+              <span>Available Liquidity</span>
+              <Droplets className="h-3.5 w-3.5 text-[#38bdf8]" />
+            </div>
+            <div className="font-pixel text-sm sm:text-base text-white tabular-nums">
+              {formatUsdc(poolAvailableLiquidity)}{' '}
+              <span className="text-[10px] text-[#38bdf8]">USDC</span>
+            </div>
+            <div className="text-[11px] text-slate-400 border-t border-slate-800 pt-1.5 flex items-center justify-between">
+              <span>Total Supplied:</span>
+              <span className="font-bold text-slate-200 tabular-nums">
+                {formatUsdcWhole(poolTotalSupplied)} USDC
+              </span>
+            </div>
+          </div>
+
+          {/* Live Pending Yield + Real Harvest Button */}
+          <div className="bg-[#090d16] border-2 border-[#facc15] p-3 flex flex-col justify-between gap-2">
+            <div>
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-400 uppercase">
+                <span>Pending Yield</span>
+                <Sparkles className="h-3.5 w-3.5 text-[#facc15]" />
+              </div>
+              <div className="mt-1 font-pixel text-xs sm:text-sm text-[#facc15] tabular-nums">
+                +{formatUsdcLive(livePendingYield)}{' '}
+                <span className="text-[9px] text-slate-300">USDC</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => runSafe(harvestYield)}
+              disabled={!canTransact || pendingYield <= 0n}
+              className="pixel-btn w-full bg-[#facc15] text-[#090d16] border-2 border-[#fef08a] py-1.5 px-2.5 font-pixel text-[9px] hover:bg-[#fde047] disabled:opacity-45 cursor-pointer"
+            >
+              {busyAction === 'harvestYield'
+                ? 'HARVESTING...'
+                : 'HARVEST YIELD'}
+            </button>
           </div>
         </div>
       </section>
@@ -929,129 +1065,40 @@ export const BoosterDashboard: React.FC<BoosterDashboardProps> = ({
         </div>
       </section>
 
-      {/* Collapsible Testnet Dev Tools */}
-      <section className="pixel-box bg-[#0f172a] border-2 border-slate-700">
-        <button
-          type="button"
-          onClick={() => setDevToolsOpen((open) => !open)}
-          aria-expanded={devToolsOpen}
-          className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#090d16] transition cursor-pointer"
-        >
-          <div className="flex items-center gap-2">
-            <Terminal className="h-4 w-4 text-[#facc15]" />
-            <span className="font-pixel text-[10px] sm:text-xs text-white">
-              TESTNET DEV TOOLS
-            </span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 bg-[#090d16] border border-slate-600 text-slate-300">
-              MOCK TYDRO
-            </span>
-          </div>
-          {devToolsOpen ? (
-            <ChevronUp className="h-4 w-4 text-slate-300 shrink-0" />
-          ) : (
-            <ChevronDown className="h-4 w-4 text-slate-300 shrink-0" />
-          )}
-        </button>
-
-        {devToolsOpen && (
-          <div className="border-t-2 border-slate-700 p-4 space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Simulate Yield */}
-              <div className="bg-[#090d16] border-2 border-slate-700 p-3.5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-pixel text-[10px] text-[#38bdf8]">
-                    SIMULATE YIELD
-                  </span>
-                  <span className="text-[10px] text-slate-400">
-                    MockTydroPool.simulateYield
-                  </span>
-                </div>
-                <div className="flex items-center bg-[#0f172a] border-2 border-slate-700 focus-within:border-[#38bdf8]">
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={yieldAmount}
-                    onChange={(e) => setYieldAmount(e.target.value)}
-                    placeholder="25"
-                    aria-label="Simulated yield amount in USDC"
-                    className="w-full bg-transparent px-3 py-1.5 text-xs font-bold text-white outline-none"
-                  />
-                  <span className="pr-3 text-[10px] font-bold text-slate-400">
-                    USDC
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => runSafe(() => simulateYield(yieldAmount))}
-                  disabled={!canTransact || parseSafeUsdc(yieldAmount) === null}
-                  className="pixel-btn w-full bg-[#38bdf8] text-[#090d16] border-2 border-[#bae6fd] py-2 px-3 font-pixel text-[9px] hover:bg-[#7dd3fc] disabled:opacity-45 cursor-pointer"
-                >
-                  {busyAction === 'simulateYield'
-                    ? 'SIMULATING...'
-                    : 'SIMULATE YIELD'}
-                </button>
-              </div>
-
-              {/* Harvest Yield to Treasury */}
-              <div className="bg-[#090d16] border-2 border-slate-700 p-3.5 flex flex-col justify-between gap-3">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-pixel text-[10px] text-[#facc15]">
-                      HARVEST YIELD
-                    </span>
-                    <span className="text-[10px] text-slate-400">
-                      BoosterVault.harvestYield
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs pt-1">
-                    <span className="text-slate-400">Pending Yield:</span>
-                    <span className="font-bold text-[#facc15]">
-                      {formatUsdc(pendingYield)} USDC
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => runSafe(harvestYield)}
-                  disabled={!canTransact || pendingYield <= 0n}
-                  className="pixel-btn w-full bg-[#facc15] text-[#090d16] border-2 border-[#fef08a] py-2 px-3 font-pixel text-[9px] hover:bg-[#fde047] disabled:opacity-45 cursor-pointer"
-                >
-                  {busyAction === 'harvestYield'
-                    ? 'HARVESTING...'
-                    : 'HARVEST YIELD TO TREASURY'}
-                </button>
-              </div>
-            </div>
-
-            {/* Deployed Contract Addresses */}
-            <div className="bg-[#090d16] border-2 border-slate-700 p-3.5 space-y-2">
-              <div className="font-pixel text-[10px] text-slate-200">
-                INK SEPOLIA CONTRACTS ({INK_SEPOLIA_CHAIN_ID})
-              </div>
-              <div className="divide-y divide-slate-800">
-                {CONTRACT_LINKS.map((item) => (
-                  <div
-                    key={item.label}
-                    className="py-1.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs"
-                  >
-                    <span className="font-bold text-slate-300">{item.label}</span>
-                    <a
-                      href={`${INK_SEPOLIA_EXPLORER}/address/${item.address}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-[#38bdf8] hover:text-white font-mono-retro break-all"
-                    >
-                      <span className="hidden sm:inline">{item.address}</span>
-                      <span className="sm:hidden">{shortHex(item.address)}</span>
-                      <ExternalLink className="h-3 w-3 shrink-0" />
-                    </a>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-      </section>
+      {/* Compact Contract Addresses Explorer Footer */}
+      <footer className="pixel-box bg-[#0f172a] border-2 border-slate-700 p-3 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-pixel text-[9px] sm:text-[10px] text-slate-300">
+            INK SEPOLIA CONTRACTS ({INK_SEPOLIA_CHAIN_ID})
+          </span>
+          <a
+            href={INK_SEPOLIA_EXPLORER}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[10px] font-bold text-[#38bdf8] hover:text-white"
+          >
+            <span>Block Explorer</span>
+            <ExternalLink className="h-3 w-3 shrink-0" />
+          </a>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          {CONTRACT_LINKS.map((item) => (
+            <a
+              key={item.label}
+              href={`${INK_SEPOLIA_EXPLORER}/address/${item.address}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bg-[#090d16] border border-slate-700 hover:border-[#38bdf8] px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px] transition-colors"
+            >
+              <span className="font-bold text-slate-300 truncate">{item.label}</span>
+              <span className="inline-flex items-center gap-1 text-[#38bdf8] font-mono-retro shrink-0">
+                <span>{shortHex(item.address)}</span>
+                <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+              </span>
+            </a>
+          ))}
+        </div>
+      </footer>
     </div>
   );
 };
